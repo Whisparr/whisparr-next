@@ -90,5 +90,21 @@ namespace NzbDrone.Api.Test.v3.Movies
 
             movie.ToResource(0, _upgradableSpecification).MovieFile.Should().BeNull();
         }
+
+        [Test]
+        public void should_keep_stored_cover_and_visibility_settings_on_update()
+        {
+            // Hidden movies are always unmonitored, so the stored movie reflects that.
+            var stored = MovieWithFile(Quality.HDTV720p, Profile());
+            stored.Monitored = false;
+            stored.DownloadCovers = false;
+            stored.Visibility = MovieVisibility.Hidden;
+
+            // An edit that leaves monitoring alone must not resurrect covers or visibility.
+            var updated = new MovieResource { Id = 1, Monitored = false }.ToModel(stored);
+
+            updated.DownloadCovers.Should().BeFalse();
+            updated.Visibility.Should().Be(MovieVisibility.Hidden);
+        }
     }
 }

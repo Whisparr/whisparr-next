@@ -113,6 +113,7 @@ namespace Whisparr.Api.V5.Credits
             }
 
             var performerHidden = model.Performer?.Visibility == PerformerVisibility.Hidden;
+            var noArtwork = performerHidden || model.Performer?.DownloadCovers == false;
 
             return new CreditResource
             {
@@ -122,7 +123,7 @@ namespace Whisparr.Api.V5.Credits
                 ForeignId = model.PerformerForeignId,
                 PersonName = model.PersonName,
                 Character = model.Character,
-                Images = performerHidden ? new List<MediaCover>() : model.Images,
+                Images = noArtwork ? new List<MediaCover>() : model.Images,
                 Order = model.Order,
                 Type = model.Type,
                 CanMonitor = model.Performer?.ForeignId.IsNotNullOrWhiteSpace() == true,

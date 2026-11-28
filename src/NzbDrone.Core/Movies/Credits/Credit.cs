@@ -58,6 +58,7 @@ namespace NzbDrone.Core.Movies.Credits
         public bool Monitored { get; set; }
         public bool MoviesMonitored { get; set; }
         public bool JavMonitored { get; set; }
+        public bool DownloadCovers { get; set; } = true;
         public PerformerVisibility Visibility { get; set; } = PerformerVisibility.Visible;
     }
 

@@ -296,6 +296,10 @@ namespace Whisparr.Api.V3.Performers
             var updatedPerformer = resource.ToModel();
             updatedPerformer.Visibility = resource.Visibility ?? performer.Visibility;
 
+            // v3 doesn't know the artwork field: keep the stored value
+            // rather than resetting it to default on every edit.
+            updatedPerformer.DownloadCovers = performer.DownloadCovers;
+
             performer.ApplyChanges(updatedPerformer);
 
             return performer;

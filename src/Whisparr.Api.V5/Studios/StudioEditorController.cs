@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.DecisionEngine.Specifications;
+using NzbDrone.Core.MediaCover;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Movies.Studios;
 using Whisparr.Http;
@@ -19,10 +21,12 @@ namespace Whisparr.Api.V5.Studios
     {
         private readonly IStudioService _studioService;
         private readonly StudioEditorValidator _studioEditorValidator;
+        private readonly IMapCoversToLocal _coverMapper;
 
-        public StudioEditorController(IStudioService studioService, IManageCommandQueue commandQueueManager, IUpgradableSpecification upgradableSpecification, StudioEditorValidator studioEditorValidator)
+        public StudioEditorController(IStudioService studioService, IManageCommandQueue commandQueueManager, IUpgradableSpecification upgradableSpecification, StudioEditorValidator studioEditorValidator, IMapCoversToLocal coverMapper)
         {
             _studioService = studioService;
+            _coverMapper = coverMapper;
             _studioEditorValidator = studioEditorValidator;
         }
 
@@ -43,6 +47,9 @@ namespace Whisparr.Api.V5.Studios
             }
 
             var studiosToUpdate = _studioService.GetStudios(resource.StudioIds);
+
+            // Snapshot before the loop below mutates the models in place.
+            var coveredBefore = studiosToUpdate.ToDictionary(s => s.Id, IsCovered);
 
             // A bulk date has three states the wire can't express with a plain DateTime?:
             // absent leaves each studio's own date alone, empty clears it, and anything
@@ -136,7 +143,21 @@ namespace Whisparr.Api.V5.Studios
                 }
             }
 
-            return Accepted(_studioService.Update(studiosToUpdate).ToResource());
+            // Converge covers only for studios whose artwork setting actually changed: deleting is
+            // idempotent per studio, and re-downloads happen through the regular update path.
+            var updatedStudios = _studioService.Update(studiosToUpdate);
+
+            foreach (var studio in updatedStudios.Where(s => coveredBefore.TryGetValue(s.Id, out var wasCovered) && wasCovered && !IsCovered(s)))
+            {
+                _coverMapper.DeleteStudioCovers(studio.Id);
+            }
+
+            return Accepted(updatedStudios.ToResource());
+        }
+
+        private static bool IsCovered(Studio studio)
+        {
+            return studio.DownloadCovers && studio.Visibility != StudioVisibility.Hidden;
         }
     }
 }

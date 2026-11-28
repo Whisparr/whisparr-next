@@ -307,9 +307,16 @@ namespace Whisparr.Api.V5.Studios
         {
             var studio = _studioService.GetById(resource.Id);
 
+            var coveredBefore = studio.DownloadCovers && studio.Visibility != StudioVisibility.Hidden;
+
             var updatedStudio = _studioService.Update(resource.ToModel(studio));
 
             _studioResourceCache.Remove(updatedStudio.ForeignId);
+
+            if (coveredBefore && (!updatedStudio.DownloadCovers || updatedStudio.Visibility == StudioVisibility.Hidden))
+            {
+                _coverMapper.DeleteStudioCovers(updatedStudio.Id);
+            }
 
             // Pass the id, not the model: `Accepted(Studio)` binds to ControllerBase's
             // object overload and serialises the raw model, which has no HasMovies /

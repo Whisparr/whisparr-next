@@ -194,7 +194,9 @@ namespace NzbDrone.Core.Movies.Performers
             }
 
             performer.ApplyChanges(newPerformer);
-            performer.DownloadCovers = _configService.DefaultDownloadPerformerCovers;
+
+            // Global defaults only ever turn covers off: an explicit false from the caller always wins.
+            performer.DownloadCovers = performer.DownloadCovers && _configService.DefaultDownloadPerformerCovers;
 
             return performer;
         }

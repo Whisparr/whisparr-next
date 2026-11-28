@@ -148,6 +148,11 @@ namespace Whisparr.Api.V3.Studios
         {
             var updatedStudio = resource.ToModel();
 
+            // v3 doesn't know the artwork/visibility fields: keep the stored values
+            // rather than resetting them to defaults on every edit.
+            updatedStudio.DownloadCovers = studio.DownloadCovers;
+            updatedStudio.Visibility = studio.Visibility;
+
             studio.ApplyChanges(updatedStudio);
 
             return studio;

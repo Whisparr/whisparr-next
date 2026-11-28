@@ -149,7 +149,9 @@ namespace NzbDrone.Core.Movies.Studios
             }
 
             studio.ApplyChanges(newStudio);
-            studio.DownloadCovers = _configService.DefaultDownloadStudioCovers;
+
+            // Global defaults only ever turn covers off: an explicit false from the caller always wins.
+            studio.DownloadCovers = studio.DownloadCovers && _configService.DefaultDownloadStudioCovers;
 
             return studio;
         }

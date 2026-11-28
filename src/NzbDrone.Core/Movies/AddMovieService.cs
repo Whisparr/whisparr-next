@@ -241,13 +241,15 @@ namespace NzbDrone.Core.Movies
 
             movie.ApplyChanges(newMovie);
 
-            // New items inherit the global artwork default for their type; it can be changed per item afterwards.
-            movie.DownloadCovers = movie.MovieMetadata.Value.ItemType switch
+            // Global defaults only ever turn covers off: an explicit false from the caller always wins.
+            var defaultDownloadCovers = movie.MovieMetadata.Value.ItemType switch
             {
                 ItemType.Scene => _configService.DefaultDownloadSceneCovers,
                 ItemType.Jav => _configService.DefaultDownloadJavCovers,
                 _ => _configService.DefaultDownloadMovieCovers
             };
+
+            movie.DownloadCovers = movie.DownloadCovers && defaultDownloadCovers;
 
             return movie;
         }

@@ -108,6 +108,26 @@ namespace NzbDrone.Core.Test.MovieTests
         }
 
         [Test]
+        public void should_keep_explicitly_disabled_covers_off_when_the_default_is_on()
+        {
+            var newMovie = new Movie
+            {
+                ForeignId = "1",
+                TmdbId = 1,
+                DownloadCovers = false,
+                RootFolderPath = @"C:\Test\Movies"
+            };
+
+            Mocker.GetMock<IConfigService>().SetupGet(c => c.DefaultDownloadMovieCovers).Returns(true);
+            GivenValidMovie(newMovie.TmdbId);
+            GivenValidPath();
+
+            var movie = Subject.AddMovie(newMovie);
+
+            movie.DownloadCovers.Should().BeFalse();
+        }
+
+        [Test]
         public void should_have_proper_path()
         {
             var newMovie = new Movie

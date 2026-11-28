@@ -33,6 +33,7 @@ namespace NzbDrone.Core.MediaCover
         void ConvertToLocalUrls(int movieId, IEnumerable<MediaCover> covers, DateTime? added = null);
         void ConvertToLocalPerformerUrls(int performerId, IEnumerable<MediaCover> covers, DateTime? added = null);
         void DeleteMovieCovers(int movieId, IEnumerable<MediaCoverTypes> coverTypes);
+        void DeleteStudioCovers(int studioId);
 
         /// <summary>Purges covers of movies that lost artwork and queues those that gained it, keyed on the pre-edit KeepsArtwork.</summary>
         void ConvergeMovieCovers(IReadOnlyDictionary<int, bool> keptArtworkBefore, IEnumerable<Movie> movies);
@@ -630,13 +631,8 @@ namespace NzbDrone.Core.MediaCover
 
         public void HandleAsync(StudioUpdatedEvent message)
         {
-            if (!message.Studio.KeepsArtwork)
-            {
-                DeleteStudioCovers(message.Studio);
-
-                return;
-            }
-
+            // Skipping is free (a flag check inside EnsureCovers); purging happens where the
+            // flag actually changes (single + bulk studio edits), not on every refresh.
             _ = EnsureCovers(message.Studio);
         }
 
@@ -1320,12 +1316,21 @@ namespace NzbDrone.Core.MediaCover
         private void DeleteStudioCovers(Studio studio)
         {
             RemoveCoverExistsCache(studio.Images, coverType => GetStudioCoverPath(studio.Id, coverType));
+            DeleteStudioCovers(studio.Id);
+        }
 
-            var path = GetStudioCoverPath(studio.Id);
+        public void DeleteStudioCovers(int studioId)
+        {
+            // Folder delete plus a full cache clear: without the studio's image list the
+            // individual cache keys can't be enumerated, and a stale "exists" would skip
+            // re-downloading after covers are turned back on. The next cover check re-stats.
+            var path = GetStudioCoverPath(studioId);
             if (_diskProvider.FolderExists(path))
             {
                 _diskProvider.DeleteFolder(path, true);
             }
+
+            _coverExistsCache.Clear();
         }
 
         private void ReconcileShutdown(Thread exitingWorker = null)

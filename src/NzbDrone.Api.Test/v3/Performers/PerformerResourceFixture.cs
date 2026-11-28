@@ -182,5 +182,15 @@ namespace NzbDrone.Api.Test.v3.Performers
             model.Visibility.Should().Be(PerformerVisibility.Hidden);
             model.Monitored.Should().BeFalse();
         }
+
+        [Test]
+        public void should_keep_stored_cover_downloads_on_update()
+        {
+            var existing = new Performer { Id = 1, ForeignId = "performer-foreign-id", Name = "Some Performer", DownloadCovers = false };
+
+            var model = new PerformerResource { Id = 1, ForeignId = "performer-foreign-id" }.ToModel(existing);
+
+            model.DownloadCovers.Should().BeFalse();
+        }
     }
 }

@@ -70,6 +70,11 @@ namespace Whisparr.Api.V3.Movies
         {
             var updatedMovie = resource.ToModel();
 
+            // v3 doesn't know the artwork/visibility fields: keep the stored values
+            // rather than resetting them to defaults on every edit.
+            updatedMovie.DownloadCovers = movie.DownloadCovers;
+            updatedMovie.Visibility = movie.Visibility;
+
             movie.ApplyChanges(updatedMovie);
 
             return movie;

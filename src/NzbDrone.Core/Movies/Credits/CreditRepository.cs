@@ -54,6 +54,7 @@ namespace NzbDrone.Core.Movies.Credits
                     creditPerformer.MoviesMonitored = performer?.MoviesMonitored == true;
                     creditPerformer.JavMonitored = performer?.JavMonitored == true;
                     creditPerformer.Visibility = performer?.Visibility ?? PerformerVisibility.Visible;
+                    creditPerformer.DownloadCovers = performer?.DownloadCovers ?? true;
 
                     credit.Performer = creditPerformer;
 
@@ -92,6 +93,7 @@ namespace NzbDrone.Core.Movies.Credits
                     creditPerformer.MoviesMonitored = performer?.MoviesMonitored == true;
                     creditPerformer.JavMonitored = performer?.JavMonitored == true;
                     creditPerformer.Visibility = performer?.Visibility ?? PerformerVisibility.Visible;
+                    creditPerformer.DownloadCovers = performer?.DownloadCovers ?? true;
 
                     credit.Performer = creditPerformer;
 

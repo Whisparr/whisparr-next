@@ -95,5 +95,16 @@ namespace NzbDrone.Api.Test.v3.Studios
 
             STJson.ToJson(resource).Should().Contain("\"afterDate\": null");
         }
+
+        [Test]
+        public void should_keep_stored_cover_and_visibility_settings_on_update()
+        {
+            var stored = new Studio { Id = 1, ForeignId = "studio-foreign-id", Title = "Some Studio", SearchTitle = "Some Studio", DownloadCovers = false, Visibility = StudioVisibility.Hidden };
+
+            var updated = new StudioResource { Id = 1 }.ToModel(stored);
+
+            updated.DownloadCovers.Should().BeFalse();
+            updated.Visibility.Should().Be(StudioVisibility.Hidden);
+        }
     }
 }

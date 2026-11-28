@@ -205,7 +205,7 @@ namespace Whisparr.Api.V5.Movies
         // Editing Only
         public bool Monitored { get; set; }
         public MovieVisibility? Visibility { get; set; }
-        public bool DownloadCovers { get; set; }
+        public bool DownloadCovers { get; set; } = true;
         public bool IsAvailable { get; set; }
         public string FolderName { get; set; }
 
