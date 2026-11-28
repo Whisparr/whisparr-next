@@ -65,6 +65,9 @@ namespace NzbDrone.Core.Movies.Performers
         /// <summary>Whether artwork is downloaded for this performer. Independent of visibility.</summary>
         public bool DownloadCovers { get; set; } = true;
 
+        /// <summary>Whether this performer keeps artwork on disk: downloads on and not hidden. Not stored.</summary>
+        public bool KeepsArtwork => DownloadCovers && Visibility != PerformerVisibility.Hidden;
+
         /// <summary> Number of scenes in Whisparr with this performer</summary>
         public int TotalSceneCount { get; set; }
 

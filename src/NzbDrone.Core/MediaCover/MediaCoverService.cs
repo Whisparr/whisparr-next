@@ -33,6 +33,9 @@ namespace NzbDrone.Core.MediaCover
         void ConvertToLocalUrls(int movieId, IEnumerable<MediaCover> covers, DateTime? added = null);
         void ConvertToLocalPerformerUrls(int performerId, IEnumerable<MediaCover> covers, DateTime? added = null);
         void DeleteMovieCovers(int movieId, IEnumerable<MediaCoverTypes> coverTypes);
+
+        /// <summary>Purges covers of movies that lost artwork and queues those that gained it, keyed on the pre-edit KeepsArtwork.</summary>
+        void ConvergeMovieCovers(IReadOnlyDictionary<int, bool> keptArtworkBefore, IEnumerable<Movie> movies);
         void ConvertToLocalStudioUrls(int studioId, IEnumerable<MediaCover> covers, DateTime? added = null);
         string GetMovieCoverPath(int movieId, MediaCoverTypes coverType, int? height = null);
         string GetPerformerCoverPath(int performerId, MediaCoverTypes coverType, int? height = null);
@@ -57,6 +60,8 @@ namespace NzbDrone.Core.MediaCover
 
         private const string DefaultStudioCoverExtension = ".jpg";
         private const string CoverDownloadFailedMessage = "Couldn't download media cover for {0}.";
+
+        private static readonly MediaCoverTypes[] AllCoverTypes = Enum.GetValues<MediaCoverTypes>().Where(t => t != MediaCoverTypes.Unknown).ToArray();
 
         // Covers are downloaded asynchronously after the item is added, so for a while the URL we
         // hand out points at a file that is not on disk yet. Only newly added items are checked;
@@ -567,48 +572,53 @@ namespace NzbDrone.Core.MediaCover
 
         public void HandleAsync(MovieUpdatedEvent message)
         {
-            if (!message.Movie.DownloadCovers || message.Movie.Visibility == MovieVisibility.Hidden)
-            {
-                DeleteMovieCovers(message.Movie.Id, Enum.GetValues<MediaCoverTypes>().Where(t => t != MediaCoverTypes.Unknown));
-            }
-
+            // Artwork-less movies were already purged when they lost artwork (see ConvergeMovieCovers),
+            // so a refresh only has to skip the download; EnsureCovers does that.
             var updated = EnsureCovers(message.Movie);
             _eventAggregator.PublishEvent(new MediaCoversUpdatedEvent(message.Movie, updated));
         }
 
-        // Single edits don't publish MovieUpdatedEvent, so converge covers here, but only when
-        // the cover-relevant flags actually changed: re-publishing unconditionally would stall bulk-adjacent
-        // saves behind the bounded cover queue and re-fire downstream handlers per movie.
+        // Single edits don't publish MovieUpdatedEvent, so converge covers here.
         public void Handle(MovieEditedEvent message)
         {
-            var wasCovered = message.OldMovie.DownloadCovers && message.OldMovie.Visibility != MovieVisibility.Hidden;
-            var isCovered = message.Movie.DownloadCovers && message.Movie.Visibility != MovieVisibility.Hidden;
+            ConvergeMovieCovers(new Dictionary<int, bool> { { message.Movie.Id, message.OldMovie.KeepsArtwork } }, new[] { message.Movie });
+        }
 
-            if (wasCovered == isCovered)
+        // Only movies whose artwork state actually flipped touch the cover queue: queuing every
+        // edited movie would stall bulk saves behind the bounded queue and re-fire downstream handlers.
+        public void ConvergeMovieCovers(IReadOnlyDictionary<int, bool> keptArtworkBefore, IEnumerable<Movie> movies)
+        {
+            var gained = new List<int>();
+
+            foreach (var movie in movies)
             {
-                return;
+                var before = keptArtworkBefore.TryGetValue(movie.Id, out var kept) && kept;
+
+                if (before == movie.KeepsArtwork)
+                {
+                    continue;
+                }
+
+                if (movie.KeepsArtwork)
+                {
+                    gained.Add(movie.Id);
+                }
+                else
+                {
+                    DeleteMovieCovers(movie.Id, AllCoverTypes);
+                }
             }
 
-            if (!isCovered)
+            if (gained.Count > 0)
             {
-                DeleteMovieCovers(message.Movie.Id, Enum.GetValues<MediaCoverTypes>().Where(t => t != MediaCoverTypes.Unknown));
-                return;
+                QueueNewMovieCovers(gained);
             }
-
-            QueueNewMovieCovers(new[] { message.Movie.Id });
         }
 
         public void HandleAsync(PerformerUpdatedEvent message)
         {
-            // Hidden performers keep no artwork, so hiding one also clears what was already downloaded
-            if (message.Performer.Visibility == PerformerVisibility.Hidden)
-            {
-                DeletePerformerCovers(message.Performer);
-
-                return;
-            }
-
-            if (!message.Performer.DownloadCovers)
+            // Hidden or artwork-disabled performers keep no artwork, so this also clears what was already downloaded
+            if (!message.Performer.KeepsArtwork)
             {
                 DeletePerformerCovers(message.Performer);
 
@@ -620,7 +630,7 @@ namespace NzbDrone.Core.MediaCover
 
         public void HandleAsync(StudioUpdatedEvent message)
         {
-            if (!message.Studio.DownloadCovers || message.Studio.Visibility == StudioVisibility.Hidden)
+            if (!message.Studio.KeepsArtwork)
             {
                 DeleteStudioCovers(message.Studio);
 
@@ -742,7 +752,7 @@ namespace NzbDrone.Core.MediaCover
 
         private bool EnsureCovers(Movie movie, bool coversKnownMissing = false)
         {
-            if (!movie.DownloadCovers || movie.Visibility == MovieVisibility.Hidden)
+            if (!movie.KeepsArtwork)
             {
                 return false;
             }
@@ -813,7 +823,7 @@ namespace NzbDrone.Core.MediaCover
 
         private bool EnsureCovers(Studio studio)
         {
-            if (!studio.DownloadCovers || studio.Visibility == StudioVisibility.Hidden)
+            if (!studio.KeepsArtwork)
             {
                 return false;
             }
@@ -876,7 +886,7 @@ namespace NzbDrone.Core.MediaCover
 
         private bool EnsureCovers(Performer performer)
         {
-            if (!performer.DownloadCovers)
+            if (!performer.KeepsArtwork)
             {
                 return false;
             }

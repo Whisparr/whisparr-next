@@ -86,7 +86,7 @@ namespace Whisparr.Api.V5.Studios
                 AfterDate = model.AfterDate?.ToString("yyyy-MM-dd"),
 
                 // Disabled or hidden studios keep no artwork on disk, so there's nothing local to point at
-                Images = !model.DownloadCovers || model.Visibility == StudioVisibility.Hidden ? new List<MediaCover>() : model.Images,
+                Images = !model.KeepsArtwork ? new List<MediaCover>() : model.Images,
                 QualityProfileId = model.QualityProfileId,
                 RootFolderPath = model.RootFolderPath,
                 SearchOnAdd = model.SearchOnAdd,

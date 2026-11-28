@@ -28,6 +28,9 @@ namespace NzbDrone.Core.Movies
         /// <summary>Whether artwork is downloaded for this item. Off keeps the item listed but stores no covers.</summary>
         public bool DownloadCovers { get; set; } = true;
 
+        /// <summary>Whether this item keeps artwork on disk: downloads on and not hidden. Not stored.</summary>
+        public bool KeepsArtwork => DownloadCovers && Visibility != MovieVisibility.Hidden;
+
         public string Path { get; set; }
 
         public LazyLoaded<MovieMetadata> MovieMetadata { get; set; }

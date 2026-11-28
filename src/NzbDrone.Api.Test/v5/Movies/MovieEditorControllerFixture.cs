@@ -38,38 +38,28 @@ namespace NzbDrone.Api.Test.v5.Movies
         }
 
         [Test]
-        public void bulk_edit_without_cover_changes_queues_nothing()
-        {
-            Subject.SaveAll(new MovieEditorResource { MovieIds = new List<int> { 1, 2 }, Monitored = true });
-
-            Mocker.GetMock<IQueueNewMovieCovers>()
-                  .Verify(v => v.QueueNewMovieCovers(It.IsAny<IEnumerable<int>>()), Times.Never());
-            Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteMovieCovers(It.IsAny<int>(), It.IsAny<IEnumerable<MediaCoverTypes>>()), Times.Never());
-        }
-
-        [Test]
-        public void bulk_edit_disabling_covers_purges_only_changed_movies()
+        public void bulk_edit_converges_covers_against_the_pre_edit_artwork_state()
         {
             Subject.SaveAll(new MovieEditorResource { MovieIds = new List<int> { 1, 2 }, DownloadCovers = false });
 
+            // Captured before the edit flipped DownloadCovers, otherwise nothing would ever converge
             Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteMovieCovers(1, It.IsAny<IEnumerable<MediaCoverTypes>>()), Times.Once());
-            Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteMovieCovers(It.IsAny<int>(), It.IsAny<IEnumerable<MediaCoverTypes>>()), Times.Once());
-            Mocker.GetMock<IQueueNewMovieCovers>()
-                  .Verify(v => v.QueueNewMovieCovers(It.IsAny<IEnumerable<int>>()), Times.Never());
+                  .Verify(v => v.ConvergeMovieCovers(
+                      It.Is<IReadOnlyDictionary<int, bool>>(d => d[1] && !d[2]),
+                      It.Is<IEnumerable<Movie>>(m => !_covered.KeepsArtwork)),
+                      Times.Once());
         }
 
         [Test]
-        public void bulk_edit_enabling_covers_queues_only_changed_movies()
+        public void bulk_edit_hiding_drops_artwork()
         {
-            Subject.SaveAll(new MovieEditorResource { MovieIds = new List<int> { 1, 2 }, DownloadCovers = true });
+            Subject.SaveAll(new MovieEditorResource { MovieIds = new List<int> { 1, 2 }, Visibility = MovieVisibility.Hidden });
 
-            Mocker.GetMock<IQueueNewMovieCovers>()
-                  .Verify(v => v.QueueNewMovieCovers(It.Is<IEnumerable<int>>(ids => new List<int>(ids).Count == 1)), Times.Once());
             Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteMovieCovers(It.IsAny<int>(), It.IsAny<IEnumerable<MediaCoverTypes>>()), Times.Never());
+                  .Verify(v => v.ConvergeMovieCovers(
+                      It.Is<IReadOnlyDictionary<int, bool>>(d => d[1]),
+                      It.Is<IEnumerable<Movie>>(m => !_covered.KeepsArtwork && !_covered.Monitored)),
+                      Times.Once());
         }
 
         private static Movie GivenMovie(int id, bool downloadCovers)

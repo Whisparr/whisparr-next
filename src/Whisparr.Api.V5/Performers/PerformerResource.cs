@@ -241,7 +241,7 @@ namespace Whisparr.Api.V5.Performers
 
                 // Hidden performers keep no artwork on disk, so there's nothing local to point at.
                 // The same holds when artwork downloads are turned off for a visible performer.
-                Images = model.Visibility == PerformerVisibility.Hidden || !model.DownloadCovers ? new List<MediaCover>() : model.Images,
+                Images = !model.KeepsArtwork ? new List<MediaCover>() : model.Images,
                 QualityProfileId = model.QualityProfileId,
                 RootFolderPath = model.RootFolderPath,
                 SearchOnAdd = model.SearchOnAdd,

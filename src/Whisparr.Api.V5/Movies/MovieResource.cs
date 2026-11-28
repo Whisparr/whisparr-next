@@ -124,7 +124,7 @@ namespace Whisparr.Api.V5.Movies
 
                 // Disabled or hidden items keep no artwork on disk, so there's nothing local to point at.
                 // (Without this the UI falls back to the remote URL and the image shows anyway.)
-                Images = !model.DownloadCovers || model.Visibility == MovieVisibility.Hidden ? new List<MediaCover>() : model.MovieMetadata.Value.Images?.Select(i => new MediaCover(i.CoverType, i.RemoteUrl) { Url = i.Url }).ToList(),
+                Images = !model.KeepsArtwork ? new List<MediaCover>() : model.MovieMetadata.Value.Images?.Select(i => new MediaCover(i.CoverType, i.RemoteUrl) { Url = i.Url }).ToList(),
 
                 Year = model.Year,
 

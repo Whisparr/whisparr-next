@@ -49,6 +49,9 @@ namespace NzbDrone.Core.Movies.Studios
 
         /// <summary>Whether artwork is downloaded for this studio. Off keeps the studio listed but stores no covers.</summary>
         public bool DownloadCovers { get; set; } = true;
+
+        /// <summary>Whether this studio keeps artwork on disk: downloads on and not hidden. Not stored.</summary>
+        public bool KeepsArtwork => DownloadCovers && Visibility != StudioVisibility.Hidden;
         public int MovieCount { get; set; }
         public int SceneCount { get; set; }
         public int TotalMovieCount { get; set; }
