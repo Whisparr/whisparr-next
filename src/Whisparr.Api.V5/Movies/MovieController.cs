@@ -367,12 +367,16 @@ namespace Whisparr.Api.V5.Movies
                 return NotFound("No movies found for given IDs.");
             }
 
+            // Monitoring a hidden movie makes it visible again, so its artwork has to come back too
+            var keptArtworkBefore = toUpdate.ToDictionary(m => m.Id, m => m.KeepsArtwork);
+
             foreach (var movie in toUpdate)
             {
                 movie.Monitored = monitored.Value;
             }
 
             var updated = _moviesService.UpdateMovieMonitored(toUpdate, (bool)monitored);
+            _coverMapper.ConvergeMovieCovers(keptArtworkBefore, updated);
             foreach (var movie in updated)
             {
                 _movieResourcesCache.Remove(movie.Id.ToString());

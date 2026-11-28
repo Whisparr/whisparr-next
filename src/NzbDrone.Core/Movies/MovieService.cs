@@ -524,6 +524,8 @@ namespace NzbDrone.Core.Movies
         {
             var storedMovie = GetMovie(movie.Id);
 
+            // Callers may have only flipped Monitored; a monitored movie is never hidden
+            movie.ApplyVisibility(movie.Visibility);
             UpdateTags(movie);
 
             var updatedMovie = _movieRepository.Update(movie);
@@ -557,6 +559,7 @@ namespace NzbDrone.Core.Movies
                     _logger.Trace("Not changing path for: {0}", m.Title);
                 }
 
+                m.ApplyVisibility(m.Visibility);
                 UpdateTags(m);
 
                 RemoveMovieResourcesCache($"{m.Id}");
@@ -579,6 +582,7 @@ namespace NzbDrone.Core.Movies
             _logger.Debug("{0}: will update {1} movies ", methodName, movies.Count);
             foreach (var m in movies)
             {
+                m.ApplyVisibility(m.Visibility);
                 UpdateTags(m);
                 RemoveMovieResourcesCache($"{m.Id}");
             }

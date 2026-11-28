@@ -101,5 +101,33 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
 
             result[0].Tags.Should().BeEquivalentTo(new[] { 2, 3 });
         }
+
+        [Test]
+        public void should_show_hidden_movies_that_were_monitored()
+        {
+            _movies.ForEach(m =>
+            {
+                m.Visibility = MovieVisibility.Hidden;
+                m.Monitored = true;
+            });
+            _movies[0].Monitored = false;
+
+            var result = Subject.UpdateMovie(_movies, false);
+
+            result[0].Visibility.Should().Be(MovieVisibility.Hidden);
+            result.Skip(1).Should().OnlyContain(m => m.Visibility == MovieVisibility.Visible);
+        }
+
+        [Test]
+        public void should_show_hidden_movies_monitored_through_the_monitor_endpoint()
+        {
+            _movies.ForEach(m =>
+            {
+                m.Visibility = MovieVisibility.Hidden;
+                m.Monitored = true;
+            });
+
+            Subject.UpdateMovieMonitored(_movies, true).Should().OnlyContain(m => m.Visibility == MovieVisibility.Visible);
+        }
     }
 }

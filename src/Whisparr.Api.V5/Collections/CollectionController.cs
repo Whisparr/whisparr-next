@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Datastore.Events;
 using NzbDrone.Core.ImportLists.ImportExclusions;
+using NzbDrone.Core.MediaCover;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
@@ -33,6 +34,7 @@ namespace Whisparr.Api.V5.Collections
         private readonly IBuildFileNames _fileNameBuilder;
         private readonly INamingConfigService _namingService;
         private readonly IManageCommandQueue _commandQueueManager;
+        private readonly IMapCoversToLocal _coverMapper;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CollectionController"/> class.
@@ -46,6 +48,7 @@ namespace Whisparr.Api.V5.Collections
         /// <param name="fileNameBuilder">Builder for movie folder/file naming.</param>
         /// <param name="namingService">Naming configuration service.</param>
         /// <param name="commandQueueManager">Command queue manager used to enqueue background commands.</param>
+        /// <param name="coverMapper">Media cover service, used to restore artwork of movies unhidden by monitoring.</param>
         public CollectionController(IBroadcastSignalRMessage signalRBroadcaster,
                                     IMovieCollectionService collectionService,
                                     IImportListExclusionService exclusionService,
@@ -54,7 +57,8 @@ namespace Whisparr.Api.V5.Collections
                                     IImportListExclusionService importListExclusionService,
                                     IBuildFileNames fileNameBuilder,
                                     INamingConfigService namingService,
-                                    IManageCommandQueue commandQueueManager)
+                                    IManageCommandQueue commandQueueManager,
+                                    IMapCoversToLocal coverMapper)
             : base(signalRBroadcaster)
         {
             _collectionService = collectionService;
@@ -65,6 +69,7 @@ namespace Whisparr.Api.V5.Collections
             _fileNameBuilder = fileNameBuilder;
             _namingService = namingService;
             _commandQueueManager = commandQueueManager;
+            _coverMapper = coverMapper;
         }
 
         /// <summary>
@@ -154,9 +159,11 @@ namespace Whisparr.Api.V5.Collections
                 {
                     var movies = _movieService.GetMoviesByCollectionTmdbId(collection.TmdbId);
 
+                    var keptArtworkBefore = movies.ToDictionary(m => m.Id, m => m.KeepsArtwork);
+
                     movies.ForEach(c => c.Monitored = resource.MonitorMovies.Value);
 
-                    _movieService.UpdateMovie(movies, true);
+                    _coverMapper.ConvergeMovieCovers(keptArtworkBefore, _movieService.UpdateMovie(movies, true));
                 }
             }
 
