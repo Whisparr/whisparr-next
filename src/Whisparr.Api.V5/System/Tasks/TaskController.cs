@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.AspNetCore.Mvc;
@@ -8,6 +9,7 @@ using NzbDrone.Core.Messaging.Events;
 using NzbDrone.SignalR;
 using Whisparr.Http;
 using Whisparr.Http.REST;
+using Whisparr.Http.REST.Attributes;
 
 namespace Whisparr.Api.V5.System.Tasks
 {
@@ -44,9 +46,13 @@ namespace Whisparr.Api.V5.System.Tasks
             return ConvertToResource(task);
         }
 
-        private static TaskResource ConvertToResource(ScheduledTask scheduledTask)
+        private TaskResource ConvertToResource(ScheduledTask scheduledTask)
         {
             var taskName = scheduledTask.TypeName.Split('.').Last().Replace("Command", "");
+
+            var nextExecution = scheduledTask.Interval <= 0
+                ? DateTime.MaxValue
+                : _taskManager.GetNextExecution(scheduledTask);
 
             return new TaskResource
             {
@@ -54,10 +60,46 @@ namespace Whisparr.Api.V5.System.Tasks
                 Name = taskName.SplitCamelCase(),
                 TaskName = taskName,
                 Interval = scheduledTask.Interval,
+                StartTime = scheduledTask.StartTime,
                 LastExecution = scheduledTask.LastExecution,
                 LastStartTime = scheduledTask.LastStartTime,
-                NextExecution = scheduledTask.LastExecution.AddMinutes(scheduledTask.Interval)
+                NextExecution = nextExecution
             };
+        }
+
+        [RestPutById]
+        [Consumes("application/json")]
+        public ActionResult<TaskResource> UpdateSchedule([FromBody] TaskResource resource)
+        {
+            if (resource.Interval < 0 || resource.Interval > 43200)
+            {
+                throw new BadRequestException("Interval must be between 0 and 43200 minutes (0 disables the task).");
+            }
+
+            try
+            {
+                var updated = _taskManager.UpdateSchedule(resource.Id, resource.Interval, resource.StartTime);
+
+                BroadcastResourceChange(ModelAction.Updated, updated.Id);
+
+                return Accepted(updated.Id);
+            }
+            catch (KeyNotFoundException)
+            {
+                return NotFound();
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                throw new BadRequestException(ex.Message);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new BadRequestException(ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new BadRequestException(ex.Message);
+            }
         }
 
         [NonAction]

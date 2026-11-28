@@ -29,6 +29,9 @@ namespace NzbDrone.Core.Jobs
         IList<ScheduledTask> GetPending();
         List<ScheduledTask> GetAll();
         DateTime GetNextExecution(Type type);
+        DateTime GetNextExecution(ScheduledTask task);
+        DateTime GetNextExecution(ScheduledTask task, DateTime now);
+        ScheduledTask UpdateSchedule(int id, int interval, string startTime);
     }
 
     public class TaskManager : ITaskManager, IHandle<ApplicationStartedEvent>, IHandle<CommandExecutedEvent>, IHandleAsync<ConfigSavedEvent>
@@ -48,8 +51,10 @@ namespace NzbDrone.Core.Jobs
 
         public IList<ScheduledTask> GetPending()
         {
+            var now = DateTime.UtcNow;
+
             return _cache.Values
-                         .Where(c => c.Interval > 0 && c.LastExecution.AddMinutes(c.Interval) < DateTime.UtcNow)
+                         .Where(c => c.Interval > 0 && GetNextExecution(c, now) <= now)
                          .ToList();
         }
 
@@ -62,7 +67,117 @@ namespace NzbDrone.Core.Jobs
         {
             var scheduledTask = _cache.Find(type.FullName);
 
-            return scheduledTask.LastExecution.AddMinutes(scheduledTask.Interval);
+            return GetNextExecution(scheduledTask, DateTime.UtcNow);
+        }
+
+        public DateTime GetNextExecution(ScheduledTask task)
+        {
+            return GetNextExecution(task, DateTime.UtcNow);
+        }
+
+        public DateTime GetNextExecution(ScheduledTask task, DateTime now)
+        {
+            if (task.Interval <= 0)
+            {
+                return DateTime.MaxValue;
+            }
+
+            if (string.IsNullOrWhiteSpace(task.StartTime))
+            {
+                return task.LastExecution.AddMinutes(task.Interval);
+            }
+
+            if (!TimeSpan.TryParse(task.StartTime, out var startTimeOfDay))
+            {
+                return task.LastExecution.AddMinutes(task.Interval);
+            }
+
+            // Pinned daily time (UTC): next occurrence strictly after LastExecution.
+            // Interval is ignored in this mode so long-running tasks don't drift
+            // out of their off-peak slot. Interval <= 0 still disables the task.
+            var candidate = task.LastExecution.Date.Add(startTimeOfDay);
+
+            if (candidate <= task.LastExecution)
+            {
+                candidate = candidate.AddDays(1);
+            }
+
+            return candidate;
+        }
+
+        public ScheduledTask UpdateSchedule(int id, int interval, string startTime)
+        {
+            if (interval < 0 || interval > 43200)
+            {
+                throw new ArgumentOutOfRangeException(nameof(interval), "Interval must be between 0 and 43200 minutes (0 disables the task).");
+            }
+
+            var normalizedStartTime = NormalizeStartTime(startTime);
+
+            var task = _scheduledTaskRepository.Get(id);
+
+            if (task == null)
+            {
+                throw new KeyNotFoundException($"Scheduled task {id} not found.");
+            }
+
+            if (IsConfigDrivenInterval(task.TypeName) && interval != task.Interval)
+            {
+                throw new InvalidOperationException("Interval for this task is managed via Settings (Backup/RSS/Refresh Monitored Downloads). Only Start Time can be changed here.");
+            }
+
+            if (task.TypeName == typeof(RssSyncCommand).FullName && interval > 0 && interval < 10)
+            {
+                throw new ArgumentOutOfRangeException(nameof(interval), "RSS Sync interval must be 0 (disabled) or at least 10 minutes.");
+            }
+
+            task.Interval = interval;
+            task.StartTime = normalizedStartTime;
+
+            _scheduledTaskRepository.Update(task);
+
+            var cached = _cache.Find(task.TypeName);
+
+            if (cached != null)
+            {
+                cached.Interval = task.Interval;
+                cached.StartTime = task.StartTime;
+            }
+            else
+            {
+                _cache.Set(task.TypeName, task);
+            }
+
+            return task;
+        }
+
+        public static string NormalizeStartTime(string startTime)
+        {
+            if (string.IsNullOrWhiteSpace(startTime))
+            {
+                return null;
+            }
+
+            var trimmed = startTime.Trim();
+
+            if (!TimeSpan.TryParse(trimmed, out var parsed))
+            {
+                throw new ArgumentException("Start Time must be in HH:mm format (UTC, 00:00-23:59).", nameof(startTime));
+            }
+
+            if (parsed < TimeSpan.Zero || parsed >= TimeSpan.FromDays(1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(startTime), "Start Time must be between 00:00 and 23:59 UTC.");
+            }
+
+            return $"{(int)parsed.TotalHours:D2}:{parsed.Minutes:D2}";
+        }
+
+        private static bool IsConfigDrivenInterval(string typeName)
+        {
+            return typeName == typeof(BackupCommand).FullName ||
+                   typeName == typeof(RssSyncCommand).FullName ||
+                   typeName == typeof(RefreshMonitoredDownloadsCommand).FullName;
         }
 
         public void Handle(ApplicationStartedEvent message)
@@ -184,14 +299,22 @@ namespace NzbDrone.Core.Jobs
 
             foreach (var defaultTask in defaultTasks)
             {
-                var currentDefinition = currentTasks.SingleOrDefault(c => c.TypeName == defaultTask.TypeName) ?? defaultTask;
+                var currentDefinition = currentTasks.SingleOrDefault(c => c.TypeName == defaultTask.TypeName);
 
-                currentDefinition.Interval = defaultTask.Interval;
-
-                if (currentDefinition.Id == 0)
+                if (currentDefinition == null)
                 {
+                    currentDefinition = defaultTask;
                     currentDefinition.LastExecution = DateTime.UtcNow;
                 }
+                else if (IsConfigDrivenInterval(currentDefinition.TypeName))
+                {
+                    // Backup/RSS/Refresh Monitored intervals are owned by Settings.
+                    currentDefinition.Interval = defaultTask.Interval;
+                }
+
+                // Otherwise preserve the user's custom Interval/StartTime.
+                // Normalize any legacy free-form StartTime values.
+                currentDefinition.StartTime = NormalizeStartTime(currentDefinition.StartTime);
 
                 currentDefinition.Priority = defaultTask.Priority;
 

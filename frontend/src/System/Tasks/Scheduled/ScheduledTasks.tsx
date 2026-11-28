@@ -20,6 +20,11 @@ const columns: Column[] = [
     isVisible: true,
   },
   {
+    name: 'startTime',
+    label: () => translate('StartTime'),
+    isVisible: true,
+  },
+  {
     name: 'lastExecution',
     label: () => translate('LastExecution'),
     isVisible: true,

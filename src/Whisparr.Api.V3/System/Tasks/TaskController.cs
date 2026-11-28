@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.AspNetCore.Mvc;
@@ -44,7 +45,7 @@ namespace Whisparr.Api.V3.System.Tasks
             return ConvertToResource(task);
         }
 
-        private static TaskResource ConvertToResource(ScheduledTask scheduledTask)
+        private TaskResource ConvertToResource(ScheduledTask scheduledTask)
         {
             var taskName = scheduledTask.TypeName.Split('.').Last().Replace("Command", "");
 
@@ -54,9 +55,12 @@ namespace Whisparr.Api.V3.System.Tasks
                 Name = taskName.SplitCamelCase(),
                 TaskName = taskName,
                 Interval = scheduledTask.Interval,
+                StartTime = scheduledTask.StartTime,
                 LastExecution = scheduledTask.LastExecution,
                 LastStartTime = scheduledTask.LastStartTime,
-                NextExecution = scheduledTask.LastExecution.AddMinutes(scheduledTask.Interval)
+                NextExecution = scheduledTask.Interval <= 0
+                    ? DateTime.MaxValue
+                    : _taskManager.GetNextExecution(scheduledTask)
             };
         }
 

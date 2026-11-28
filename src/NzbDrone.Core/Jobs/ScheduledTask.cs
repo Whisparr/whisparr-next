@@ -12,6 +12,11 @@ namespace NzbDrone.Core.Jobs
         public DateTime LastStartTime { get; set; }
         public CommandPriority Priority { get; set; }
 
+        // Optional daily start time (UTC, "HH:mm"). When set, the task runs
+        // once daily at that time instead of Interval minutes after last run.
+        // Null/empty means pure interval scheduling.
+        public string StartTime { get; set; }
+
         public ScheduledTask()
         {
             Priority = CommandPriority.Low;

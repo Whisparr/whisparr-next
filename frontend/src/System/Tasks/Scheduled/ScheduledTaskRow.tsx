@@ -1,9 +1,11 @@
 import moment from 'moment';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCommand, useExecuteCommand } from 'Commands/useCommands';
+import IconButton from 'Components/Link/IconButton';
 import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRow from 'Components/Table/TableRow';
+import useModalOpenState from 'Helpers/Hooks/useModalOpenState';
 import { icons } from 'Helpers/Props';
 import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
 import { isCommandExecuting } from 'Utilities/Command';
@@ -11,6 +13,7 @@ import formatDate from 'Utilities/Date/formatDate';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
 import translate from 'Utilities/String/translate';
+import ScheduledTaskEditModal from './ScheduledTaskEditModal';
 import styles from './ScheduledTaskRow.module.css';
 
 interface ScheduledTaskRowProps {
@@ -18,17 +21,26 @@ interface ScheduledTaskRowProps {
   taskName: string;
   name: string;
   interval: number;
+  startTime: string | null;
   lastExecution: string;
   lastStartTime: string;
   lastDuration: string;
   nextExecution: string;
 }
 
+const CONFIG_DRIVEN_TASKS = new Set([
+  'Backup',
+  'RssSync',
+  'RefreshMonitoredDownloads',
+]);
+
 function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
   const {
+    id,
     taskName,
     name,
     interval,
+    startTime,
     lastExecution,
     lastStartTime,
     lastDuration,
@@ -36,6 +48,9 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
   } = props;
 
   const executeCommand = useExecuteCommand();
+
+  const [isEditModalOpen, openEditModal, closeEditModal] =
+    useModalOpenState(false);
 
   const {
     showRelativeDates,
@@ -102,12 +117,17 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
   }, [setTime]);
 
   const runLabel = translate('RunTaskWithName', { name });
+  const editLabel = translate('EditTaskWithName', { name });
 
   return (
     <TableRow>
       <TableRowCell>{name}</TableRowCell>
       <TableRowCell className={styles.interval}>
         {isDisabled ? 'disabled' : duration}
+      </TableRowCell>
+
+      <TableRowCell className={styles.lastExecution}>
+        {startTime ?? '-'}
       </TableRowCell>
 
       <TableRowCell
@@ -152,6 +172,13 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
       ) : null}
 
       <TableRowCell className={styles.actions}>
+        <IconButton
+          name={icons.EDIT}
+          title={editLabel}
+          aria-label={editLabel}
+          onPress={openEditModal}
+        />
+
         <SpinnerIconButton
           name={icons.REFRESH}
           spinningName={icons.REFRESH}
@@ -161,6 +188,16 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
           onPress={handleExecutePress}
         />
       </TableRowCell>
+
+      <ScheduledTaskEditModal
+        id={id}
+        name={name}
+        interval={interval}
+        startTime={startTime}
+        isConfigDrivenInterval={CONFIG_DRIVEN_TASKS.has(taskName)}
+        isOpen={isEditModalOpen}
+        onModalClose={closeEditModal}
+      />
     </TableRow>
   );
 }

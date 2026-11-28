@@ -8,6 +8,11 @@ namespace Whisparr.Api.V5.System.Tasks
         public string Name { get; set; }
         public string TaskName { get; set; }
         public int Interval { get; set; }
+
+        /// <summary>
+        /// Optional daily start time (UTC, "HH:mm"). Null means interval scheduling.
+        /// </summary>
+        public string StartTime { get; set; }
         public DateTime LastExecution { get; set; }
         public DateTime LastStartTime { get; set; }
         public DateTime NextExecution { get; set; }
