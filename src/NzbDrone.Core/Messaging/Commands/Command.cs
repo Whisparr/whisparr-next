@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json.Serialization;
+using System.Threading;
 using NzbDrone.Common.Serializer;
 
 namespace NzbDrone.Core.Messaging.Commands
@@ -36,6 +37,12 @@ namespace NzbDrone.Core.Messaging.Commands
         public bool SuppressMessages { get; set; }
 
         public string ClientUserAgent { get; set; }
+
+        // Cooperative cancellation for a running command. Set by the command
+        // executor at execution start; never serialized. Long-running handlers
+        // check it between items so a job can end cleanly when cancelled.
+        [JsonIgnore]
+        public CancellationToken CancellationToken { get; set; }
 
         public Command()
         {

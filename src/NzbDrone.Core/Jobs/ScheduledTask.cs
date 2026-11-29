@@ -17,6 +17,12 @@ namespace NzbDrone.Core.Jobs
         // Null/empty means pure interval scheduling.
         public string StartTime { get; set; }
 
+        // Optional run window (UTC, "HH:mm"). When both are set, a due task
+        // only runs inside the window and otherwise waits for it to open.
+        // Supports overnight windows (e.g. 22:00-06:00). Null/empty means any time.
+        public string WindowStart { get; set; }
+        public string WindowEnd { get; set; }
+
         public ScheduledTask()
         {
             Priority = CommandPriority.Low;

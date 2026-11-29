@@ -55,7 +55,10 @@ namespace Whisparr.Api.V3.System.Tasks
                 Name = taskName.SplitCamelCase(),
                 TaskName = taskName,
                 Interval = scheduledTask.Interval,
+                DefaultInterval = _taskManager.GetDefaultInterval(scheduledTask.TypeName),
                 StartTime = scheduledTask.StartTime,
+                WindowStart = scheduledTask.WindowStart,
+                WindowEnd = scheduledTask.WindowEnd,
                 LastExecution = scheduledTask.LastExecution,
                 LastStartTime = scheduledTask.LastStartTime,
                 NextExecution = scheduledTask.Interval <= 0

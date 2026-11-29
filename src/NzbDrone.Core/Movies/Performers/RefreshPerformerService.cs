@@ -345,6 +345,8 @@ namespace NzbDrone.Core.Movies.Performers
                 {
                     foreach (var performerId in message.PerformerIds)
                     {
+                        message.CancellationToken.ThrowIfCancellationRequested();
+
                         var performer = _performerService.GetById(performerId);
                         var items = _movieService.GetByPerformerForeignId(performer.ForeignId);
                         var trigger = message.Trigger;
@@ -353,6 +355,10 @@ namespace NzbDrone.Core.Movies.Performers
                         try
                         {
                             performer = RefreshPerformerInfo(performerId);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
                         }
                         catch (Exception e)
                         {
@@ -370,6 +376,10 @@ namespace NzbDrone.Core.Movies.Performers
                         try
                         {
                             SyncPerformerItems(performer, syncMovies);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
                         }
                         catch (Exception e)
                         {
@@ -394,8 +404,12 @@ namespace NzbDrone.Core.Movies.Performers
 
                 foreach (var chunk in performerIdChunks)
                 {
+                    message.CancellationToken.ThrowIfCancellationRequested();
+
                     foreach (var performer in _performerService.GetPerformers(chunk))
                     {
+                        message.CancellationToken.ThrowIfCancellationRequested();
+
                         try
                         {
                             if ((updatePerformers.Count == 0 && performer.LastInfoSync < DateTime.UtcNow.AddDays(-14)) ||
@@ -410,6 +424,10 @@ namespace NzbDrone.Core.Movies.Performers
                         catch (MovieNotFoundException ex)
                         {
                             _logger.Error(ex, "Performer '{0}' (StashDb {1}) was not found, it may have been removed from The Movie Database.", performer.Name, performer.ForeignId);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
                         }
                         catch (Exception e)
                         {

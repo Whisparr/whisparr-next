@@ -169,6 +169,8 @@ namespace NzbDrone.Core.Movies
             {
                 foreach (var collectionId in message.CollectionIds)
                 {
+                    message.CancellationToken.ThrowIfCancellationRequested();
+
                     var newCollection = RefreshCollectionInfo(collectionId);
                     SyncCollectionMovies(newCollection);
                 }
@@ -179,6 +181,8 @@ namespace NzbDrone.Core.Movies
 
                 foreach (var collection in allCollections)
                 {
+                    message.CancellationToken.ThrowIfCancellationRequested();
+
                     try
                     {
                         var newCollection = collection;

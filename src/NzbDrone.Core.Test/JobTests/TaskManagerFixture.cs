@@ -126,7 +126,7 @@ namespace NzbDrone.Core.Test.JobTests
             Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Get(1)).Returns(task);
             Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Update(It.IsAny<ScheduledTask>())).Returns((ScheduledTask t) => t);
 
-            var updated = Subject.UpdateSchedule(1, 720, "03:30");
+            var updated = Subject.UpdateSchedule(1, 720, "03:30", null, null);
 
             Assert.That(updated.Interval, Is.EqualTo(720));
             Assert.That(updated.StartTime, Is.EqualTo("03:30"));
@@ -150,7 +150,7 @@ namespace NzbDrone.Core.Test.JobTests
             Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Get(1)).Returns(task);
             Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Update(It.IsAny<ScheduledTask>())).Returns((ScheduledTask t) => t);
 
-            var updated = Subject.UpdateSchedule(1, 1440, "");
+            var updated = Subject.UpdateSchedule(1, 1440, "", null, null);
 
             Assert.That(updated.StartTime, Is.Null);
         }
@@ -160,8 +160,154 @@ namespace NzbDrone.Core.Test.JobTests
         {
             Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Get(1)).Returns(new ScheduledTask { Id = 1 });
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => Subject.UpdateSchedule(1, -1, null));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Subject.UpdateSchedule(1, 43201, null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Subject.UpdateSchedule(1, -1, null, null, null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Subject.UpdateSchedule(1, 43201, null, null, null));
+        }
+
+        [Test]
+        public void get_next_execution_should_wait_for_window_to_open()
+        {
+            // Due at 10:00, window 01:00-06:00 already passed today -> tomorrow 01:00.
+            var lastExecution = new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
+            var task = new ScheduledTask { Interval = 60, LastExecution = lastExecution, WindowStart = "01:00", WindowEnd = "06:00" };
+
+            var next = Subject.GetNextExecution(task, new DateTime(2026, 11, 28, 10, 5, 0, DateTimeKind.Utc));
+
+            Assert.That(next, Is.EqualTo(new DateTime(2026, 11, 29, 1, 0, 0, DateTimeKind.Utc)));
+        }
+
+        [Test]
+        public void get_next_execution_should_run_when_due_inside_window()
+        {
+            var lastExecution = new DateTime(2026, 11, 28, 1, 0, 0, DateTimeKind.Utc);
+            var task = new ScheduledTask { Interval = 60, LastExecution = lastExecution, WindowStart = "01:00", WindowEnd = "06:00" };
+
+            // Due 02:00, now 03:00 inside window -> pending at due time.
+            var next = Subject.GetNextExecution(task, new DateTime(2026, 11, 28, 3, 0, 0, DateTimeKind.Utc));
+
+            Assert.That(next, Is.EqualTo(new DateTime(2026, 11, 28, 2, 0, 0, DateTimeKind.Utc)));
+        }
+
+        [Test]
+        public void get_next_execution_should_support_overnight_window()
+        {
+            var lastExecution = new DateTime(2026, 11, 28, 20, 0, 0, DateTimeKind.Utc);
+            var task = new ScheduledTask { Interval = 60, LastExecution = lastExecution, WindowStart = "22:00", WindowEnd = "06:00" };
+
+            // Due 21:00, now 21:30 outside window -> waits for 22:00 today.
+            var next = Subject.GetNextExecution(task, new DateTime(2026, 11, 28, 21, 30, 0, DateTimeKind.Utc));
+
+            Assert.That(next, Is.EqualTo(new DateTime(2026, 11, 28, 22, 0, 0, DateTimeKind.Utc)));
+        }
+
+        [Test]
+        public void get_next_execution_should_run_inside_overnight_window()
+        {
+            var lastExecution = new DateTime(2026, 11, 28, 22, 0, 0, DateTimeKind.Utc);
+            var task = new ScheduledTask { Interval = 60, LastExecution = lastExecution, WindowStart = "22:00", WindowEnd = "06:00" };
+
+            // Due 23:00, now 02:00 next day (inside overnight window) -> pending at due time.
+            var next = Subject.GetNextExecution(task, new DateTime(2026, 11, 29, 2, 0, 0, DateTimeKind.Utc));
+
+            Assert.That(next, Is.EqualTo(new DateTime(2026, 11, 28, 23, 0, 0, DateTimeKind.Utc)));
+        }
+
+        [Test]
+        public void get_next_execution_should_ignore_invalid_window()
+        {
+            var lastExecution = new DateTime(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc);
+            var task = new ScheduledTask { Interval = 60, LastExecution = lastExecution, WindowStart = "06:00", WindowEnd = "06:00" };
+
+            var next = Subject.GetNextExecution(task, lastExecution.AddHours(2));
+
+            Assert.That(next, Is.EqualTo(lastExecution.AddMinutes(60)));
+        }
+
+        [Test]
+        public void get_default_interval_should_return_shipped_values()
+        {
+            Assert.That(Subject.GetDefaultInterval(typeof(NzbDrone.Core.Movies.Commands.RefreshMovieCommand).FullName), Is.EqualTo(1440));
+            Assert.That(Subject.GetDefaultInterval(typeof(NzbDrone.Core.ImportLists.ImportListSyncCommand).FullName), Is.EqualTo(5));
+            Assert.That(Subject.GetDefaultInterval(typeof(NzbDrone.Core.MediaFiles.Fingerprints.Commands.GenerateVideoHashesCommand).FullName), Is.EqualTo(60));
+            Assert.That(Subject.GetDefaultInterval("Unknown.Type"), Is.EqualTo(1440));
+        }
+
+        [Test]
+        public void get_default_interval_should_follow_config_for_managed_tasks()
+        {
+            Mocker.GetMock<NzbDrone.Core.Configuration.IConfigService>().Setup(s => s.BackupInterval).Returns(7);
+            Mocker.GetMock<NzbDrone.Core.Configuration.IConfigService>().Setup(s => s.RssSyncInterval).Returns(15);
+            Mocker.GetMock<NzbDrone.Core.Configuration.IConfigService>().Setup(s => s.CheckForFinishedDownloadInterval).Returns(2);
+
+            Assert.That(Subject.GetDefaultInterval(typeof(NzbDrone.Core.Backup.BackupCommand).FullName), Is.EqualTo(10080));
+            Assert.That(Subject.GetDefaultInterval(typeof(NzbDrone.Core.Indexers.RssSyncCommand).FullName), Is.EqualTo(15));
+            Assert.That(Subject.GetDefaultInterval(typeof(NzbDrone.Core.Download.RefreshMonitoredDownloadsCommand).FullName), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void update_schedule_should_persist_run_window()
+        {
+            Mocker.SetConstant<ICacheManager>(new CacheManager());
+
+            var task = new ScheduledTask
+            {
+                Id = 1,
+                TypeName = typeof(NzbDrone.Core.Movies.Commands.RefreshMovieCommand).FullName,
+                Interval = 1440,
+                LastExecution = DateTime.UtcNow
+            };
+
+            Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Get(1)).Returns(task);
+            Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Update(It.IsAny<ScheduledTask>())).Returns((ScheduledTask t) => t);
+
+            var updated = Subject.UpdateSchedule(1, 1440, null, "1:00", "6:00");
+
+            Assert.That(updated.WindowStart, Is.EqualTo("01:00"));
+            Assert.That(updated.WindowEnd, Is.EqualTo("06:00"));
+        }
+
+        [Test]
+        public void update_schedule_should_reject_partial_or_equal_window()
+        {
+            Mocker.GetMock<IScheduledTaskRepository>().Setup(r => r.Get(1)).Returns(new ScheduledTask { Id = 1, TypeName = typeof(NzbDrone.Core.Movies.Commands.RefreshMovieCommand).FullName, Interval = 1440 });
+
+            Assert.Throws<ArgumentException>(() => Subject.UpdateSchedule(1, 1440, null, "01:00", null));
+            Assert.Throws<ArgumentException>(() => Subject.UpdateSchedule(1, 1440, null, "02:00", "02:00"));
+        }
+
+        [Test]
+        public void is_within_run_window_should_return_true_when_no_window()
+        {
+            var task = new ScheduledTask { WindowStart = null, WindowEnd = null };
+
+            Assert.That(Subject.IsWithinRunWindow(task, new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc)), Is.True);
+        }
+
+        [Test]
+        public void is_within_run_window_should_check_daytime_window()
+        {
+            var task = new ScheduledTask { WindowStart = "01:00", WindowEnd = "06:00" };
+
+            Assert.That(Subject.IsWithinRunWindow(task, new DateTime(2026, 11, 28, 3, 0, 0, DateTimeKind.Utc)), Is.True);
+            Assert.That(Subject.IsWithinRunWindow(task, new DateTime(2026, 11, 28, 7, 0, 0, DateTimeKind.Utc)), Is.False);
+        }
+
+        [Test]
+        public void is_within_run_window_should_check_overnight_window()
+        {
+            var task = new ScheduledTask { WindowStart = "22:00", WindowEnd = "06:00" };
+
+            Assert.That(Subject.IsWithinRunWindow(task, new DateTime(2026, 11, 28, 23, 0, 0, DateTimeKind.Utc)), Is.True);
+            Assert.That(Subject.IsWithinRunWindow(task, new DateTime(2026, 11, 29, 3, 0, 0, DateTimeKind.Utc)), Is.True);
+            Assert.That(Subject.IsWithinRunWindow(task, new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc)), Is.False);
+        }
+
+        [Test]
+        public void is_within_run_window_should_return_true_for_invalid_window()
+        {
+            var task = new ScheduledTask { WindowStart = "06:00", WindowEnd = "06:00" };
+
+            Assert.That(Subject.IsWithinRunWindow(task, new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc)), Is.True);
         }
 
         [Test]

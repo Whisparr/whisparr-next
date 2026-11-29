@@ -227,7 +227,7 @@ export default function QueuedTaskRow(props: Readonly<QueuedTaskRowProps>) {
       </TableRowCell>
 
       <TableRowCell className={styles.actions}>
-        {status === 'queued' && (
+        {(status === 'queued' || status === 'started') && (
           <IconButton
             title={cancelLabel}
             aria-label={cancelLabel}
@@ -241,7 +241,11 @@ export default function QueuedTaskRow(props: Readonly<QueuedTaskRowProps>) {
         isOpen={isCancelConfirmModalOpen}
         kind={kinds.DANGER}
         title={cancelLabel}
-        message={translate('CancelPendingTask')}
+        message={
+          status === 'started'
+            ? translate('CancelRunningTask')
+            : translate('CancelPendingTask')
+        }
         confirmLabel={translate('YesCancel')}
         cancelLabel={translate('NoLeaveIt')}
         onConfirm={handleCancelPress}

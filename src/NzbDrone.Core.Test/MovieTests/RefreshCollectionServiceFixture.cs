@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
 
 using FluentAssertions;
 
@@ -172,6 +174,24 @@ namespace NzbDrone.Core.Test.MovieTests
         public void should_default_monitor_new_items_to_true_for_new_collections()
         {
             new MovieCollection().WhisparrMonitorNewItems.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_stop_cleanly_when_cancelled()
+        {
+            var collection = GivenCollection(true);
+
+            GivenGlobalNewItemMonitoring(true);
+
+            var command = new RefreshCollectionsCommand(new List<int> { collection.Id })
+            {
+                CancellationToken = new CancellationToken(canceled: true)
+            };
+
+            Assert.Throws<OperationCanceledException>(() => Subject.Execute(command));
+
+            Mocker.GetMock<IProvideMovieInfo>()
+                .Verify(s => s.GetCollectionInfo(It.IsAny<int>()), Times.Never());
         }
     }
 }

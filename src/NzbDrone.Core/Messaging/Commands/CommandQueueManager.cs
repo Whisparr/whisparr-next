@@ -31,6 +31,7 @@ namespace NzbDrone.Core.Messaging.Commands
         void SetResult(CommandModel command, CommandResult result);
         void Start(CommandModel command);
         void Complete(CommandModel command, string message);
+        void CancelRunning(CommandModel command, string message);
         void Fail(CommandModel command, string message, Exception e);
         void Requeue();
         void Cancel(int id);
@@ -41,6 +42,7 @@ namespace NzbDrone.Core.Messaging.Commands
     {
         private readonly ICommandRepository _repo;
         private readonly KnownTypes _knownTypes;
+        private readonly ICommandCancellationService _cancellationService;
         private readonly IEventAggregator _eventAggregator;
         private readonly Logger _logger;
 
@@ -49,12 +51,14 @@ namespace NzbDrone.Core.Messaging.Commands
         public CommandQueueManager(ICommandRepository repo,
                                    IServiceFactory serviceFactory,
                                    KnownTypes knownTypes,
+                                   ICommandCancellationService cancellationService,
                                    IEventAggregator eventAggregator,
                                    Logger logger)
         {
             _repo = repo;
             _eventAggregator = eventAggregator;
             _knownTypes = knownTypes;
+            _cancellationService = cancellationService;
             _logger = logger;
 
             _commandQueue = new CommandQueue();
@@ -220,6 +224,20 @@ namespace NzbDrone.Core.Messaging.Commands
             _commandQueue.PulseAllConsumers();
         }
 
+        public void CancelRunning(CommandModel command, string message)
+        {
+            SetMessage(command, message);
+
+            command.EndedAt = DateTime.UtcNow;
+            command.Duration = command.EndedAt.Value.Subtract(command.StartedAt.Value);
+            command.Status = CommandStatus.Cancelled;
+
+            _logger.Trace("Marking command as cancelled: {0}", command.Name);
+            _repo.End(command);
+
+            _commandQueue.PulseAllConsumers();
+        }
+
         public void Fail(CommandModel command, string message, Exception e)
         {
             command.Exception = e.ToString();
@@ -239,10 +257,21 @@ namespace NzbDrone.Core.Messaging.Commands
 
         public void Cancel(int id)
         {
-            if (!_commandQueue.RemoveIfQueued(id))
+            if (_commandQueue.RemoveIfQueued(id))
             {
-                throw new NzbDroneClientException(HttpStatusCode.Conflict, "Unable to cancel task");
+                return;
             }
+
+            var started = _commandQueue.All().FirstOrDefault(q => q.Id == id && q.Status == CommandStatus.Started);
+
+            if (started != null && _cancellationService.Cancel(id))
+            {
+                _logger.Info("Cancellation requested for running task {0}", started.Name);
+
+                return;
+            }
+
+            throw new NzbDroneClientException(HttpStatusCode.Conflict, "Unable to cancel task");
         }
 
         public void CleanCommands()

@@ -279,6 +279,8 @@ namespace NzbDrone.Core.Movies.Studios
             {
                 foreach (var studioId in message.StudioIds)
                 {
+                    message.CancellationToken.ThrowIfCancellationRequested();
+
                     var studio = _studioService.GetById(studioId);
                     var items = _movieService.GetByStudioForeignId(studio.ForeignId);
                     var trigger = message.Trigger;
@@ -287,6 +289,10 @@ namespace NzbDrone.Core.Movies.Studios
                     try
                     {
                         studio = RefreshStudioInfo(studioId);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
                     }
                     catch (Exception e)
                     {
@@ -307,6 +313,10 @@ namespace NzbDrone.Core.Movies.Studios
                         {
                             _diskScanService.Scan(scanIds, false);
                         }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
                         catch (Exception e)
                         {
                             _logger.Error(e, "Couldn't rescan movies for {0}", studio.Title);
@@ -321,6 +331,10 @@ namespace NzbDrone.Core.Movies.Studios
                         // Replaces the rescan message, which would otherwise stay up through the sync
                         _logger.ProgressDebug("Syncing items for {0}", studio.Title);
                         SyncStudioItems(studio, syncMovies);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
                     }
                     catch (Exception e)
                     {
@@ -341,8 +355,12 @@ namespace NzbDrone.Core.Movies.Studios
 
                 foreach (var chunk in studioIdChunks)
                 {
+                    message.CancellationToken.ThrowIfCancellationRequested();
+
                     foreach (var studio in _studioService.GetStudios(chunk))
                     {
+                        message.CancellationToken.ThrowIfCancellationRequested();
+
                         try
                         {
                             if ((updatedStudios.Count == 0 && studio.LastInfoSync < DateTime.UtcNow.AddDays(-14)) ||
@@ -357,6 +375,10 @@ namespace NzbDrone.Core.Movies.Studios
                         catch (MovieNotFoundException)
                         {
                             _logger.Error("Studio '{0}' (StashDb {1}) was not found, it may have been removed from The Movie Database.", studio.Title, studio.ForeignId);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
                         }
                         catch (Exception e)
                         {

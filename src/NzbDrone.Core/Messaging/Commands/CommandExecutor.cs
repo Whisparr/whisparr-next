@@ -18,6 +18,7 @@ namespace NzbDrone.Core.Messaging.Commands
         private readonly Logger _logger;
         private readonly IServiceFactory _serviceFactory;
         private readonly IManageCommandQueue _commandQueueManager;
+        private readonly ICommandCancellationService _cancellationService;
         private readonly IEventAggregator _eventAggregator;
 
         // Per instance, not static: an in-process restart builds a new container with its own executor.
@@ -25,12 +26,14 @@ namespace NzbDrone.Core.Messaging.Commands
 
         public CommandExecutor(IServiceFactory serviceFactory,
                                IManageCommandQueue commandQueueManager,
+                               ICommandCancellationService cancellationService,
                                IEventAggregator eventAggregator,
                                Logger logger)
         {
             _logger = logger;
             _serviceFactory = serviceFactory;
             _commandQueueManager = commandQueueManager;
+            _cancellationService = cancellationService;
             _eventAggregator = eventAggregator;
         }
 
@@ -79,9 +82,16 @@ namespace NzbDrone.Core.Messaging.Commands
                     ProgressMessageContext.CommandModel = commandModel;
                 }
 
+                command.CancellationToken = _cancellationService.Register(commandModel.Id);
+
                 handler.Execute(command);
 
                 _commandQueueManager.Complete(commandModel, command.CompletionMessage ?? commandModel.Message);
+            }
+            catch (OperationCanceledException ex)
+            {
+                _logger.Info(ex, "Task {0} was cancelled", commandModel.Name);
+                _commandQueueManager.CancelRunning(commandModel, "Cancelled");
             }
             catch (CommandFailedException ex)
             {
@@ -97,6 +107,7 @@ namespace NzbDrone.Core.Messaging.Commands
             }
             finally
             {
+                _cancellationService.Complete(commandModel.Id);
                 BroadcastCommandUpdate(commandModel);
 
                 _eventAggregator.PublishEvent(new CommandExecutedEvent(commandModel));

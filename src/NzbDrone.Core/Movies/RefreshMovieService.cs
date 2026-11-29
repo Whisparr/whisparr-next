@@ -528,6 +528,8 @@ namespace NzbDrone.Core.Movies
             {
                 foreach (var movieId in message.MovieIds)
                 {
+                    message.CancellationToken.ThrowIfCancellationRequested();
+
                     var movie = _movieService.GetMovie(movieId);
 
                     try
@@ -539,6 +541,10 @@ namespace NzbDrone.Core.Movies
                         {
                             QueueScan(scanIds, movie.Id);
                         }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
                     }
                     catch (MovieNotFoundException e)
                     {
@@ -593,10 +599,13 @@ namespace NzbDrone.Core.Movies
                 var movieLists = _movieService.AllMovieIdsOrderByLastInfoSync().Chunk(1000);
                 foreach (var movieList in movieLists)
                 {
+                    message.CancellationToken.ThrowIfCancellationRequested();
+
                     var allMovie = _movieService.GetMovies(movieList).ToList();
 
                     foreach (var movie in allMovie)
                     {
+                        message.CancellationToken.ThrowIfCancellationRequested();
                         var movieLocal = movie;
                         var isScene = movie.MovieMetadata.Value.ItemType is ItemType.Scene or ItemType.Jav;
 
@@ -617,6 +626,10 @@ namespace NzbDrone.Core.Movies
                             {
                                 _logger.Error(e, "Item '{0}' (ForeignId {1}) was not found, it may have been removed from the metadata source.", movieLocal.Title, movieLocal.ForeignId);
                                 continue;
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                throw;
                             }
                             catch (Exception e)
                             {

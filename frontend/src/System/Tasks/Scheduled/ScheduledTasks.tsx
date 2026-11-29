@@ -25,6 +25,11 @@ const columns: Column[] = [
     isVisible: true,
   },
   {
+    name: 'runWindow',
+    label: () => translate('RunWindow'),
+    isVisible: true,
+  },
+  {
     name: 'lastExecution',
     label: () => translate('LastExecution'),
     isVisible: true,
