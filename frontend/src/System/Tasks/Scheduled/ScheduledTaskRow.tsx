@@ -27,7 +27,6 @@ interface ScheduledTaskRowProps {
   name: string;
   interval: number;
   defaultInterval: number;
-  startTime: string | null;
   windowStart: string | null;
   windowEnd: string | null;
   lastExecution: string;
@@ -49,7 +48,6 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
     name,
     interval,
     defaultInterval,
-    startTime,
     windowStart,
     windowEnd,
     lastExecution,
@@ -148,10 +146,6 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
       </TableRowCell>
 
       <TableRowCell className={styles.lastExecution}>
-        {startTime ?? '-'}
-      </TableRowCell>
-
-      <TableRowCell className={styles.lastExecution}>
         {windowStart && windowEnd ? `${windowStart} - ${windowEnd}` : '-'}
       </TableRowCell>
 
@@ -197,13 +191,6 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
       ) : null}
 
       <TableRowCell className={styles.actions}>
-        <IconButton
-          name={icons.EDIT}
-          title={editLabel}
-          aria-label={editLabel}
-          onPress={openEditModal}
-        />
-
         <SpinnerIconButton
           name={icons.REFRESH}
           spinningName={icons.REFRESH}
@@ -221,6 +208,13 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
             onPress={openStopConfirmModal}
           />
         ) : null}
+
+        <IconButton
+          name={icons.EDIT}
+          title={editLabel}
+          aria-label={editLabel}
+          onPress={openEditModal}
+        />
       </TableRowCell>
 
       <ConfirmModal
@@ -239,7 +233,6 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
         name={name}
         interval={interval}
         defaultInterval={defaultInterval}
-        startTime={startTime}
         windowStart={windowStart}
         windowEnd={windowEnd}
         isConfigDrivenInterval={CONFIG_DRIVEN_TASKS.has(taskName)}

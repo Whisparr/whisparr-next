@@ -1,0 +1,14 @@
+.intervalRow {
+  display: flex;
+  gap: 10px;
+}
+
+.intervalAmount {
+  flex: 2 1 0;
+  min-width: 0;
+}
+
+.intervalUnit {
+  flex: 1 1 0;
+  min-width: 130px;
+}

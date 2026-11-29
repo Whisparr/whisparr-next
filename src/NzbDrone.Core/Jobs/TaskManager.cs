@@ -33,7 +33,7 @@ namespace NzbDrone.Core.Jobs
         DateTime GetNextExecution(ScheduledTask task, DateTime now);
         bool IsWithinRunWindow(ScheduledTask task, DateTime now);
         int GetDefaultInterval(string typeName);
-        ScheduledTask UpdateSchedule(int id, int interval, string startTime, string windowStart, string windowEnd);
+        ScheduledTask UpdateSchedule(int id, int interval, string windowStart, string windowEnd);
     }
 
     public class TaskManager : ITaskManager, IHandle<ApplicationStartedEvent>, IHandle<CommandExecutedEvent>, IHandleAsync<ConfigSavedEvent>
@@ -84,24 +84,7 @@ namespace NzbDrone.Core.Jobs
                 return DateTime.MaxValue;
             }
 
-            DateTime due;
-
-            if (!string.IsNullOrWhiteSpace(task.StartTime) && TimeSpan.TryParse(task.StartTime, out var pinnedTime))
-            {
-                // Pinned daily time (UTC): next occurrence strictly after LastExecution.
-                // Interval is ignored in this mode so long-running tasks don't drift
-                // out of their off-peak slot. Interval <= 0 still disables the task.
-                due = task.LastExecution.Date.Add(pinnedTime);
-
-                if (due <= task.LastExecution)
-                {
-                    due = due.AddDays(1);
-                }
-            }
-            else
-            {
-                due = task.LastExecution.AddMinutes(task.Interval);
-            }
+            var due = task.LastExecution.AddMinutes(task.Interval);
 
             if (string.IsNullOrWhiteSpace(task.WindowStart) || string.IsNullOrWhiteSpace(task.WindowEnd))
             {
@@ -171,14 +154,13 @@ namespace NzbDrone.Core.Jobs
             return BuildDefaultTasks().SingleOrDefault(t => t.TypeName == typeName)?.Interval ?? 1440;
         }
 
-        public ScheduledTask UpdateSchedule(int id, int interval, string startTime, string windowStart, string windowEnd)
+        public ScheduledTask UpdateSchedule(int id, int interval, string windowStart, string windowEnd)
         {
             if (interval < 0 || interval > 43200)
             {
                 throw new ArgumentOutOfRangeException(nameof(interval), "Interval must be between 0 and 43200 minutes (0 disables the task).");
             }
 
-            var normalizedStartTime = NormalizeStartTime(startTime);
             var normalizedWindow = NormalizeWindow(windowStart, windowEnd);
 
             var task = _scheduledTaskRepository.Get(id);
@@ -190,7 +172,7 @@ namespace NzbDrone.Core.Jobs
 
             if (IsConfigDrivenInterval(task.TypeName) && interval != task.Interval)
             {
-                throw new InvalidOperationException("Interval for this task is managed via Settings (Backup/RSS/Refresh Monitored Downloads). Only Start Time and Run Window can be changed here.");
+                throw new InvalidOperationException("Interval for this task is managed via Settings (Backup/RSS/Refresh Monitored Downloads). Only the Run Window can be changed here.");
             }
 
             if (task.TypeName == typeof(RssSyncCommand).FullName && interval > 0 && interval < 10)
@@ -199,7 +181,6 @@ namespace NzbDrone.Core.Jobs
             }
 
             task.Interval = interval;
-            task.StartTime = normalizedStartTime;
             task.WindowStart = normalizedWindow.Start;
             task.WindowEnd = normalizedWindow.End;
 
@@ -210,7 +191,6 @@ namespace NzbDrone.Core.Jobs
             if (cached != null)
             {
                 cached.Interval = task.Interval;
-                cached.StartTime = task.StartTime;
                 cached.WindowStart = task.WindowStart;
                 cached.WindowEnd = task.WindowEnd;
             }
@@ -411,11 +391,9 @@ namespace NzbDrone.Core.Jobs
                     currentDefinition.Interval = defaultTask.Interval;
                 }
 
-                // Otherwise preserve the user's custom Interval/StartTime/Window.
+                // Otherwise preserve the user's custom Interval/Window.
                 // Normalize any legacy free-form time values. Invalid stored
                 // windows are dropped rather than crashing startup.
-                currentDefinition.StartTime = NormalizeStartTime(currentDefinition.StartTime);
-
                 try
                 {
                     var normalizedWindow = NormalizeWindow(currentDefinition.WindowStart, currentDefinition.WindowEnd);

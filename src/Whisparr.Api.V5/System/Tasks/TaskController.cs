@@ -61,7 +61,6 @@ namespace Whisparr.Api.V5.System.Tasks
                 TaskName = taskName,
                 Interval = scheduledTask.Interval,
                 DefaultInterval = _taskManager.GetDefaultInterval(scheduledTask.TypeName),
-                StartTime = scheduledTask.StartTime,
                 WindowStart = scheduledTask.WindowStart,
                 WindowEnd = scheduledTask.WindowEnd,
                 LastExecution = scheduledTask.LastExecution,
@@ -81,7 +80,7 @@ namespace Whisparr.Api.V5.System.Tasks
 
             try
             {
-                var updated = _taskManager.UpdateSchedule(resource.Id, resource.Interval, resource.StartTime, resource.WindowStart, resource.WindowEnd);
+                var updated = _taskManager.UpdateSchedule(resource.Id, resource.Interval, resource.WindowStart, resource.WindowEnd);
 
                 BroadcastResourceChange(ModelAction.Updated, updated.Id);
 

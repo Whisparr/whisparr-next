@@ -9,7 +9,6 @@ namespace Whisparr.Api.V3.System.Tasks
         public string TaskName { get; set; }
         public int Interval { get; set; }
         public int DefaultInterval { get; set; }
-        public string StartTime { get; set; }
         public string WindowStart { get; set; }
         public string WindowEnd { get; set; }
         public DateTime LastExecution { get; set; }

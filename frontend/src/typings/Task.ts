@@ -5,7 +5,6 @@ interface Task extends ModelBase {
   taskName: string;
   interval: number;
   defaultInterval: number;
-  startTime: string | null;
   windowStart: string | null;
   windowEnd: string | null;
   lastExecution: string;

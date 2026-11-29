@@ -15,13 +15,13 @@ import { InputChanged } from 'typings/inputs';
 import { ValidationError } from 'typings/pending';
 import translate from 'Utilities/String/translate';
 import useUpdateScheduledTask from './useUpdateScheduledTask';
+import styles from './ScheduledTaskEditModalContent.module.css';
 
 interface ScheduledTaskEditModalContentProps {
   id: number;
   name: string;
   interval: number;
   defaultInterval: number;
-  startTime: string | null;
   windowStart: string | null;
   windowEnd: string | null;
   isConfigDrivenInterval: boolean;
@@ -57,7 +57,6 @@ function ScheduledTaskEditModalContent({
   name,
   interval: initialInterval,
   defaultInterval,
-  startTime: initialStartTime,
   windowStart: initialWindowStart,
   windowEnd: initialWindowEnd,
   isConfigDrivenInterval,
@@ -69,7 +68,6 @@ function ScheduledTaskEditModalContent({
   const [unit, setUnit] = useState<IntervalUnit>(() =>
     bestFitUnit(initialInterval)
   );
-  const [startTime, setStartTime] = useState(initialStartTime ?? '');
   const [windowStart, setWindowStart] = useState(initialWindowStart ?? '');
   const [windowEnd, setWindowEnd] = useState(initialWindowEnd ?? '');
 
@@ -108,8 +106,6 @@ function ScheduledTaskEditModalContent({
           Math.round((amount * UNIT_MINUTES[unit]) / UNIT_MINUTES[newUnit])
         );
         setUnit(newUnit);
-      } else if (fieldName === 'startTime') {
-        setStartTime(String(value ?? ''));
       } else if (fieldName === 'windowStart') {
         setWindowStart(String(value ?? ''));
       } else if (fieldName === 'windowEnd') {
@@ -126,7 +122,6 @@ function ScheduledTaskEditModalContent({
       setAmount(Math.floor(defaultInterval / UNIT_MINUTES[resetUnit]));
     }
 
-    setStartTime('');
     setWindowStart('');
     setWindowEnd('');
   }, [defaultInterval, isConfigDrivenInterval]);
@@ -139,15 +134,6 @@ function ScheduledTaskEditModalContent({
         isWarning: false,
         propertyName: 'interval',
         errorMessage: translate('TaskIntervalValidationError'),
-        severity: 'error',
-      });
-    }
-
-    if (startTime && !isValidTime(startTime)) {
-      errors.push({
-        isWarning: false,
-        propertyName: 'startTime',
-        errorMessage: translate('TaskStartTimeValidationError'),
         severity: 'error',
       });
     }
@@ -171,7 +157,7 @@ function ScheduledTaskEditModalContent({
     }
 
     return errors;
-  }, [amount, interval, startTime, windowStart, windowEnd]);
+  }, [amount, interval, windowStart, windowEnd]);
 
   const handleSavePress = useCallback(() => {
     if (validationErrors.length > 0) {
@@ -182,7 +168,6 @@ function ScheduledTaskEditModalContent({
       {
         id,
         interval,
-        startTime: startTime.trim() === '' ? null : startTime.trim(),
         windowStart: windowStart.trim() === '' ? null : windowStart.trim(),
         windowEnd: windowEnd.trim() === '' ? null : windowEnd.trim(),
       },
@@ -193,7 +178,6 @@ function ScheduledTaskEditModalContent({
   }, [
     id,
     interval,
-    startTime,
     windowStart,
     windowEnd,
     mutate,
@@ -210,42 +194,34 @@ function ScheduledTaskEditModalContent({
           <FormGroup>
             <FormLabel>{translate('Interval')}</FormLabel>
 
-            <FormInputGroup
-              type={inputTypes.NUMBER}
-              name="interval"
-              helpText={`${translate('TaskIntervalHelpText')} ${translate('Default')}: ${defaultIntervalText}.`}
-              helpTextWarning={
-                isConfigDrivenInterval
-                  ? translate('TaskIntervalManagedInSettingsHelpText')
-                  : undefined
-              }
-              value={amount}
-              min={0}
-              max={maxAmount}
-              readOnly={isConfigDrivenInterval}
-              onChange={handleInputChange}
-            />
+            <div className={styles.intervalRow}>
+              <FormInputGroup
+                type={inputTypes.NUMBER}
+                name="interval"
+                containerClassName={styles.intervalAmount}
+                helpText={`${translate('TaskIntervalHelpText')} ${translate('Default')}: ${defaultIntervalText}.`}
+                helpTextWarning={
+                  isConfigDrivenInterval
+                    ? translate('TaskIntervalManagedInSettingsHelpText')
+                    : undefined
+                }
+                value={amount}
+                min={0}
+                max={maxAmount}
+                readOnly={isConfigDrivenInterval}
+                onChange={handleInputChange}
+              />
 
-            <FormInputGroup
-              type={inputTypes.SELECT}
-              name="intervalUnit"
-              value={unit}
-              values={unitOptions}
-              isDisabled={isConfigDrivenInterval}
-              onChange={handleInputChange}
-            />
-          </FormGroup>
-
-          <FormGroup>
-            <FormLabel>{translate('StartTimeUtc')}</FormLabel>
-
-            <FormInputGroup
-              type={inputTypes.TEXT}
-              name="startTime"
-              helpText={translate('TaskStartTimeHelpText')}
-              value={startTime}
-              onChange={handleInputChange}
-            />
+              <FormInputGroup
+                type={inputTypes.SELECT}
+                name="intervalUnit"
+                containerClassName={styles.intervalUnit}
+                value={unit}
+                values={unitOptions}
+                isDisabled={isConfigDrivenInterval}
+                onChange={handleInputChange}
+              />
+            </div>
           </FormGroup>
 
           <FormGroup>

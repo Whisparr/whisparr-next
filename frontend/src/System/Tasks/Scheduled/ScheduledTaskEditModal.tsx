@@ -7,7 +7,6 @@ interface ScheduledTaskEditModalProps {
   name: string;
   interval: number;
   defaultInterval: number;
-  startTime: string | null;
   windowStart: string | null;
   windowEnd: string | null;
   isConfigDrivenInterval: boolean;

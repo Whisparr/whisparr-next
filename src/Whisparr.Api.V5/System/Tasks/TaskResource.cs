@@ -11,11 +11,6 @@ namespace Whisparr.Api.V5.System.Tasks
         public int DefaultInterval { get; set; }
 
         /// <summary>
-        /// Optional daily start time (UTC, "HH:mm"). Null means interval scheduling.
-        /// </summary>
-        public string StartTime { get; set; }
-
-        /// <summary>
         /// Optional run window (UTC, "HH:mm"). Both or neither. Null means any time.
         /// </summary>
         public string WindowStart { get; set; }
