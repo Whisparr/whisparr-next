@@ -200,6 +200,13 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
           onPress={handleExecutePress}
         />
 
+        <IconButton
+          name={icons.EDIT}
+          title={editLabel}
+          aria-label={editLabel}
+          onPress={openEditModal}
+        />
+
         {isExecuting && command ? (
           <IconButton
             name={icons.REMOVE}
@@ -208,13 +215,6 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
             onPress={openStopConfirmModal}
           />
         ) : null}
-
-        <IconButton
-          name={icons.EDIT}
-          title={editLabel}
-          aria-label={editLabel}
-          onPress={openEditModal}
-        />
       </TableRowCell>
 
       <ConfirmModal
