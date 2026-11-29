@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Concurrent;
 using System.Threading;
 
@@ -32,7 +33,14 @@ namespace NzbDrone.Core.Messaging.Commands
         {
             if (_sources.TryGetValue(commandId, out var cts))
             {
-                cts.Cancel();
+                try
+                {
+                    cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    return false;
+                }
 
                 return true;
             }
