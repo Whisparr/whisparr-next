@@ -153,14 +153,15 @@ jobs:
 
       - name: Generate Commit Changelog
         id: generate-commit-changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           PREV_TAG="${{ steps.previous-release.outputs.tag_name }}"
           CUR_TAG="v${{ inputs.version }}"
-          echo "## What's Changed" > changelog.md
           if [[ -z "$PREV_TAG" ]]; then
-            echo "First v5 release." >> changelog.md
+            printf "## What's Changed\nFirst v5 release.\n" > changelog.md
           else
-            git log "$PREV_TAG..$CUR_TAG" --pretty=format:"- %s (%h) - @%an" >> changelog.md
+            .github/scripts/changelog.sh "$PREV_TAG..$CUR_TAG" > changelog.md
           fi
           cat changelog.md
 
