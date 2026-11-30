@@ -106,6 +106,24 @@ jobs:
               --body-file pr-body.md
           fi
 
+      # The step above only runs when something applied, so without this a
+      # draft from an earlier run outlives the sync that settled its commits.
+      - name: Close a stale draft PR
+        if: fromJSON(steps.attempt.outputs.summary).applied == 0
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ fromJSON(steps.attempt.outputs.summary).branch }}
+        run: |
+          set -euo pipefail
+
+          NUMBER=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+
+          if [ -n "$NUMBER" ]; then
+            gh pr close "$NUMBER" \
+              --comment 'Nothing outstanding applies cleanly any more. The next run with clean picks opens a new draft.'
+          fi
+
       - name: Update the tracking issue
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
