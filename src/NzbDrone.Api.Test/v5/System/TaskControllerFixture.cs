@@ -49,7 +49,7 @@ namespace NzbDrone.Api.Test.v5.System
             resource.Interval.Should().Be(720);
             resource.DefaultInterval.Should().Be(1440);
             resource.IsConfigDrivenInterval.Should().BeFalse();
-            resource.TimeZoneId.Should().Be(TimeZoneInfo.Local.Id);
+            resource.TimeZone.Should().Be(TimeZoneInfo.Local.Id);
             resource.WindowStart.Should().Be("01:00");
             resource.WindowEnd.Should().Be("06:00");
         }
