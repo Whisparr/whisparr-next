@@ -156,7 +156,7 @@ namespace NzbDrone.Core.Update
                         continue;
                     }
 
-                    if (TryBuildPackage(release, branch, out var package))
+                    if (TryBuildPackage(release, branch, ownerRepo, out var package))
                     {
                         packages.Add(package);
                     }
@@ -189,8 +189,9 @@ namespace NzbDrone.Core.Update
         /// </summary>
         private UpdatePackage GetLatestStableUpdate(string branch)
         {
+            var ownerRepo = _configFileProvider.GithubOwnerRepo;
             var builder = _cloudRequestBuilder.GithubLatestRelease.Create();
-            builder.SetSegment("githubownerrepo", _configFileProvider.GithubOwnerRepo);
+            builder.SetSegment("githubownerrepo", ownerRepo);
 
             var request = builder.Build();
 
@@ -224,7 +225,7 @@ namespace NzbDrone.Core.Update
                 return null;
             }
 
-            return TryBuildPackage(release, branch, out var package) ? package : null;
+            return TryBuildPackage(release, branch, ownerRepo, out var package) ? package : null;
         }
 
         /// <summary>
@@ -273,7 +274,7 @@ namespace NzbDrone.Core.Update
         /// Builds an <see cref="UpdatePackage"/> from a release, selecting the asset for the
         /// running OS and architecture. Shared by the list and latest-release paths.
         /// </summary>
-        private bool TryBuildPackage(GithubRelease release, string branch, out UpdatePackage package)
+        private bool TryBuildPackage(GithubRelease release, string branch, string ownerRepo, out UpdatePackage package)
         {
             package = null;
 
@@ -376,7 +377,8 @@ namespace NzbDrone.Core.Update
                 Url = asset.browser_download_url,
                 Changes = changes,
                 Hash = asset.digest?.Replace("sha256:", "", StringComparison.OrdinalIgnoreCase),
-                Branch = branch
+                Branch = branch,
+                Repository = ownerRepo
             };
 
             return true;

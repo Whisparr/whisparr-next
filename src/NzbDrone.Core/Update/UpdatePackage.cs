@@ -11,6 +11,9 @@ namespace NzbDrone.Core.Update
         public string Hash { get; set; }
         public string Branch { get; set; }
 
+        // The "owner/repo" the release was fetched from, so the UI links commits and issues there
+        public string Repository { get; set; }
+
         // Converts SemVersion to System.Version using the formula: major.minor.patch-branch.buildnumber = major.minor.patch.buildnumber
         public Version DotNetVersion
         {

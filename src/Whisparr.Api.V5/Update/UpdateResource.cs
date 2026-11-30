@@ -20,6 +20,7 @@ namespace Whisparr.Api.V5.Update
         public bool Latest { get; set; }
         public UpdateChanges Changes { get; set; }
         public string Hash { get; set; }
+        public string Repository { get; set; }
     }
 
     public static class UpdateResourceMapper
@@ -44,6 +45,7 @@ namespace Whisparr.Api.V5.Update
                 // Latest
                 Changes = model.Changes,
                 Hash = model.Hash,
+                Repository = model.Repository,
             };
         }
 

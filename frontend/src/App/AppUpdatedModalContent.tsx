@@ -10,6 +10,7 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { kinds } from 'Helpers/Props';
+import getRepositoryUrl from 'System/Updates/getRepositoryUrl';
 import UpdateChanges from 'System/Updates/UpdateChanges';
 import useUpdates from 'System/Updates/useUpdates';
 import Update from 'typings/Update';
@@ -66,9 +67,10 @@ function mergeUpdates(
         );
       }
     });
-    const mergedUpdate: Update = Object.assign({}, appliedUpdates[0], {
+    const mergedUpdate: Update = {
+      ...appliedUpdates[0],
       changes: appliedChanges,
-    });
+    };
 
     if (!appliedChanges.new.length && !appliedChanges.fixed.length) {
       mergedUpdate.changes = null;
@@ -90,7 +92,7 @@ interface AppUpdatedModalContentProps {
   onModalClose: () => void;
 }
 
-function AppUpdatedModalContent(props: AppUpdatedModalContentProps) {
+function AppUpdatedModalContent(props: Readonly<AppUpdatedModalContentProps>) {
   const { version, prevVersion } = useAppValues('version', 'prevVersion');
   const { data: items, isFetched: isPopulated, error, refetch } = useUpdates();
   const previousVersion = usePrevious(version);
@@ -126,10 +128,11 @@ function AppUpdatedModalContent(props: AppUpdatedModalContentProps) {
             {(() => {
               if (!update?.changes) {
                 const branch = update?.branch ?? items[0]?.branch;
+                const repository = update?.repository ?? items[0]?.repository;
                 return (
                   <InlineMarkdown
                     data={translate('MaintenanceReleaseWithLink', {
-                      url: `https://github.com/Whisparr/Whisparr-Eros/commits/${branch}`,
+                      url: `${getRepositoryUrl(repository)}/commits/${branch}`,
                     })}
                   />
                 );
@@ -145,10 +148,12 @@ function AppUpdatedModalContent(props: AppUpdatedModalContentProps) {
                   <UpdateChanges
                     title={translate('New')}
                     changes={update.changes.new}
+                    repository={update.repository}
                   />
                   <UpdateChanges
                     title={translate('Fixed')}
                     changes={update.changes.fixed}
+                    repository={update.repository}
                   />
                 </div>
               );

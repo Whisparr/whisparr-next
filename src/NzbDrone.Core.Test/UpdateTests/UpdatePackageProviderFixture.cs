@@ -117,6 +117,23 @@ namespace NzbDrone.Core.Test.UpdateTests
         }
 
         [Test]
+        public void should_record_the_repository_each_package_came_from()
+        {
+            // The UI builds its commit, issue and branch links from this, so it must be the
+            // repo the releases were actually fetched from (whisparr-next#131).
+            Mocker.GetMock<IConfigFileProvider>()
+                .SetupGet(c => c.GithubOwnerRepo)
+                .Returns("someone/whisparr-fork");
+
+            Subject.GetRecentUpdates("eros", new Version(3, 0), null)
+                .Should().NotBeEmpty()
+                .And.OnlyContain(c => c.Repository == "someone/whisparr-fork");
+
+            Subject.GetLatestUpdate("eros", new Version(2, 0, 0))
+                .Repository.Should().Be("someone/whisparr-fork");
+        }
+
+        [Test]
         public void should_find_stable_update_when_the_release_list_is_all_develop()
         {
             // The regression this fixes: eros-develop publishes a release per merge, so every

@@ -19,6 +19,7 @@ import { UpdateMechanism } from 'typings/Settings/General';
 import formatDate from 'Utilities/Date/formatDate';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import translate from 'Utilities/String/translate';
+import getRepositoryUrl from './getRepositoryUrl';
 import UpdateChanges from './UpdateChanges';
 import useUpdates from './useUpdates';
 import styles from './Updates.module.css';
@@ -70,13 +71,14 @@ function Updates() {
 
   const { isMajorUpdate, hasUpdateToInstall } = useMemo(() => {
     const majorVersion = Number.parseInt(
-      currentVersion.match(VERSION_REGEX)?.[0] ?? '0',
+      VERSION_REGEX.exec(currentVersion)?.[0] ?? '0',
       10
     );
 
     const latestVersion = items[0]?.version;
     const latestMajorVersion = Number.parseInt(
-      latestVersion?.match(VERSION_REGEX)?.[0] ?? '0',
+      (latestVersion ? VERSION_REGEX.exec(latestVersion)?.[0] : undefined) ??
+        '0',
       10
     );
 
@@ -243,6 +245,7 @@ function Updates() {
                             <UpdateChanges
                               title={translate('New')}
                               changes={nonEmptyLines}
+                              repository={update.repository}
                             />
                           </div>
                         );
@@ -252,7 +255,7 @@ function Updates() {
                     return (
                       <InlineMarkdown
                         data={translate('MaintenanceReleaseWithLink', {
-                          url: `https://github.com/Whisparr/Whisparr-Eros/commits/${update.branch}`,
+                          url: `${getRepositoryUrl(update.repository)}/commits/${update.branch}`,
                         })}
                       />
                     );

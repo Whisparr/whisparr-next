@@ -15,6 +15,7 @@ interface Update {
   latest: boolean;
   changes: Changes | string | null;
   hash: string;
+  repository?: string;
   body?: string; // Release notes markdown
 }
 
