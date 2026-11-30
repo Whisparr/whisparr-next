@@ -57,7 +57,7 @@ namespace Whisparr.Api.V3.System.Tasks
                 Interval = _taskManager.GetEffectiveInterval(scheduledTask),
                 DefaultInterval = _taskManager.GetDefaultInterval(scheduledTask.TypeName),
                 IsConfigDrivenInterval = _taskManager.IsConfigDrivenInterval(scheduledTask.TypeName),
-                TimeZoneId = TimeZoneInfo.Local.Id,
+                TimeZone = TimeZoneInfo.Local.Id,
                 WindowStart = scheduledTask.WindowStart,
                 WindowEnd = scheduledTask.WindowEnd,
                 LastExecution = scheduledTask.LastExecution,

@@ -10,7 +10,7 @@ namespace Whisparr.Api.V5.System.Tasks
         public int Interval { get; set; }
         public int DefaultInterval { get; set; }
         public bool IsConfigDrivenInterval { get; set; }
-        public string TimeZoneId { get; set; }
+        public string TimeZone { get; set; }
 
         /// <summary>
         /// Optional run window (server local time, "HH:mm"). Both or neither. Null means any time.

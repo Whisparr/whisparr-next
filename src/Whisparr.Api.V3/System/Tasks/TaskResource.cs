@@ -10,7 +10,7 @@ namespace Whisparr.Api.V3.System.Tasks
         public int Interval { get; set; }
         public int DefaultInterval { get; set; }
         public bool IsConfigDrivenInterval { get; set; }
-        public string TimeZoneId { get; set; }
+        public string TimeZone { get; set; }
         public string WindowStart { get; set; }
         public string WindowEnd { get; set; }
         public DateTime LastExecution { get; set; }
