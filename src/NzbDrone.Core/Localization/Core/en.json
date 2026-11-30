@@ -2442,7 +2442,7 @@
   "TaskIntervalHelpText": "How often the task runs. Set to 0 to disable the task.",
   "TaskIntervalManagedInSettingsHelpText": "This interval is managed via Settings and cannot be changed here. Only Run Window can be changed.",
   "TaskIntervalValidationError": "Interval must be between 0 and 43200 minutes.",
-  "TaskRunWindowHelpText": "Optional hours (UTC) the task may run in, e.g. 01:00 to 06:00. A due task waits for the window to open. Supports overnight windows. Empty means the task may run at any time.",
+  "TaskRunWindowHelpText": "Optional hours the task may run in, e.g. 01:00 to 06:00. A due task waits for the window to open. Supports overnight windows. Empty means the task may run at any time.",
   "TaskRunWindowValidationError": "Run window needs both a start and an end time in HH:mm format, and they must differ.",
   "Tasks": "Tasks",
   "TaskUserAgentTooltip": "User-Agent provided by the app that called the API",
