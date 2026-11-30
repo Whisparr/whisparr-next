@@ -1690,6 +1690,63 @@ namespace NzbDrone.Core.Test.MediaCoverTests
         }
 
         [Test]
+        public void should_not_touch_the_disk_on_refresh_of_a_visible_performer_with_covers_off()
+        {
+            var performer = GivenPerformer(8, PerformerVisibility.Visible);
+            performer.DownloadCovers = false;
+
+            Subject.HandleAsync(new PerformerUpdatedEvent(performer));
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Verify(v => v.FolderExists(It.IsAny<string>()), Times.Never());
+            Mocker.GetMock<IHttpClient>()
+                  .Verify(v => v.DownloadFile(It.IsAny<string>(), It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void converging_purges_only_performers_that_lost_artwork()
+        {
+            var lost = GivenPerformer(8, PerformerVisibility.Visible);
+            lost.DownloadCovers = false;
+            var unchanged = GivenPerformer(9, PerformerVisibility.Visible);
+            unchanged.DownloadCovers = false;
+            var kept = GivenPerformer(10, PerformerVisibility.Visible);
+            kept.DownloadCovers = true;
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(v => v.FolderExists(It.IsAny<string>()))
+                  .Returns(true);
+
+            Subject.ConvergePerformerCovers(new Dictionary<int, bool> { { 8, true }, { 9, false }, { 10, true } }, new[] { lost, unchanged, kept });
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Verify(v => v.DeleteFolder(Path.GetDirectoryName(Subject.GetPerformerCoverPath(8, MediaCoverTypes.Headshot)), true), Times.Once());
+            Mocker.GetMock<IDiskProvider>()
+                  .Verify(v => v.DeleteFolder(It.IsAny<string>(), It.IsAny<bool>()), Times.Once());
+        }
+
+        [Test]
+        public void converging_purges_only_studios_that_lost_artwork()
+        {
+            var hidden = GivenStudio(8);
+            hidden.Visibility = StudioVisibility.Hidden;
+            var unchanged = GivenStudio(9);
+            unchanged.DownloadCovers = false;
+            var kept = GivenStudio(10);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(v => v.FolderExists(It.IsAny<string>()))
+                  .Returns(true);
+
+            Subject.ConvergeStudioCovers(new Dictionary<int, bool> { { 8, true }, { 9, false }, { 10, true } }, new[] { hidden, unchanged, kept });
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Verify(v => v.DeleteFolder(Path.GetDirectoryName(Subject.GetStudioCoverPath(8, MediaCoverTypes.Poster)), true), Times.Once());
+            Mocker.GetMock<IDiskProvider>()
+                  .Verify(v => v.DeleteFolder(It.IsAny<string>(), It.IsAny<bool>()), Times.Once());
+        }
+
+        [Test]
         public void should_delete_the_cover_folder_of_a_deleted_performer()
         {
             var performer = GivenPerformer(8, PerformerVisibility.Visible);
@@ -2473,6 +2530,16 @@ namespace NzbDrone.Core.Test.MediaCoverTests
                 .With(p => p.Id = id)
                 .With(p => p.Visibility = visibility)
                 .With(p => p.Images = new List<MediaCover.MediaCover> { new(MediaCoverTypes.Headshot, RemoteUrl) })
+                .Build();
+        }
+
+        private static Studio GivenStudio(int id)
+        {
+            return Builder<Studio>.CreateNew()
+                .With(s => s.Id = id)
+                .With(s => s.DownloadCovers = true)
+                .With(s => s.Visibility = StudioVisibility.Visible)
+                .With(s => s.Images = new List<MediaCover.MediaCover> { new(MediaCoverTypes.Poster, RemoteUrl) })
                 .Build();
         }
     }

@@ -291,9 +291,11 @@ namespace Whisparr.Api.V5.Performers
         public ActionResult<PerformerResource> Update([FromBody] PerformerResource resource)
         {
             var performer = _performerService.GetById(resource.Id);
+            var keptArtworkBefore = new Dictionary<int, bool> { { performer.Id, performer.KeepsArtwork } };
 
             var updatedPerformer = _performerService.Update(resource.ToModel(performer));
             _performerResourceCache.Remove(updatedPerformer.ForeignId);
+            _coverMapper.ConvergePerformerCovers(keptArtworkBefore, new[] { updatedPerformer });
             var performerResource = updatedPerformer.ToResource();
 
             return Accepted(performerResource);

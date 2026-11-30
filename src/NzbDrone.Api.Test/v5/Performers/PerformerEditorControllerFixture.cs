@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Core.MediaCover;
 using NzbDrone.Core.Movies.Performers;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Test.Common;
@@ -44,6 +46,19 @@ namespace NzbDrone.Api.Test.v5.Performers
             Subject.SaveAll(new PerformerEditorResource { PerformerIds = new List<int> { 1 }, Monitored = true });
 
             _performer.DownloadCovers.Should().BeFalse();
+        }
+
+        [Test]
+        public void editor_converges_covers_against_the_pre_edit_state()
+        {
+            Subject.SaveAll(new PerformerEditorResource { PerformerIds = new List<int> { 1 }, DownloadCovers = false });
+
+            // The snapshot is taken before the edit flips DownloadCovers on the shared model
+            Mocker.GetMock<IMapCoversToLocal>()
+                  .Verify(v => v.ConvergePerformerCovers(
+                              It.Is<IReadOnlyDictionary<int, bool>>(d => d.Count == 1 && d[1]),
+                              It.Is<IEnumerable<Performer>>(p => p.Single().Id == 1 && !p.Single().KeepsArtwork)),
+                          Times.Once());
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
@@ -85,34 +86,28 @@ namespace NzbDrone.Api.Test.v5.Studios
         }
 
         [Test]
-        public void bulk_edit_without_cover_changes_purges_nothing()
-        {
-            Subject.SaveAll(new StudioEditorResource { StudioIds = new List<int> { 1, 2 }, Monitored = true });
-
-            Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteStudioCovers(It.IsAny<int>()), Times.Never());
-        }
-
-        [Test]
-        public void bulk_edit_disabling_covers_purges_only_changed_studios()
+        public void bulk_edit_converges_covers_against_the_pre_edit_state()
         {
             Subject.SaveAll(new StudioEditorResource { StudioIds = new List<int> { 1, 2 }, DownloadCovers = false });
 
+            // The snapshot is taken before the edit flips DownloadCovers on the shared models
             Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteStudioCovers(1), Times.Once());
-            Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteStudioCovers(It.IsAny<int>()), Times.Once());
+                  .Verify(v => v.ConvergeStudioCovers(
+                              It.Is<IReadOnlyDictionary<int, bool>>(d => d.Count == 2 && d[1] && !d[2]),
+                              It.Is<IEnumerable<Studio>>(s => s.All(x => !x.KeepsArtwork))),
+                          Times.Once());
         }
 
         [Test]
-        public void bulk_edit_hiding_studios_purges_only_changed_studios()
+        public void bulk_edit_hiding_converges_covers_against_the_pre_edit_state()
         {
             Subject.SaveAll(new StudioEditorResource { StudioIds = new List<int> { 1, 2 }, Visibility = StudioVisibility.Hidden });
 
             Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteStudioCovers(1), Times.Once());
-            Mocker.GetMock<IMapCoversToLocal>()
-                  .Verify(v => v.DeleteStudioCovers(It.IsAny<int>()), Times.Once());
+                  .Verify(v => v.ConvergeStudioCovers(
+                              It.Is<IReadOnlyDictionary<int, bool>>(d => d[1] && !d[2]),
+                              It.Is<IEnumerable<Studio>>(s => s.All(x => x.Visibility == StudioVisibility.Hidden))),
+                          Times.Once());
         }
 
         private static Studio GivenStudio(int id, bool downloadCovers)

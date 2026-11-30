@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.MediaCover;
 using NzbDrone.Core.Movies.Performers;
 using Whisparr.Http;
 using Whisparr.Http.REST;
@@ -17,11 +19,13 @@ namespace Whisparr.Api.V5.Performers
     {
         private readonly IPerformerService _performerService;
         private readonly PerformerEditorValidator _performerEditorValidator;
+        private readonly IMapCoversToLocal _coverMapper;
 
-        public PerformerEditorController(IPerformerService performerService, PerformerEditorValidator performerEditorValidator)
+        public PerformerEditorController(IPerformerService performerService, PerformerEditorValidator performerEditorValidator, IMapCoversToLocal coverMapper)
         {
             _performerService = performerService;
             _performerEditorValidator = performerEditorValidator;
+            _coverMapper = coverMapper;
         }
 
         /// <summary>
@@ -41,6 +45,9 @@ namespace Whisparr.Api.V5.Performers
             }
 
             var performersToUpdate = _performerService.GetPerformers(resource.PerformerIds);
+
+            // Snapshot before the loop below mutates the models in place.
+            var keptArtworkBefore = performersToUpdate.ToDictionary(p => p.Id, p => p.KeepsArtwork);
 
             // A bulk date has three states the wire can't express with a plain DateTime?:
             // absent leaves each performer's own date alone, empty clears it, and anything
@@ -134,7 +141,13 @@ namespace Whisparr.Api.V5.Performers
                 }
             }
 
-            return Accepted(_performerService.Update(performersToUpdate).ToResource());
+            // Purges only performers whose artwork setting actually changed; re-downloads happen
+            // through the regular update path.
+            var updatedPerformers = _performerService.Update(performersToUpdate);
+
+            _coverMapper.ConvergePerformerCovers(keptArtworkBefore, updatedPerformers);
+
+            return Accepted(updatedPerformers.ToResource());
         }
 
         [HttpDelete]
