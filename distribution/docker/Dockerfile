@@ -9,7 +9,7 @@ FROM ghcr.io/hotio/base@${BASE_DIGEST}
 EXPOSE 6969
 ENV WEBUI_PORTS="6969/tcp"
 
-RUN apk add --no-cache libintl sqlite-libs icu-libs tzdata
+RUN apk add --no-cache libintl sqlite-libs icu-libs
 
 ARG BASE_DIGEST
 ARG VERSION

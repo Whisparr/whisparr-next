@@ -7,8 +7,9 @@ namespace NzbDrone.Core.Jobs
     public class ScheduledTask : ModelBase
     {
         public string TypeName { get; set; }
+        public int Interval { get; set; }
 
-        // User interval override in minutes. Null means the shipped default.
+        // User interval override in minutes. Null means the shipped default in Interval.
         public int? CustomInterval { get; set; }
         public DateTime LastExecution { get; set; }
         public DateTime LastStartTime { get; set; }

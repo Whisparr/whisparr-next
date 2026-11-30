@@ -14,9 +14,6 @@ namespace NzbDrone.Core.Datastore.Migration
             // Optional run window (server local time, "HH:mm"). Both or neither.
             Alter.Table("ScheduledTasks").AddColumn("WindowStart").AsString().Nullable();
             Alter.Table("ScheduledTasks").AddColumn("WindowEnd").AsString().Nullable();
-
-            // Replaced by CustomInterval plus the shipped defaults.
-            Delete.Column("Interval").FromTable("ScheduledTasks");
         }
     }
 }

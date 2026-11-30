@@ -6,6 +6,7 @@ using NzbDrone.Common.Cache;
 using NzbDrone.Core.Backup;
 using NzbDrone.Core.Caching;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Configuration.Events;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.HealthCheck;
 using NzbDrone.Core.Housekeeping;
@@ -39,7 +40,7 @@ namespace NzbDrone.Core.Jobs
         ScheduledTask UpdateSchedule(int id, int interval, string windowStart, string windowEnd);
     }
 
-    public class TaskManager : ITaskManager, IHandle<ApplicationStartedEvent>, IHandle<CommandExecutedEvent>
+    public class TaskManager : ITaskManager, IHandle<ApplicationStartedEvent>, IHandle<CommandExecutedEvent>, IHandleAsync<ConfigSavedEvent>
     {
         private readonly IScheduledTaskRepository _scheduledTaskRepository;
         private readonly IConfigService _configService;
@@ -118,7 +119,7 @@ namespace NzbDrone.Core.Jobs
                 : NextWindowOpenUtc(dueUtc, windowStart, zone);
         }
 
-        public static bool IsWithinWindow(DateTime localTime, TimeSpan windowStart, TimeSpan windowEnd)
+        internal static bool IsWithinWindow(DateTime localTime, TimeSpan windowStart, TimeSpan windowEnd)
         {
             var timeOfDay = localTime.TimeOfDay;
 
@@ -131,7 +132,7 @@ namespace NzbDrone.Core.Jobs
             return timeOfDay >= windowStart || timeOfDay < windowEnd;
         }
 
-        public static DateTime NextWindowOpenUtc(DateTime afterUtc, TimeSpan windowStart, TimeZoneInfo zone)
+        internal static DateTime NextWindowOpenUtc(DateTime afterUtc, TimeSpan windowStart, TimeZoneInfo zone)
         {
             var local = TimeZoneInfo.ConvertTimeFromUtc(afterUtc, zone);
             var candidate = local.Date.Add(windowStart);
@@ -144,7 +145,7 @@ namespace NzbDrone.Core.Jobs
             return ToZoneUtc(candidate, zone);
         }
 
-        public static DateTime ToZoneUtc(DateTime localTime, TimeZoneInfo zone)
+        internal static DateTime ToZoneUtc(DateTime localTime, TimeZoneInfo zone)
         {
             var unspecified = DateTime.SpecifyKind(localTime, DateTimeKind.Unspecified);
             var guard = 0;
@@ -158,7 +159,7 @@ namespace NzbDrone.Core.Jobs
             return TimeZoneInfo.ConvertTimeToUtc(unspecified, zone);
         }
 
-        public static bool TryParseWindow(ScheduledTask task, out TimeSpan windowStart, out TimeSpan windowEnd)
+        internal static bool TryParseWindow(ScheduledTask task, out TimeSpan windowStart, out TimeSpan windowEnd)
         {
             windowStart = default;
             windowEnd = default;
@@ -197,52 +198,12 @@ namespace NzbDrone.Core.Jobs
 
         public int GetEffectiveInterval(ScheduledTask task)
         {
-            return task.CustomInterval ?? GetDefaultInterval(task.TypeName);
+            return task.CustomInterval ?? task.Interval;
         }
 
         public int GetDefaultInterval(string typeName)
         {
-            if (typeName == typeof(BackupCommand).FullName)
-            {
-                return GetBackupInterval();
-            }
-
-            if (typeName == typeof(RssSyncCommand).FullName)
-            {
-                return GetRssSyncInterval();
-            }
-
-            if (typeName == typeof(RefreshMonitoredDownloadsCommand).FullName)
-            {
-                return GetRefreshMonitoredInterval();
-            }
-
-            if (typeName == typeof(GenerateOsHashesCommand).FullName)
-            {
-                return 30;
-            }
-
-            if (typeName == typeof(GenerateVideoHashesCommand).FullName)
-            {
-                return 60;
-            }
-
-            if (typeName == typeof(ApplicationCheckUpdateCommand).FullName ||
-                typeName == typeof(CheckHealthCommand).FullName)
-            {
-                return 6 * 60;
-            }
-
-            if (typeName == typeof(MessagingCleanupCommand).FullName ||
-                typeName == typeof(ClearExpiredCacheCommand).FullName ||
-                typeName == typeof(ImportListSyncCommand).FullName)
-            {
-                return 5;
-            }
-
-            // Daily tasks (Refresh Movie/Performers/Studios/Collections, Housekeeping,
-            // Clean Up Recycle Bin) and anything unknown.
-            return 24 * 60;
+            return BuildDefaultTasks().SingleOrDefault(t => t.TypeName == typeName)?.Interval ?? 24 * 60;
         }
 
         public bool IsConfigDrivenInterval(string typeName)
@@ -348,31 +309,31 @@ namespace NzbDrone.Core.Jobs
             return (start, end);
         }
 
-        private static List<ScheduledTask> BuildDefaultTasks()
+        private List<ScheduledTask> BuildDefaultTasks()
         {
-            ScheduledTask Task(string typeName, CommandPriority priority = CommandPriority.Low)
+            ScheduledTask Default(string typeName, int interval, CommandPriority priority = CommandPriority.Low)
             {
-                return new ScheduledTask { TypeName = typeName, Priority = priority };
+                return new ScheduledTask { TypeName = typeName, Interval = interval, Priority = priority };
             }
 
             return new List<ScheduledTask>
                 {
-                    Task(typeof(MessagingCleanupCommand).FullName),
-                    Task(typeof(ClearExpiredCacheCommand).FullName),
-                    Task(typeof(ApplicationCheckUpdateCommand).FullName),
-                    Task(typeof(CheckHealthCommand).FullName),
-                    Task(typeof(RefreshMovieCommand).FullName),
-                    Task(typeof(RefreshPerformersCommand).FullName),
-                    Task(typeof(RefreshStudiosCommand).FullName),
-                    Task(typeof(HousekeepingCommand).FullName),
-                    Task(typeof(CleanUpRecycleBinCommand).FullName),
-                    Task(typeof(RefreshCollectionsCommand).FullName),
-                    Task(typeof(BackupCommand).FullName),
-                    Task(typeof(RssSyncCommand).FullName),
-                    Task(typeof(ImportListSyncCommand).FullName),
-                    Task(typeof(GenerateOsHashesCommand).FullName),
-                    Task(typeof(GenerateVideoHashesCommand).FullName),
-                    Task(typeof(RefreshMonitoredDownloadsCommand).FullName, CommandPriority.High)
+                    Default(typeof(MessagingCleanupCommand).FullName, 5),
+                    Default(typeof(ClearExpiredCacheCommand).FullName, 5),
+                    Default(typeof(ApplicationCheckUpdateCommand).FullName, 6 * 60),
+                    Default(typeof(CheckHealthCommand).FullName, 6 * 60),
+                    Default(typeof(RefreshMovieCommand).FullName, 24 * 60),
+                    Default(typeof(RefreshPerformersCommand).FullName, 24 * 60),
+                    Default(typeof(RefreshStudiosCommand).FullName, 24 * 60),
+                    Default(typeof(HousekeepingCommand).FullName, 24 * 60),
+                    Default(typeof(CleanUpRecycleBinCommand).FullName, 24 * 60),
+                    Default(typeof(RefreshCollectionsCommand).FullName, 24 * 60),
+                    Default(typeof(BackupCommand).FullName, GetBackupInterval()),
+                    Default(typeof(RssSyncCommand).FullName, GetRssSyncInterval()),
+                    Default(typeof(ImportListSyncCommand).FullName, 5),
+                    Default(typeof(GenerateOsHashesCommand).FullName, 30),
+                    Default(typeof(GenerateVideoHashesCommand).FullName, 60),
+                    Default(typeof(RefreshMonitoredDownloadsCommand).FullName, GetRefreshMonitoredInterval(), CommandPriority.High)
                 };
         }
 
@@ -402,15 +363,21 @@ namespace NzbDrone.Core.Jobs
                     currentDefinition = defaultTask;
                     currentDefinition.LastExecution = DateTime.UtcNow;
                 }
-                else if (IsConfigDrivenInterval(currentDefinition.TypeName))
+                else
                 {
-                    // Backup/RSS/Refresh Monitored intervals are owned by Settings,
-                    // so any stored override is dropped.
-                    currentDefinition.CustomInterval = null;
+                    // Interval always tracks the shipped default; the user's
+                    // choice lives in CustomInterval (null = default).
+                    currentDefinition.Interval = defaultTask.Interval;
+
+                    if (IsConfigDrivenInterval(currentDefinition.TypeName))
+                    {
+                        // Backup/RSS/Refresh Monitored intervals are owned by Settings,
+                        // so any stored override is dropped.
+                        currentDefinition.CustomInterval = null;
+                    }
                 }
 
-                // Otherwise the user's custom interval override is preserved, and a
-                // future default change still reaches installs without an override.
+                // A future default change still reaches installs without an override.
 
                 // Normalize any legacy free-form time values. Invalid stored
                 // windows are dropped rather than crashing startup.
@@ -447,6 +414,30 @@ namespace NzbDrone.Core.Jobs
                 _cache.Find(scheduledTask.TypeName).LastExecution = lastExecution;
                 _cache.Find(scheduledTask.TypeName).LastStartTime = message.Command.StartedAt.Value;
             }
+        }
+
+        public void HandleAsync(ConfigSavedEvent message)
+        {
+            var rss = _scheduledTaskRepository.GetDefinition(typeof(RssSyncCommand));
+            rss.Interval = GetRssSyncInterval();
+            rss.CustomInterval = null;
+
+            var backup = _scheduledTaskRepository.GetDefinition(typeof(BackupCommand));
+            backup.Interval = GetBackupInterval();
+            backup.CustomInterval = null;
+
+            var refreshMonitoredDownloads = _scheduledTaskRepository.GetDefinition(typeof(RefreshMonitoredDownloadsCommand));
+            refreshMonitoredDownloads.Interval = GetRefreshMonitoredInterval();
+            refreshMonitoredDownloads.CustomInterval = null;
+
+            _scheduledTaskRepository.UpdateMany(new List<ScheduledTask> { rss, refreshMonitoredDownloads, backup });
+
+            _cache.Find(rss.TypeName).Interval = rss.Interval;
+            _cache.Find(rss.TypeName).CustomInterval = null;
+            _cache.Find(backup.TypeName).Interval = backup.Interval;
+            _cache.Find(backup.TypeName).CustomInterval = null;
+            _cache.Find(refreshMonitoredDownloads.TypeName).Interval = refreshMonitoredDownloads.Interval;
+            _cache.Find(refreshMonitoredDownloads.TypeName).CustomInterval = null;
         }
 
         private int GetBackupInterval()
