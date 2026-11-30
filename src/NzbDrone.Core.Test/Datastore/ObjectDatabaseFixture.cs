@@ -126,18 +126,18 @@ namespace NzbDrone.Core.Test.Datastore
             var childModel = new ScheduledTask
             {
                 TypeName = "Address",
-                Interval = 12
+                CustomInterval = 12
             };
 
             Subject.Insert(childModel);
 
             childModel.TypeName = "A";
-            childModel.Interval = 0;
+            childModel.CustomInterval = 0;
 
             Subject.SetFields(childModel, t => t.TypeName);
 
             Db.All<ScheduledTask>().Single().TypeName.Should().Be("A");
-            Db.All<ScheduledTask>().Single().Interval.Should().Be(12);
+            Db.All<ScheduledTask>().Single().CustomInterval.Should().Be(12);
         }
     }
 }

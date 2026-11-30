@@ -7,9 +7,10 @@ interface ScheduledTaskEditModalProps {
   name: string;
   interval: number;
   defaultInterval: number;
+  isConfigDrivenInterval: boolean;
+  timeZone: string;
   windowStart: string | null;
   windowEnd: string | null;
-  isConfigDrivenInterval: boolean;
   isOpen: boolean;
   onModalClose: () => void;
 }

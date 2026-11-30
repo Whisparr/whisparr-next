@@ -28,7 +28,7 @@ namespace NzbDrone.Core.Test.Datastore
                 .CreateListOfSize(5)
                 .All()
                 .With(x => x.Id = 0)
-                .With(x => x.Interval = 1)
+                .With(x => x.CustomInterval = 1)
                 .BuildList();
         }
 
@@ -63,12 +63,12 @@ namespace NzbDrone.Core.Test.Datastore
         [Test]
         public void should_be_able_to_get_count_matching_a_predicate()
         {
-            _basicList[0].Interval = 5;
-            _basicList[1].Interval = 5;
+            _basicList[0].CustomInterval = 5;
+            _basicList[1].CustomInterval = 5;
 
             Subject.InsertMany(_basicList);
 
-            Subject.Count(x => x.Interval == 5).Should().Be(2);
+            Subject.Count(x => x.CustomInterval == 5).Should().Be(2);
         }
 
         [Test]
@@ -76,7 +76,7 @@ namespace NzbDrone.Core.Test.Datastore
         {
             Subject.InsertMany(_basicList);
 
-            Subject.Count(x => x.Interval == 99).Should().Be(0);
+            Subject.Count(x => x.CustomInterval == 99).Should().Be(0);
         }
 
         [Test]
@@ -94,7 +94,7 @@ namespace NzbDrone.Core.Test.Datastore
             Subject.InsertMany(_basicList);
 
             var item = _basicList[1];
-            item.Interval = 999;
+            item.CustomInterval = 999;
 
             Subject.Update(item);
 
@@ -114,7 +114,7 @@ namespace NzbDrone.Core.Test.Datastore
             Subject.InsertMany(_basicList);
 
             var item = _basicList[1];
-            item.Interval = 999;
+            item.CustomInterval = 999;
 
             Subject.Upsert(item);
 
@@ -128,10 +128,10 @@ namespace NzbDrone.Core.Test.Datastore
 
             var item = _basicList[1];
             var executionBackup = item.LastExecution;
-            item.Interval = 999;
+            item.CustomInterval = 999;
             item.LastExecution = DateTime.UtcNow;
 
-            Subject.SetFields(item, x => x.Interval);
+            Subject.SetFields(item, x => x.CustomInterval);
 
             item.LastExecution = executionBackup;
             Subject.All().Should().BeEquivalentTo(_basicList);
@@ -144,7 +144,7 @@ namespace NzbDrone.Core.Test.Datastore
             _basicList[1].Id = 0;
             _basicList[1].LastExecution = DateTime.UtcNow;
 
-            Assert.Throws<InvalidOperationException>(() => Subject.SetFields(_basicList[1], x => x.Interval));
+            Assert.Throws<InvalidOperationException>(() => Subject.SetFields(_basicList[1], x => x.CustomInterval));
         }
 
         [Test]
@@ -205,7 +205,7 @@ namespace NzbDrone.Core.Test.Datastore
         public void should_be_able_to_update_many()
         {
             Subject.InsertMany(_basicList);
-            _basicList.ForEach(x => x.Interval = 999);
+            _basicList.ForEach(x => x.CustomInterval = 999);
 
             Subject.UpdateMany(_basicList);
             Subject.All().Should().BeEquivalentTo(_basicList);
@@ -225,10 +225,10 @@ namespace NzbDrone.Core.Test.Datastore
             Subject.InsertMany(_basicList);
 
             var executionBackup = _basicList.Select(x => x.LastExecution).ToList();
-            _basicList.ForEach(x => x.Interval = 999);
+            _basicList.ForEach(x => x.CustomInterval = 999);
             _basicList.ForEach(x => x.LastExecution = DateTime.UtcNow);
 
-            Subject.SetFields(_basicList, x => x.Interval);
+            Subject.SetFields(_basicList, x => x.CustomInterval);
 
             for (var i = 0; i < _basicList.Count; i++)
             {
@@ -242,10 +242,10 @@ namespace NzbDrone.Core.Test.Datastore
         public void set_fields_should_throw_if_any_id_zero()
         {
             Subject.InsertMany(_basicList);
-            _basicList.ForEach(x => x.Interval = 999);
+            _basicList.ForEach(x => x.CustomInterval = 999);
             _basicList[1].Id = 0;
 
-            Assert.Throws<InvalidOperationException>(() => Subject.SetFields(_basicList, x => x.Interval));
+            Assert.Throws<InvalidOperationException>(() => Subject.SetFields(_basicList, x => x.CustomInterval));
         }
 
         [Test]
@@ -358,14 +358,14 @@ namespace NzbDrone.Core.Test.Datastore
         public void get_paged_should_work_with_default_sort_keys(int page, int count)
         {
             Subject.InsertMany(_basicList);
-            var pageSpec = new PagingSpec<ScheduledTask>() { Page = page, PageSize = 2, SortKey = "Interval", SortDirection = SortDirection.Descending, DefaultSortKeys = new List<string> { "LastExecution" } };
+            var pageSpec = new PagingSpec<ScheduledTask>() { Page = page, PageSize = 2, SortKey = "CustomInterval", SortDirection = SortDirection.Descending, DefaultSortKeys = new List<string> { "LastExecution" } };
             var data = Subject.GetPaged(pageSpec);
 
             data.Page.Should().Be(page);
             data.PageSize.Should().Be(2);
             data.TotalRecords.Should().Be(_basicList.Count);
-            data.Records.Should().BeEquivalentTo(_basicList.OrderByDescending(x => x.Interval).ThenBy(x => x.LastExecution).Skip((page - 1) * 2).Take(2));
-            data.Records.Should().NotBeEquivalentTo(_basicList.OrderByDescending(x => x.Interval).ThenByDescending(x => x.LastExecution).Skip((page - 1) * 2).Take(2));
+            data.Records.Should().BeEquivalentTo(_basicList.OrderByDescending(x => x.CustomInterval).ThenBy(x => x.LastExecution).Skip((page - 1) * 2).Take(2));
+            data.Records.Should().NotBeEquivalentTo(_basicList.OrderByDescending(x => x.CustomInterval).ThenByDescending(x => x.LastExecution).Skip((page - 1) * 2).Take(2));
         }
     }
 }

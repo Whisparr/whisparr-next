@@ -22,9 +22,10 @@ interface ScheduledTaskEditModalContentProps {
   name: string;
   interval: number;
   defaultInterval: number;
+  isConfigDrivenInterval: boolean;
+  timeZone: string;
   windowStart: string | null;
   windowEnd: string | null;
-  isConfigDrivenInterval: boolean;
   onModalClose: () => void;
 }
 
@@ -57,9 +58,10 @@ function ScheduledTaskEditModalContent({
   name,
   interval: initialInterval,
   defaultInterval,
+  isConfigDrivenInterval,
+  timeZone,
   windowStart: initialWindowStart,
   windowEnd: initialWindowEnd,
-  isConfigDrivenInterval,
   onModalClose,
 }: Readonly<ScheduledTaskEditModalContentProps>) {
   const [amount, setAmount] = useState(() =>
@@ -90,6 +92,10 @@ function ScheduledTaskEditModalContent({
   }, [unit]);
 
   const defaultIntervalText = useMemo(() => {
+    if (defaultInterval <= 0) {
+      return translate('Disabled');
+    }
+
     return moment
       .duration(defaultInterval, 'minutes')
       .humanize()
@@ -225,7 +231,9 @@ function ScheduledTaskEditModalContent({
           </FormGroup>
 
           <FormGroup>
-            <FormLabel>{translate('WindowStart')}</FormLabel>
+            <FormLabel>
+              {translate('WindowStart')} ({timeZone})
+            </FormLabel>
 
             <FormInputGroup
               type={inputTypes.TEXT}
@@ -237,7 +245,9 @@ function ScheduledTaskEditModalContent({
           </FormGroup>
 
           <FormGroup>
-            <FormLabel>{translate('WindowEnd')}</FormLabel>
+            <FormLabel>
+              {translate('WindowEnd')} ({timeZone})
+            </FormLabel>
 
             <FormInputGroup
               type={inputTypes.TEXT}

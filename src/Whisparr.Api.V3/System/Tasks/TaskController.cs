@@ -54,13 +54,15 @@ namespace Whisparr.Api.V3.System.Tasks
                 Id = scheduledTask.Id,
                 Name = taskName.SplitCamelCase(),
                 TaskName = taskName,
-                Interval = scheduledTask.Interval,
+                Interval = _taskManager.GetEffectiveInterval(scheduledTask),
                 DefaultInterval = _taskManager.GetDefaultInterval(scheduledTask.TypeName),
+                IsConfigDrivenInterval = _taskManager.IsConfigDrivenInterval(scheduledTask.TypeName),
+                TimeZoneId = TimeZoneInfo.Local.Id,
                 WindowStart = scheduledTask.WindowStart,
                 WindowEnd = scheduledTask.WindowEnd,
                 LastExecution = scheduledTask.LastExecution,
                 LastStartTime = scheduledTask.LastStartTime,
-                NextExecution = scheduledTask.Interval <= 0
+                NextExecution = _taskManager.GetEffectiveInterval(scheduledTask) <= 0
                     ? DateTime.MaxValue
                     : _taskManager.GetNextExecution(scheduledTask)
             };

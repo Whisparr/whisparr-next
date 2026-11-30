@@ -88,7 +88,7 @@ namespace NzbDrone.Core.Messaging.Commands
 
                 _commandQueueManager.Complete(commandModel, command.CompletionMessage ?? commandModel.Message);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException ex) when (command.CancellationToken.IsCancellationRequested)
             {
                 _logger.Info(ex, "Task {0} was cancelled", commandModel.Name);
                 _commandQueueManager.CancelRunning(commandModel, "Cancelled");

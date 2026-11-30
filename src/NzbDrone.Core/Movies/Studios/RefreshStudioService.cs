@@ -290,7 +290,7 @@ namespace NzbDrone.Core.Movies.Studios
                     {
                         studio = RefreshStudioInfo(studioId);
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                     {
                         throw;
                     }
@@ -313,7 +313,7 @@ namespace NzbDrone.Core.Movies.Studios
                         {
                             _diskScanService.Scan(scanIds, false);
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                         {
                             throw;
                         }
@@ -332,7 +332,7 @@ namespace NzbDrone.Core.Movies.Studios
                         _logger.ProgressDebug("Syncing items for {0}", studio.Title);
                         SyncStudioItems(studio, syncMovies);
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                     {
                         throw;
                     }
@@ -376,7 +376,7 @@ namespace NzbDrone.Core.Movies.Studios
                         {
                             _logger.Error("Studio '{0}' (StashDb {1}) was not found, it may have been removed from The Movie Database.", studio.Title, studio.ForeignId);
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                         {
                             throw;
                         }

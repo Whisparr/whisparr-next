@@ -27,6 +27,8 @@ interface ScheduledTaskRowProps {
   name: string;
   interval: number;
   defaultInterval: number;
+  isConfigDrivenInterval: boolean;
+  timeZone: string;
   windowStart: string | null;
   windowEnd: string | null;
   lastExecution: string;
@@ -35,12 +37,6 @@ interface ScheduledTaskRowProps {
   nextExecution: string;
 }
 
-const CONFIG_DRIVEN_TASKS = new Set([
-  'Backup',
-  'RssSync',
-  'RefreshMonitoredDownloads',
-]);
-
 function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
   const {
     id,
@@ -48,6 +44,8 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
     name,
     interval,
     defaultInterval,
+    isConfigDrivenInterval,
+    timeZone: taskTimeZone,
     windowStart,
     windowEnd,
     lastExecution,
@@ -233,9 +231,10 @@ function ScheduledTaskRow(props: Readonly<ScheduledTaskRowProps>) {
         name={name}
         interval={interval}
         defaultInterval={defaultInterval}
+        isConfigDrivenInterval={isConfigDrivenInterval}
+        timeZone={taskTimeZone}
         windowStart={windowStart}
         windowEnd={windowEnd}
-        isConfigDrivenInterval={CONFIG_DRIVEN_TASKS.has(taskName)}
         isOpen={isEditModalOpen}
         onModalClose={closeEditModal}
       />

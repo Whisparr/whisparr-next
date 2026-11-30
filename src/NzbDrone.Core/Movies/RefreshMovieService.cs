@@ -542,7 +542,7 @@ namespace NzbDrone.Core.Movies
                             QueueScan(scanIds, movie.Id);
                         }
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                     {
                         throw;
                     }
@@ -627,7 +627,7 @@ namespace NzbDrone.Core.Movies
                                 _logger.Error(e, "Item '{0}' (ForeignId {1}) was not found, it may have been removed from the metadata source.", movieLocal.Title, movieLocal.ForeignId);
                                 continue;
                             }
-                            catch (OperationCanceledException)
+                            catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                             {
                                 throw;
                             }

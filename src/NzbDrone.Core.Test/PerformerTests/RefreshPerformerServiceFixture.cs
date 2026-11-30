@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Threading;
 
 using FizzWare.NBuilder;
 
@@ -886,6 +887,17 @@ namespace NzbDrone.Core.Test.PerformerTests
             // Only the timed out performer fails here; the error is logged and
             // the scheduled run carries on to the next performer.
             ExceptionVerification.ExpectedErrors(1);
+        }
+
+        [Test]
+        public void should_stop_cleanly_when_cancelled()
+        {
+            var command = new RefreshPerformersCommand(new List<int> { 1 })
+            {
+                CancellationToken = new CancellationToken(true)
+            };
+
+            Assert.Throws<OperationCanceledException>(() => Subject.Execute(command));
         }
     }
 }

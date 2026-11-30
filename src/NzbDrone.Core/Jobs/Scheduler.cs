@@ -57,7 +57,7 @@ namespace NzbDrone.Core.Jobs
             }
         }
 
-        private void CancelOutOfWindowCommands()
+        internal void CancelOutOfWindowCommands()
         {
             try
             {
@@ -77,7 +77,7 @@ namespace NzbDrone.Core.Jobs
 
                 foreach (var command in running)
                 {
-                    var task = windowedTasks.FirstOrDefault(t => t.TypeName.EndsWith("." + command.Name + "Command", StringComparison.Ordinal));
+                    var task = windowedTasks.FirstOrDefault(t => t.TypeName == command.Body.GetType().FullName);
 
                     if (task == null || _taskManager.IsWithinRunWindow(task, now))
                     {

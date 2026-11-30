@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using FizzWare.NBuilder;
 using FluentAssertions;
 using Moq;
@@ -728,6 +730,19 @@ namespace NzbDrone.Core.Test.MovieTests
 
             Mocker.GetMock<IProvideMovieInfo>().Verify(v => v.GetSceneInfo(metadata.ForeignId), Times.Once());
             Mocker.GetMock<IProvideMovieInfo>().Verify(v => v.GetTpdbMovieInfo(It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void should_stop_cleanly_when_cancelled()
+        {
+            var command = new RefreshMovieCommand(new List<int> { 5 })
+            {
+                CancellationToken = new CancellationToken(true)
+            };
+
+            Assert.Throws<OperationCanceledException>(() => Subject.Execute(command));
+
+            Mocker.GetMock<IMovieService>().Verify(s => s.GetMovie(It.IsAny<int>()), Times.Never());
         }
     }
 }

@@ -50,7 +50,7 @@ namespace Whisparr.Api.V5.System.Tasks
         {
             var taskName = scheduledTask.TypeName.Split('.').Last().Replace("Command", "");
 
-            var nextExecution = scheduledTask.Interval <= 0
+            var nextExecution = _taskManager.GetEffectiveInterval(scheduledTask) <= 0
                 ? DateTime.MaxValue
                 : _taskManager.GetNextExecution(scheduledTask);
 
@@ -59,8 +59,10 @@ namespace Whisparr.Api.V5.System.Tasks
                 Id = scheduledTask.Id,
                 Name = taskName.SplitCamelCase(),
                 TaskName = taskName,
-                Interval = scheduledTask.Interval,
+                Interval = _taskManager.GetEffectiveInterval(scheduledTask),
                 DefaultInterval = _taskManager.GetDefaultInterval(scheduledTask.TypeName),
+                IsConfigDrivenInterval = _taskManager.IsConfigDrivenInterval(scheduledTask.TypeName),
+                TimeZoneId = TimeZoneInfo.Local.Id,
                 WindowStart = scheduledTask.WindowStart,
                 WindowEnd = scheduledTask.WindowEnd,
                 LastExecution = scheduledTask.LastExecution,
@@ -73,11 +75,6 @@ namespace Whisparr.Api.V5.System.Tasks
         [Consumes("application/json")]
         public ActionResult<TaskResource> UpdateSchedule([FromBody] TaskResource resource)
         {
-            if (resource.Interval < 0 || resource.Interval > 43200)
-            {
-                throw new BadRequestException("Interval must be between 0 and 43200 minutes (0 disables the task).");
-            }
-
             try
             {
                 var updated = _taskManager.UpdateSchedule(resource.Id, resource.Interval, resource.WindowStart, resource.WindowEnd);
@@ -89,10 +86,6 @@ namespace Whisparr.Api.V5.System.Tasks
             catch (KeyNotFoundException)
             {
                 return NotFound();
-            }
-            catch (ArgumentOutOfRangeException ex)
-            {
-                throw new BadRequestException(ex.Message);
             }
             catch (ArgumentException ex)
             {

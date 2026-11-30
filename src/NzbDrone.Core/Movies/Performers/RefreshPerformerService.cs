@@ -356,7 +356,7 @@ namespace NzbDrone.Core.Movies.Performers
                         {
                             performer = RefreshPerformerInfo(performerId);
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                         {
                             throw;
                         }
@@ -377,7 +377,7 @@ namespace NzbDrone.Core.Movies.Performers
                         {
                             SyncPerformerItems(performer, syncMovies);
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                         {
                             throw;
                         }
@@ -425,7 +425,7 @@ namespace NzbDrone.Core.Movies.Performers
                         {
                             _logger.Error(ex, "Performer '{0}' (StashDb {1}) was not found, it may have been removed from The Movie Database.", performer.Name, performer.ForeignId);
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (message.CancellationToken.IsCancellationRequested)
                         {
                             throw;
                         }
