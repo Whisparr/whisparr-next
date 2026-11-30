@@ -161,6 +161,7 @@ namespace NzbDrone.Core.Movies.Performers
 
             existingPerformer.ApplyChanges(newPerformer);
             existingPerformer.Visibility = PerformerVisibility.Visible;
+            ApplyDefaultDownloadCovers(existingPerformer);
 
             var performer = _performerService.Update(existingPerformer);
 
@@ -194,11 +195,16 @@ namespace NzbDrone.Core.Movies.Performers
             }
 
             performer.ApplyChanges(newPerformer);
-
-            // Global defaults only ever turn covers off: an explicit false from the caller always wins.
-            performer.DownloadCovers = performer.DownloadCovers && _configService.DefaultDownloadPerformerCovers;
+            ApplyDefaultDownloadCovers(performer);
 
             return performer;
+        }
+
+        // Global defaults only ever turn covers off: an explicit false from the caller always wins.
+        // Showing a hidden performer counts as adding them, so it takes the default too.
+        private void ApplyDefaultDownloadCovers(Performer performer)
+        {
+            performer.DownloadCovers = performer.DownloadCovers && _configService.DefaultDownloadPerformerCovers;
         }
 
         private static ValidationException PerformerNotFound(string foreignId)
