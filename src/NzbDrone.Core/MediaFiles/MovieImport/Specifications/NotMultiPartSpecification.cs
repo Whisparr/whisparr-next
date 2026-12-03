@@ -1,47 +1,52 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using NLog;
-using NzbDrone.Common;
 using NzbDrone.Common.Cache;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
 
 namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
 {
     public class NotMultiPartSpecification : IImportDecisionEngineSpecification
     {
-        private static readonly Regex[] MovieMultiPartRegex = new[]
-        {
-            new Regex(@"(?<!^)(?<identifier>[ _.-]*(?:cd|dvd|p(?:(?:ar)?t)?|dis[ck])[ _.-]*[0-9]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout),
-            new Regex(@"(?<!^)(?<identifier>[ _.-]*(?:cd|dvd|p(?:(?:ar)?t)?|dis[ck])[ _.-]*[a-d]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout),
-        };
-
         private static readonly TimeSpan FolderLifetime = TimeSpan.FromMinutes(1);
 
         private readonly IDiskProvider _diskProvider;
         private readonly ICached<FolderParts> _folderCache;
+        private readonly IConfigService _configService;
         private readonly Logger _logger;
 
-        public NotMultiPartSpecification(IDiskProvider diskProvider, ICacheManager cacheManager, Logger logger)
+        public NotMultiPartSpecification(IDiskProvider diskProvider, ICacheManager cacheManager, IConfigService configService, Logger logger)
         {
             _diskProvider = diskProvider;
             _folderCache = cacheManager.GetCache<FolderParts>(GetType(), "folders");
+            _configService = configService;
             _logger = logger;
         }
 
         public ImportSpecDecision IsSatisfiedBy(LocalMovie localMovie, DownloadClientItem downloadClientItem)
         {
-            if (MovieMultiPartRegex.Any(v => v.IsMatch(localMovie.Path)))
+            if (MovieMultiPartHelper.IsMultiPartPath(localMovie.Path))
             {
-                var parts = GetFolderParts(localMovie.Path);
-
-                for (var i = 0; i < MovieMultiPartRegex.Length; i++)
+                // Multi-file stacks are movies-only and opt-in. Scenes/JAV always reject
+                // so a shared scene folder never merges separate scenes into one item.
+                if (_configService.AllowMultiFileMovies &&
+                    localMovie.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie)
                 {
-                    if (parts.Counts[i].GetValueOrDefault(MovieMultiPartRegex[i].Replace(localMovie.Path, "")) > 1)
+                    return ImportSpecDecision.Accept();
+                }
+
+                var parts = GetFolderParts(localMovie.Path);
+                var regexes = MovieMultiPartHelper.Regexes;
+
+                for (var i = 0; i < regexes.Length; i++)
+                {
+                    if (parts.Counts[i].GetValueOrDefault(regexes[i].Replace(localMovie.Path, "")) > 1)
                     {
                         _logger.Debug("Rejected Multi-Part File: {0}", localMovie.Path);
 
@@ -72,11 +77,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
         private FolderParts ListFolder(string folder)
         {
             var files = _diskProvider.GetFiles(folder, false).ToList();
+            var regexes = MovieMultiPartHelper.Regexes;
 
             return new FolderParts
             {
                 Files = files.ToHashSet(),
-                Counts = MovieMultiPartRegex.Select(r => files.GroupBy(f => r.Replace(f, "")).ToDictionary(g => g.Key, g => g.Count())).ToArray()
+                Counts = regexes.Select(r => files.GroupBy(f => r.Replace(f, "")).ToDictionary(g => g.Key, g => g.Count())).ToArray()
             };
         }
 

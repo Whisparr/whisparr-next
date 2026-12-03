@@ -7,6 +7,7 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.MediaFiles.MovieImport;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Organizer;
@@ -92,6 +93,7 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
+            newFileName = AppendPartSuffixIfNeeded(localMovie, newFileName);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -110,6 +112,7 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
+            newFileName = AppendPartSuffixIfNeeded(localMovie, newFileName);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -194,6 +197,28 @@ namespace NzbDrone.Core.MediaFiles
         private void EnsureMovieFolder(MovieFile movieFile, LocalMovie localMovie, string filePath)
         {
             EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
+        }
+
+        private static string AppendPartSuffixIfNeeded(LocalMovie localMovie, string newFileName)
+        {
+            if (localMovie?.Movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie)
+            {
+                return newFileName;
+            }
+
+            if (!MovieMultiPartHelper.TryGetPartSuffix(localMovie.Path, out var suffix))
+            {
+                return newFileName;
+            }
+
+            // The built name already carries the part (original title kept) — no double suffix.
+            if (newFileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
+                newFileName.EndsWith("-" + suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return newFileName;
+            }
+
+            return $"{newFileName} - {suffix}";
         }
 
         private void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath)

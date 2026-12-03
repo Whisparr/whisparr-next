@@ -7,6 +7,7 @@ namespace Whisparr.Api.V5.Config
 {
     public class MediaManagementConfigResource : RestResource
     {
+        public bool AllowMultiFileMovies { get; set; }
         public bool AutoUnmonitorPreviouslyDownloadedMovies { get; set; }
         public string RecycleBin { get; set; }
         public int RecycleBinCleanupDays { get; set; }
@@ -46,6 +47,7 @@ namespace Whisparr.Api.V5.Config
         {
             return new MediaManagementConfigResource
             {
+                AllowMultiFileMovies = model.AllowMultiFileMovies,
                 AutoUnmonitorPreviouslyDownloadedMovies = model.AutoUnmonitorPreviouslyDownloadedMovies,
                 RecycleBin = model.RecycleBin,
                 RecycleBinCleanupDays = model.RecycleBinCleanupDays,
