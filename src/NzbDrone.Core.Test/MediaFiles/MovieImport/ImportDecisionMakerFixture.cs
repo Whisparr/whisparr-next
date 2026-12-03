@@ -6,6 +6,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Localization;
@@ -113,6 +114,98 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
                   {
                       localMovie.Movie = _localMovie.Movie;
                   });
+        }
+
+        private Movie GivenMovieWithRuntime(ItemType itemType, int runtime)
+        {
+            var movie = Builder<Movie>.CreateNew()
+                                      .With(e => e.Path = @"C:\Test\Movie".AsOsAgnostic())
+                                      .With(e => e.QualityProfile = new QualityProfile { Items = Qualities.QualityFixture.GetDefaultQualities() })
+                                      .Build();
+
+            movie.MovieMetadata.Value.ItemType = itemType;
+            movie.MovieMetadata.Value.Runtime = runtime;
+
+            return movie;
+        }
+
+        private void GivenAugmentationWithMediaInfo(TimeSpan runtime)
+        {
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Callback<LocalMovie, DownloadClientItem>((localMovie, downloadClientItem) =>
+                  {
+                      localMovie.MediaInfo = new MediaInfoModel { RunTime = runtime };
+                      localMovie.Quality = _quality;
+                  });
+        }
+
+        private void GivenRuntimeValidation(bool enabled, int limit = 60)
+        {
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.WhisparrValidateRuntime)
+                  .Returns(enabled);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.WhisparrValidateRuntimeLimit)
+                  .Returns(limit);
+        }
+
+        private void GivenAllowMultiFileMovies(bool allowed)
+        {
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(allowed);
+        }
+
+        [Test]
+        public void should_reject_movie_file_when_runtime_mismatches_and_validation_enabled()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Movie, 263);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(25));
+            GivenRuntimeValidation(true);
+            GivenAllowMultiFileMovies(false);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic() });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            var decision = decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_accept_multi_part_movie_file_when_runtime_mismatches_and_multi_file_allowed()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Movie, 263);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(25));
+            GivenRuntimeValidation(true);
+            GivenAllowMultiFileMovies(true);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic() });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            var decision = decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_reject_multi_part_scene_file_when_runtime_mismatches_even_when_allowed()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Scene, 263);
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.GetMovie(movie.Id))
+                  .Returns(movie);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(25));
+            GivenRuntimeValidation(true);
+            GivenAllowMultiFileMovies(true);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic() });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            var decision = decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeFalse();
         }
 
         [Test]
