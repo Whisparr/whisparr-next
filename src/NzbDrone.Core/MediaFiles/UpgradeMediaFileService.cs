@@ -95,14 +95,19 @@ namespace NzbDrone.Core.MediaFiles
                 return oldFiles;
             }
 
+            var existingFiles = _mediaFileService.GetFilesByMovie(movie.Id);
+
+            if (existingFiles.Count == 0)
+            {
+                return oldFiles;
+            }
+
             var rootFolder = _diskProvider.GetParentFolder(movie.Path);
 
             if (!_diskProvider.FolderExists(rootFolder))
             {
                 throw new RootFolderNotFoundException($"Root folder '{rootFolder}' was not found.");
             }
-
-            var existingFiles = _mediaFileService.GetFilesByMovie(movie.Id);
 
             foreach (var existingFile in existingFiles)
             {
