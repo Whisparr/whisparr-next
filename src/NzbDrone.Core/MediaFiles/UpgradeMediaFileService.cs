@@ -13,6 +13,7 @@ namespace NzbDrone.Core.MediaFiles
     {
         MovieFileMoveResult UpgradeMovieFile(MovieFile movieFile, LocalMovie localMovie, bool copyOnly = false);
         List<DeletedMovieFile> ClearExistingMovieFiles(Movie movie);
+        MovieFileMoveResult MoveNewMovieFile(MovieFile movieFile, LocalMovie localMovie, bool copyOnly = false);
     }
 
     public class UpgradeMediaFileService : IUpgradeMediaFiles
@@ -73,6 +74,27 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             localMovie.OldFiles = moveFileResult.OldFiles;
+
+            if (copyOnly)
+            {
+                moveFileResult.MovieFile = _movieFileMover.CopyMovieFile(movieFile, localMovie);
+            }
+            else
+            {
+                moveFileResult.MovieFile = _movieFileMover.MoveMovieFile(movieFile, localMovie);
+            }
+
+            return moveFileResult;
+        }
+
+        // Moves a file of a multi-file stack that was already cleared up front:
+        // unlike UpgradeMovieFile it never deletes the current primary, which may
+        // be a sibling part imported earlier in the same batch.
+        public MovieFileMoveResult MoveNewMovieFile(MovieFile movieFile, LocalMovie localMovie, bool copyOnly = false)
+        {
+            _logger.Trace("Moving new stack movie file.");
+
+            var moveFileResult = new MovieFileMoveResult();
 
             if (copyOnly)
             {

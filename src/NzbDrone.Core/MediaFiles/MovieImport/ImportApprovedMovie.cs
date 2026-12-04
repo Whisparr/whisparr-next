@@ -185,12 +185,18 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                         {
                             oldFiles = _movieFileUpgrader.ClearExistingMovieFiles(localMovie.Movie);
                             clearedMultiFileMovies.Add(localMovie.Movie.Id);
-                            oldFiles.AddRange(_movieFileUpgrader.UpgradeMovieFile(movieFile, localMovie, copyOnly).OldFiles);
+                            oldFiles.AddRange(_movieFileUpgrader.MoveNewMovieFile(movieFile, localMovie, copyOnly).OldFiles);
+                        }
+                        else if (multiFileAllowed)
+                        {
+                            oldFiles.AddRange(_movieFileUpgrader.MoveNewMovieFile(movieFile, localMovie, copyOnly).OldFiles);
                         }
                         else
                         {
                             oldFiles = _movieFileUpgrader.UpgradeMovieFile(movieFile, localMovie, copyOnly).OldFiles;
                         }
+
+                        localMovie.OldFiles = oldFiles;
 
                         localMovie.OldFiles = oldFiles;
                     }

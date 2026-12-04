@@ -72,6 +72,10 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
                   .Setup(s => s.ClearExistingMovieFiles(It.IsAny<Movie>()))
                   .Returns(new List<DeletedMovieFile>());
 
+            Mocker.GetMock<IUpgradeMediaFiles>()
+                  .Setup(s => s.MoveNewMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()))
+                  .Returns(new MovieFileMoveResult());
+
             Mocker.GetMock<IHistoryService>()
                 .Setup(x => x.FindByDownloadId(It.IsAny<string>()))
                 .Returns(new List<MovieHistory>());
@@ -160,6 +164,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
 
             results.Where(i => i.Result == ImportResultType.Imported).Should().HaveCount(2);
             Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.ClearExistingMovieFiles(movie), Times.Once());
+            Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.MoveNewMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Exactly(2));
+            Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.UpgradeMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
         }
 
         [Test]
