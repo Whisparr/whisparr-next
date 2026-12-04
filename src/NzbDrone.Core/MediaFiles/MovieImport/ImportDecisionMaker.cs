@@ -12,6 +12,7 @@ using NzbDrone.Core.Localization;
 using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.MediaFiles.MediaInfo;
 using NzbDrone.Core.MediaFiles.MovieImport.Aggregation;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
@@ -523,7 +524,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                         }
 
                         _logger.Warn($"{rejection} for {localMovie.Movie.ToString()}");
-                        if (_configService.WhisparrValidateRuntime)
+                        if (_configService.WhisparrValidateRuntime && !IsAllowedMultiFileStack(localMovie))
                         {
                             decision = new ImportDecision(localMovie, new ImportRejection(ImportRejectionReason.Error, $"Runtime of {localMovie.Movie.MovieMetadata.Value.Runtime} expected but {runtime} Found"));
                         }
@@ -597,6 +598,15 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
 
                 return true;
             });
+        }
+
+        // A per-file runtime check is meaningless for one part of a multi-file
+        // movie stack, so an allowed stack skips the rejection (the warn above stays).
+        private bool IsAllowedMultiFileStack(LocalMovie localMovie)
+        {
+            return _configService.AllowMultiFileMovies &&
+                   localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie &&
+                   MovieMultiPartHelper.IsMultiPartPath(localMovie.Path);
         }
     }
 }

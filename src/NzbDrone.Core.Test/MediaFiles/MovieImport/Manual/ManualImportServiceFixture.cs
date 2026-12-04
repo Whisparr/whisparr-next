@@ -471,5 +471,39 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             Mocker.GetMock<IMediaFileRepository>().Verify(v => v.Delete(rowB), Times.Once());
             Mocker.GetMock<IMediaFileRepository>().Verify(v => v.Delete(other), Times.Never());
         }
+
+        [Test]
+        public void should_import_untracked_files_in_per_movie_batches()
+        {
+            var movieA = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var movieB = new Movie { Id = 4, Path = @"C:\Test\Movies\B".AsOsAgnostic() };
+            var batches = new List<List<ImportDecision>>();
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movieA.Id)).Returns(movieA);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movieB.Id)).Returns(movieB);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => batches.Add(d))
+                  .Returns(new List<ImportResult>());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = @"C:\Test\Unsorted\a1.mp4", MovieId = movieA.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\a2.mp4", MovieId = movieA.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\b1.mp4", MovieId = movieB.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            batches.Should().HaveCount(2);
+            batches.Should().ContainSingle(b => b.Count == 2 && b.All(d => d.LocalMovie.Movie.Id == movieA.Id));
+            batches.Should().ContainSingle(b => b.Count == 1 && b.All(d => d.LocalMovie.Movie.Id == movieB.Id));
+        }
     }
 }
