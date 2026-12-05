@@ -30,6 +30,11 @@ namespace Whisparr.Api.V3.Profiles.Quality
 
             SharedValidator.RuleFor(c => c.FormatItems).Must(items =>
             {
+                if (items == null)
+                {
+                    return true;
+                }
+
                 var all = formatService.All().Select(f => f.Id).ToList();
                 var ids = items.Select(i => i.Format);
 
@@ -38,8 +43,12 @@ namespace Whisparr.Api.V3.Profiles.Quality
 
             SharedValidator.RuleFor(c => c).Custom((profile, context) =>
             {
-                if (profile.FormatItems.Where(x => x.Score > 0).Sum(x => x.Score) < profile.MinFormatScore &&
-                    profile.FormatItems.Max(x => x.Score) < profile.MinFormatScore)
+                var formatItems = profile.FormatItems ?? new List<ProfileFormatItemResource>();
+                var positiveSum = formatItems.Where(x => x.Score > 0).Sum(x => x.Score);
+                var maxScore = formatItems.Any() ? formatItems.Max(x => x.Score) : 0;
+
+                if (positiveSum < profile.MinFormatScore &&
+                    maxScore < profile.MinFormatScore)
                 {
                     context.AddFailure("Minimum Custom Format Score can never be satisfied");
                 }

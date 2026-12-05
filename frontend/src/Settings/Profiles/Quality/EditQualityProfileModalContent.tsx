@@ -140,6 +140,10 @@ function EditQualityProfileModalContent({
 
   const handleCutoffChange = useCallback(
     ({ value }: InputChanged) => {
+      if (!items?.value) {
+        return;
+      }
+
       const cutoffId = Number.parseInt(String(value), 10);
 
       const cutoffItem = items.value.find((profileItem) =>
@@ -181,6 +185,10 @@ function EditQualityProfileModalContent({
 
   const handleQualityProfileItemAllowedChange = useCallback(
     (qualityId: number, allowed: boolean) => {
+      if (!items?.value) {
+        return;
+      }
+
       setItems(
         items.value.map((profileItem) =>
           profileItem.quality && profileItem.quality.id === qualityId
@@ -194,6 +202,10 @@ function EditQualityProfileModalContent({
 
   const handleItemGroupAllowedChange = useCallback(
     (groupId: number, allowed: boolean) => {
+      if (!items?.value) {
+        return;
+      }
+
       setItems(
         items.value.map((profileItem) =>
           !profileItem.quality && profileItem.id === groupId
@@ -216,6 +228,10 @@ function EditQualityProfileModalContent({
 
   const handleItemGroupNameChange = useCallback(
     (groupId: number, groupName: string) => {
+      if (!items?.value) {
+        return;
+      }
+
       setItems(
         items.value.map((profileItem) =>
           !profileItem.quality && profileItem.id === groupId
@@ -229,6 +245,10 @@ function EditQualityProfileModalContent({
 
   const handleQualityProfileFormatItemScoreChange = useCallback(
     (formatId: number, score: number) => {
+      if (!formatItems?.value) {
+        return;
+      }
+
       updateValue(
         'formatItems',
         formatItems.value.map((formatItem) =>
@@ -241,6 +261,10 @@ function EditQualityProfileModalContent({
 
   const handleCreateGroupPress = useCallback(
     (qualityId: number) => {
+      if (!items?.value) {
+        return;
+      }
+
       const groupId = getQualityItemGroupId(items.value);
 
       // The group takes the quality's place in the list rather than being
@@ -263,6 +287,10 @@ function EditQualityProfileModalContent({
 
   const handleDeleteGroupPress = useCallback(
     (groupId: number) => {
+      if (!items?.value) {
+        return;
+      }
+
       setItems(
         items.value.reduce<QualityProfileItem[]>((acc, profileItem) => {
           if (!profileItem.quality && profileItem.id === groupId) {
@@ -280,7 +308,7 @@ function EditQualityProfileModalContent({
   );
 
   const { displayItems, handleDragStart, handleDragOver, handleDragEnd } =
-    useQualityProfileDnd(items.value, setItems);
+    useQualityProfileDnd(items?.value ?? [], setItems);
 
   const handleToggleEditGroupsMode = useCallback(() => {
     setEditGroups((state) => !state);
@@ -321,7 +349,7 @@ function EditQualityProfileModalContent({
   // `ensureCutoff` ran after every edit that touched `items`; as an effect it
   // covers the same edits without each handler having to remember to call it.
   useEffect(() => {
-    if (!items?.value) {
+    if (!items?.value || !cutoff) {
       return;
     }
 
@@ -432,7 +460,7 @@ function EditQualityProfileModalContent({
                       />
                     </FormGroup>
 
-                    {upgradeAllowed.value ? (
+                    {upgradeAllowed?.value ? (
                       <FormGroup size={sizes.EXTRA_SMALL}>
                         <FormLabel size={sizes.SMALL}>
                           {translate('UpgradeUntil')}
@@ -449,7 +477,7 @@ function EditQualityProfileModalContent({
                       </FormGroup>
                     ) : null}
 
-                    {formatItems.value.length > 0 ? (
+                    {(formatItems?.value?.length ?? 0) > 0 ? (
                       <FormGroup size={sizes.EXTRA_SMALL}>
                         <FormLabel size={sizes.SMALL}>
                           {translate('MinimumCustomFormatScore')}
@@ -467,7 +495,8 @@ function EditQualityProfileModalContent({
                       </FormGroup>
                     ) : null}
 
-                    {upgradeAllowed.value && formatItems.value.length > 0 ? (
+                    {upgradeAllowed?.value &&
+                    (formatItems?.value?.length ?? 0) > 0 ? (
                       <FormGroup size={sizes.EXTRA_SMALL}>
                         <FormLabel size={sizes.SMALL}>
                           {translate('UpgradeUntilCustomFormatScore')}
@@ -485,7 +514,8 @@ function EditQualityProfileModalContent({
                       </FormGroup>
                     ) : null}
 
-                    {upgradeAllowed.value && formatItems.value.length > 0 ? (
+                    {upgradeAllowed?.value &&
+                    (formatItems?.value?.length ?? 0) > 0 ? (
                       <FormGroup size={sizes.EXTRA_SMALL}>
                         <FormLabel size={sizes.SMALL}>
                           {translate('MinimumCustomFormatScoreIncrement')}
