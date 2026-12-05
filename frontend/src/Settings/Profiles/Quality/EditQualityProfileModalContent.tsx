@@ -279,6 +279,8 @@ function EditQualityProfileModalContent({
     [items, setItems]
   );
 
+  // Runs on every render, including Add's loading state where the schema is
+  // still `{}` and `items` is undefined -- hence the empty-array fallback.
   const {
     displayItems,
     handleDragStart,
@@ -286,7 +288,7 @@ function EditQualityProfileModalContent({
     handleDragEnd,
     handleMoveItem,
     handleMoveItemTo,
-  } = useQualityProfileDnd(items.value, setItems);
+  } = useQualityProfileDnd(items?.value ?? [], setItems);
 
   const handleToggleEditGroupsMode = useCallback(() => {
     setEditGroups((state) => !state);
