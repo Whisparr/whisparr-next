@@ -3,6 +3,7 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.MediaInfo;
+using NzbDrone.Core.MetadataSource.SkyHook.Resource;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Qualities;
 
@@ -68,6 +69,8 @@ namespace NzbDrone.Core.Organizer
                 TmdbId = 345691,
                 ForeignId = "345691",
                 CollectionTitle = "The Movie Collection",
+                StudioTitle = "Studio Title",
+                Studio = new StudioResource { Title = "Studio Title", Network = "Studio Network" },
                 ItemType = ItemType.Movie
             };
 
@@ -79,6 +82,7 @@ namespace NzbDrone.Core.Organizer
                 StashId = "d8f9b8b4-7801-4fa6-bd18-0a4dbd0ce598",
                 ForeignId = "d8f9b8b4-7801-4fa6-bd18-0a4dbd0ce598",
                 StudioTitle = "Studio Title",
+                Studio = new StudioResource { Title = "Studio Title", Network = "Studio Network" },
                 ItemType = ItemType.Scene
             };
 
@@ -103,6 +107,7 @@ namespace NzbDrone.Core.Organizer
                 Title = "Perfect Satisfaction",
                 Code = "ABP-123",
                 StudioTitle = "Absolutely Perfect",
+                Studio = new StudioResource { Title = "Absolutely Perfect", Network = "JAV Network" },
                 ItemType = ItemType.Jav
             };
 
