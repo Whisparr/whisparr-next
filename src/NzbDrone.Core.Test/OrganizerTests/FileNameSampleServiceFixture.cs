@@ -1,3 +1,4 @@
+using System.IO;
 using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.Organizer;
@@ -25,7 +26,7 @@ namespace NzbDrone.Core.Test.OrganizerTests
         {
             _namingConfig.SceneFolderFormat = format;
 
-            Subject.GetSceneFolderSample(_namingConfig).Should().Be(expected);
+            Subject.GetSceneFolderSample(_namingConfig).Should().Be(expected.Replace('/', Path.DirectorySeparatorChar));
         }
 
         [Test]
@@ -41,7 +42,7 @@ namespace NzbDrone.Core.Test.OrganizerTests
         {
             _namingConfig.MovieFolderFormat = "{Studio Network}/{Studio CleanTitle}";
 
-            Subject.GetMovieFolderSample(_namingConfig).Should().Be("Studio Network/Studio Title");
+            Subject.GetMovieFolderSample(_namingConfig).Should().Be(Path.Combine("Studio Network", "Studio Title"));
         }
     }
 }
