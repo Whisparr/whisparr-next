@@ -635,6 +635,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             // Read once, not per file: a flat folder's unmapped backlog can be thousands of rows
             Dictionary<string, List<MovieFile>> unmappedByPath = null;
 
+            // Untracked files are imported in per-movie batches so a multi-file
+            // stack is decided and cleared as one set instead of file by file
+            // (a later part must not wipe a sibling imported moments earlier).
+            var pendingUntracked = new List<(ManualImportFile File, LocalMovie LocalMovie)>();
+
             for (var i = 0; i < message.Files.Count; i++)
             {
                 _logger.ProgressTrace("Processing file {0} of {1}", i + 1, message.Files.Count);
@@ -703,7 +708,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
                     if (trackedDownload == null)
                     {
-                        imported.AddRange(_importApprovedMovie.Import(new List<ImportDecision> { importDecision }, !existingFile, null, message.ImportMode));
+                        pendingUntracked.Add((file, localMovie));
                     }
                     else
                     {
@@ -743,6 +748,16 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 {
                     _logger.Warn(ex, "Failed to import file: {0}", file.Path);
                 }
+            }
+
+            foreach (var movieGroup in pendingUntracked.GroupBy(i => i.LocalMovie.Movie.Id).ToList())
+            {
+                _logger.ProgressTrace("Manually importing {0} files for movie {1}", movieGroup.Count(), movieGroup.Key);
+
+                var decisions = movieGroup.Select(i => new ImportDecision(i.LocalMovie)).ToList();
+                var newDownload = movieGroup.Any(i => !i.LocalMovie.ExistingFile);
+
+                imported.AddRange(_importApprovedMovie.Import(decisions, newDownload, null, message.ImportMode));
             }
 
             _logger.ProgressTrace("Manually imported {0} files", imported.Count);

@@ -5,6 +5,7 @@ using System.Linq;
 using NLog;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Extras;
@@ -39,6 +40,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
         private readonly IEventAggregator _eventAggregator;
         private readonly IManageCommandQueue _commandQueueManager;
         private readonly IMovieService _movieService;
+        private readonly IConfigService _configService;
         private readonly Logger _logger;
 
         public ImportApprovedMovie(IUpgradeMediaFiles movieFileUpgrader,
@@ -51,6 +53,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                                    IEventAggregator eventAggregator,
                                    IManageCommandQueue commandQueueManager,
                                    IMovieService movieService,
+                                   IConfigService configService,
                                    Logger logger)
         {
             _movieFileUpgrader = movieFileUpgrader;
@@ -63,6 +66,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             _eventAggregator = eventAggregator;
             _commandQueueManager = commandQueueManager;
             _movieService = movieService;
+            _configService = configService;
             _logger = logger;
         }
 
@@ -93,17 +97,24 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                 .ToList();
 
             var importResults = new List<ImportResult>();
+            var clearedMultiFileMovies = new HashSet<int>();
 
             foreach (var importDecision in qualifiedImports.OrderByDescending(e => e.LocalMovie.Size))
             {
                 var localMovie = importDecision.LocalMovie;
                 var oldFiles = new List<DeletedMovieFile>();
+                var multiFileAllowed = IsMultiFileAllowed(localMovie);
 
                 try
                 {
-                    // check if already imported
-                    if (importResults.Select(r => r.ImportDecision.LocalMovie.Movie)
-                                         .Select(m => m.Id).Contains(localMovie.Movie.Id))
+                    // check if already imported. Multi-file movies may import several
+                    // files for the same movie; everything else stays one-file-per-movie.
+                    var alreadyImported = importResults.Select(r => r.ImportDecision.LocalMovie)
+                        .Any(m => m.Movie.Id == localMovie.Movie.Id &&
+                                  (string.Equals(m.Path, localMovie.Path, StringComparison.OrdinalIgnoreCase) ||
+                                   !multiFileAllowed));
+
+                    if (alreadyImported)
                     {
                         importResults.Add(new ImportResult(importDecision, "Movie has already been imported"));
                         continue;
@@ -167,7 +178,27 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                             }
                         }
 
-                        oldFiles = _movieFileUpgrader.UpgradeMovieFile(movieFile, localMovie, copyOnly).OldFiles;
+                        // A multi-file stack replaces the whole set at once. Clear all
+                        // tracked files upfront so per-file upgrades don't delete the
+                        // sibling part that was just imported in this same batch.
+                        if (multiFileAllowed && !clearedMultiFileMovies.Contains(localMovie.Movie.Id))
+                        {
+                            oldFiles = _movieFileUpgrader.ClearExistingMovieFiles(localMovie.Movie);
+                            clearedMultiFileMovies.Add(localMovie.Movie.Id);
+                            oldFiles.AddRange(_movieFileUpgrader.MoveNewMovieFile(movieFile, localMovie, copyOnly).OldFiles);
+                        }
+                        else if (multiFileAllowed)
+                        {
+                            oldFiles.AddRange(_movieFileUpgrader.MoveNewMovieFile(movieFile, localMovie, copyOnly).OldFiles);
+                        }
+                        else
+                        {
+                            oldFiles = _movieFileUpgrader.UpgradeMovieFile(movieFile, localMovie, copyOnly).OldFiles;
+                        }
+
+                        localMovie.OldFiles = oldFiles;
+
+                        localMovie.OldFiles = oldFiles;
                     }
                     else
                     {
@@ -265,6 +296,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                                             .Select(d => new ImportResult(d, d.Rejections.Select(r => r.Message).ToArray())));
 
             return importResults;
+        }
+
+        private bool IsMultiFileAllowed(LocalMovie localMovie)
+        {
+            return _configService.AllowMultiFileMovies &&
+                   localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
         }
     }
 }

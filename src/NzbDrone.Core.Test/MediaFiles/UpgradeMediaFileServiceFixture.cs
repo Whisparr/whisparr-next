@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using FizzWare.NBuilder;
 using FluentAssertions;
 using Moq;
@@ -125,6 +126,59 @@ namespace NzbDrone.Core.Test.MediaFiles
             Assert.Throws<RootFolderNotFoundException>(() => Subject.UpgradeMovieFile(_movieFile, _localMovie));
 
             Mocker.GetMock<IMediaFileService>().Verify(v => v.Delete(_localMovie.Movie.MovieFile, DeleteMediaFileReason.Upgrade), Times.Never());
+        }
+
+        private void GivenMovieWithTrackedFiles(params MovieFile[] files)
+        {
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovie(It.IsAny<int>()))
+                  .Returns(files.ToList());
+        }
+
+        [Test]
+        public void should_clear_no_files_without_touching_disk_when_nothing_tracked()
+        {
+            GivenMovieWithTrackedFiles();
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(c => c.FolderExists(It.IsAny<string>()))
+                  .Returns(false);
+
+            var oldFiles = Subject.ClearExistingMovieFiles(_localMovie.Movie);
+
+            oldFiles.Should().BeEmpty();
+            Mocker.GetMock<IMediaFileService>().Verify(v => v.Delete(It.IsAny<MovieFile>(), It.IsAny<DeleteMediaFileReason>()), Times.Never());
+            Mocker.GetMock<IRecycleBinProvider>().Verify(v => v.DeleteFile(It.IsAny<string>(), It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void should_clear_all_tracked_files_for_multi_file_upgrade()
+        {
+            GivenMovieWithTrackedFiles(
+                new MovieFile { Id = 1, RelativePath = "Movie-cd1.avi" },
+                new MovieFile { Id = 2, RelativePath = "Movie-cd2.avi" });
+
+            var oldFiles = Subject.ClearExistingMovieFiles(_localMovie.Movie);
+
+            oldFiles.Should().HaveCount(2);
+            Mocker.GetMock<IRecycleBinProvider>().Verify(v => v.DeleteFile(It.IsAny<string>(), It.IsAny<string>()), Times.Exactly(2));
+            Mocker.GetMock<IMediaFileService>().Verify(v => v.Delete(It.IsAny<MovieFile>(), DeleteMediaFileReason.Upgrade), Times.Exactly(2));
+            _localMovie.Movie.MovieFileId.Should().Be(0);
+            _localMovie.Movie.MovieFile.Should().BeNull();
+        }
+
+        [Test]
+        public void should_throw_when_clearing_with_tracked_files_and_missing_root_folder()
+        {
+            GivenMovieWithTrackedFiles(new MovieFile { Id = 1, RelativePath = "Movie-cd1.avi" });
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(c => c.FolderExists(It.IsAny<string>()))
+                  .Returns(false);
+
+            Assert.Throws<RootFolderNotFoundException>(() => Subject.ClearExistingMovieFiles(_localMovie.Movie));
+
+            Mocker.GetMock<IMediaFileService>().Verify(v => v.Delete(It.IsAny<MovieFile>(), It.IsAny<DeleteMediaFileReason>()), Times.Never());
         }
     }
 }
