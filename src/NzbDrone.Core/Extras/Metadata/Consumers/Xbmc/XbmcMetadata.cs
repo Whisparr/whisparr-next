@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -193,6 +194,7 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
 
                         if (!defaultRatingSet)
                         {
+                            defaultRatingSet = true;
                             setRateRottenTomatoes.SetAttributeValue(Default, "true");
                         }
 
@@ -256,16 +258,46 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
 
                 details.Add(new XElement("lastplayed"));
 
-                details.Add(new XElement("id", movie.TmdbId));
+                // Use the identifier belonging to the actual metadata source.
+                // Non-TMDB entries must not share a default TMDB identifier of 0.
+                var metadata = movie.MovieMetadata.Value;
 
-                var uniqueId = new XElement("uniqueid", movie.TmdbId);
-                uniqueId.SetAttributeValue("type", "tmdb");
-                uniqueId.SetAttributeValue(Default, true);
-                details.Add(uniqueId);
-
-                if (movie.MovieMetadata.Value.ImdbId.IsNotNullOrWhiteSpace())
+                (string idType, string idValue) = metadata.MetadataSource switch
                 {
-                    var imdbId = new XElement("uniqueid", movie.MovieMetadata.Value.ImdbId);
+                    MetadataSource.Tmdb => (
+                        "tmdb",
+                        metadata.TmdbId > 0
+                            ? metadata.TmdbId.ToString(CultureInfo.InvariantCulture)
+                            : null),
+
+                    MetadataSource.Stash => (
+                        "stashdb",
+                        metadata.ForeignId),
+
+                    MetadataSource.TpdbMovie => (
+                        "tpdb",
+                        metadata.TpdbId),
+
+                    MetadataSource.TpdbScene or MetadataSource.TpdbJav => (
+                        "tpdb",
+                        metadata.ForeignId),
+
+                    _ => (null, null)
+                };
+
+                if (IsValidMetadataId(idValue))
+                {
+                    details.Add(new XElement("id", idValue));
+
+                    var uniqueId = new XElement("uniqueid", idValue);
+                    uniqueId.SetAttributeValue("type", idType);
+                    uniqueId.SetAttributeValue(Default, true);
+                    details.Add(uniqueId);
+                }
+
+                if (IsValidMetadataId(metadata.ImdbId))
+                {
+                    var imdbId = new XElement("uniqueid", metadata.ImdbId);
                     imdbId.SetAttributeValue("type", "imdb");
                     details.Add(imdbId);
                 }
@@ -331,7 +363,7 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
                     {
                         video.Add(new XElement(HdrType, "hdr10"));
                     }
-                    else if (movieFile.MediaInfo.VideoHdrFormat == HdrFormat.Hlg10)
+                    else if (movieFile.MediaInfo.VideoHdrFormat is HdrFormat.Hlg10)
                     {
                         video.Add(new XElement(HdrType, "hlg"));
                     }
@@ -406,15 +438,24 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
 
             if (Settings.MovieMetadataURL)
             {
-                xmlResult += "https://www.themoviedb.org/movie/" + movie.MovieMetadata.Value.TmdbId;
-                xmlResult += Environment.NewLine;
+                var metadata = movie.MovieMetadata.Value;
 
-                var sceneUrl = SceneSourceLinks.GetSceneUrl(movie.MovieMetadata.Value);
-
-                if (sceneUrl != null)
+                // Only generate a TMDB URL when a valid TMDB identifier exists.
+                if (metadata.TmdbId > 0)
                 {
-                    xmlResult += sceneUrl;
+                    xmlResult += "https://www.themoviedb.org/movie/" + metadata.TmdbId;
                     xmlResult += Environment.NewLine;
+                }
+
+                if (IsValidMetadataId(metadata.ForeignId))
+                {
+                    var sceneUrl = SceneSourceLinks.GetSceneUrl(metadata);
+
+                    if (!string.IsNullOrWhiteSpace(sceneUrl))
+                    {
+                        xmlResult += sceneUrl;
+                        xmlResult += Environment.NewLine;
+                    }
                 }
             }
 
@@ -439,6 +480,16 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
             }
 
             return ProcessMovieImages(movie, shared ? movieFile : null).ToList();
+        }
+
+        private static bool IsValidMetadataId(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id) || id.Trim() == "0")
+            {
+                return false;
+            }
+
+            return !Guid.TryParse(id, out var guid) || guid != Guid.Empty;
         }
 
         private IEnumerable<ImageFileResult> ProcessMovieImages(Movie movie, MovieFile perFileMovieFile)
