@@ -11,6 +11,8 @@ namespace NzbDrone.Core.ImportLists.StashDB.Studio
             RuleFor(c => c.ApiKey)
                 .NotEmpty()
                 .WithMessage("Api Key must not be empty");
+
+            RuleFor(c => c.Tags).ValidStashIds();
         }
     }
 

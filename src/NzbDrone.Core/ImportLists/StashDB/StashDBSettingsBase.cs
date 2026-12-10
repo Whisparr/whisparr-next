@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using FluentValidation;
 using NzbDrone.Core.Annotations;
 using NzbDrone.Core.ThingiProvider;
@@ -5,6 +8,26 @@ using NzbDrone.Core.Validation;
 
 namespace NzbDrone.Core.ImportLists.StashDB
 {
+    public static class StashIdValidation
+    {
+        private static readonly char[] Separators = { ',' };
+
+        // StashDB rejects the whole query if any id is not a uuid, so one bad entry is enough to fail the field.
+        public static IRuleBuilderOptions<T, string> ValidStashIds<T>(this IRuleBuilder<T, string> ruleBuilder)
+        {
+            return ruleBuilder
+                .Must(value => !InvalidEntries(value).Any())
+                .WithMessage((_, value) => $"Must be StashDB IDs (UUIDs), comma separated. Not a valid ID: {string.Join(", ", InvalidEntries(value))}");
+        }
+
+        private static IEnumerable<string> InvalidEntries(string value)
+        {
+            return (value ?? string.Empty)
+                .Split(Separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(entry => !Guid.TryParseExact(entry, "D", out _));
+        }
+    }
+
     public class StashDBSettingsBaseValidator<TSettings> : AbstractValidator<TSettings>
     where TSettings : StashDBSettingsBase<TSettings>
     {

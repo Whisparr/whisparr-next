@@ -15,6 +15,10 @@ namespace NzbDrone.Core.ImportLists.StashDB.Performer
             RuleFor(c => c.Performers)
                 .NotEmpty()
                 .WithMessage("Performers StashIDs must not be empty");
+
+            RuleFor(c => c.Performers).ValidStashIds();
+            RuleFor(c => c.Studios).ValidStashIds();
+            RuleFor(c => c.Tags).ValidStashIds();
         }
     }
 

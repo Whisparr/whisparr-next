@@ -15,6 +15,9 @@ namespace NzbDrone.Core.ImportLists.StashDB.Studio
             RuleFor(c => c.Studios)
                 .NotEmpty()
                 .WithMessage("Studios StashIDs must not be empty");
+
+            RuleFor(c => c.Studios).ValidStashIds();
+            RuleFor(c => c.Tags).ValidStashIds();
         }
     }
 
