@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json;
 using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Http;
@@ -57,9 +56,9 @@ namespace NzbDrone.Core.ImportLists.StashDB.Studio
                                         .AddQueryParam("query", querySceneQuery.Query)
                                         .AddQueryParam("variables", querySceneQuery.Variables);
 
-            var jsonResponse = JsonConvert.DeserializeObject<QueryScenesResult>(HttpClient.Execute(requestBuilder.Build()).Content);
+            var queryScenes = StashDBResponse.FetchQueryScenes(HttpClient, requestBuilder.Build());
 
-            var pages = StashDBPagingHelper.GetPageCount(Math.Min(jsonResponse.Data.QueryScenes.Count, _maxResultsPerQuery), _pageSize);
+            var pages = StashDBPagingHelper.GetPageCount(Math.Min(queryScenes.Count, _maxResultsPerQuery), _pageSize);
 
             var requests = new List<ImportListRequest>();
 
@@ -79,7 +78,7 @@ namespace NzbDrone.Core.ImportLists.StashDB.Studio
             return requests;
         }
 
-        private List<string> SettingToList(string value)
+        private static List<string> SettingToList(string value)
         {
             var list = new List<string>();
 

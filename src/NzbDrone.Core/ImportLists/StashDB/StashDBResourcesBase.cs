@@ -9,6 +9,15 @@ namespace NzbDrone.Core.ImportLists.StashDB
     {
         [JsonProperty("data")]
         public QuerySceneData Data { get; set; }
+
+        [JsonProperty("errors")]
+        public List<GraphQLError> Errors { get; set; }
+    }
+
+    public class GraphQLError
+    {
+        [JsonProperty("message")]
+        public string Message { get; set; }
     }
 
     public class QuerySceneData

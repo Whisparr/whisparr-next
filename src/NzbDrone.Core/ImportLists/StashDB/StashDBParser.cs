@@ -26,7 +26,7 @@ namespace NzbDrone.Core.ImportLists.StashDB
                 return scenes;
             }
 
-            foreach (var scene in jsonResponse.Data.QueryScenes.Scenes)
+            foreach (var scene in StashDBResponse.GetQueryScenes(jsonResponse, importResponse).Scenes)
             {
                 scenes.Add(MapListMovie(scene));
             }

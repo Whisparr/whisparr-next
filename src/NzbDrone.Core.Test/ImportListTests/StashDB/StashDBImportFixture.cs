@@ -15,6 +15,7 @@ using NzbDrone.Core.ImportLists.StashDB.Favorite;
 using NzbDrone.Core.ImportLists.StashDB.Performer;
 using NzbDrone.Core.ImportLists.StashDB.Studio;
 using NzbDrone.Core.Test.Framework;
+using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.ImportListTests.StashDB
 {
@@ -23,14 +24,19 @@ namespace NzbDrone.Core.Test.ImportListTests.StashDB
     {
         private const int PageSize = 100;
         private const int MaxResultsPerQuery = 1000;
+        private const string GraphQLErrorMessage = "uuid: incorrect UUID length 11 in string \"Octavia Red\"";
 
         private List<int> _requestedPages;
         private int _reportedCount;
+        private int _failFromRequest;
+        private string _failureBody;
 
         [SetUp]
         public void Setup()
         {
             _requestedPages = new List<int>();
+            _failFromRequest = 0;
+            _failureBody = null;
 
             Mocker.GetMock<IWhisparrCloudRequestBuilder>()
                 .SetupGet(v => v.StashDB)
@@ -73,10 +79,88 @@ namespace NzbDrone.Core.Test.ImportListTests.StashDB
             _requestedPages.Should().Equal(expectedPages);
         }
 
+        // The first request is the generator's count query; later ones are the pages the parser reads.
+        [TestCase(typeof(StashDBFavoriteImport), 1)]
+        [TestCase(typeof(StashDBPerformerImport), 1)]
+        [TestCase(typeof(StashDBStudioImport), 1)]
+        [TestCase(typeof(StashDBTagsImport), 1)]
+        [TestCase(typeof(StashDBFavoriteImport), 2)]
+        [TestCase(typeof(StashDBPerformerImport), 2)]
+        public void graphql_error_should_fail_test_with_stashdb_message(Type importType, int failingRequest)
+        {
+            _reportedCount = 10;
+            _failFromRequest = failingRequest;
+
+            var result = CreateImport(importType).Test();
+
+            result.IsValid.Should().BeFalse();
+            result.Errors.Should().ContainSingle()
+                .Which.ErrorMessage.Should().Contain(GraphQLErrorMessage);
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [TestCase(typeof(StashDBFavoriteImport), 1)]
+        [TestCase(typeof(StashDBPerformerImport), 1)]
+        [TestCase(typeof(StashDBStudioImport), 1)]
+        [TestCase(typeof(StashDBTagsImport), 1)]
+        [TestCase(typeof(StashDBTagsImport), 2)]
+        [TestCase(typeof(StashDBStudioImport), 2)]
+        public void graphql_error_should_fail_fetch_with_stashdb_message(Type importType, int failingRequest)
+        {
+            _reportedCount = 10;
+            _failFromRequest = failingRequest;
+
+            var result = CreateImport(importType).Fetch();
+
+            result.AnyFailure.Should().BeTrue();
+            result.Movies.Should().BeEmpty();
+
+            ExceptionVerification.ExpectedWarns(1);
+            ExceptionVerification.ExpectedErrors(0);
+        }
+
+        [Test]
+        public void response_without_data_or_errors_should_fail_test_with_status()
+        {
+            _reportedCount = 10;
+            _failFromRequest = 1;
+            _failureBody = "{\"data\":null}";
+
+            var result = CreateImport(typeof(StashDBPerformerImport)).Test();
+
+            result.IsValid.Should().BeFalse();
+            result.Errors.Should().ContainSingle()
+                .Which.ErrorMessage.Should().Contain("StashDB returned no scene data [200]");
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        private IImportList CreateImport(Type importType)
+        {
+            var import = (IImportList)Mocker.Container.Resolve(importType);
+            var definition = (ImportListDefinition)import.DefaultDefinitions.Single();
+            ConfigureSettings(definition.Settings, 100);
+            import.Definition = definition;
+
+            return import;
+        }
+
         private HttpResponse CreateResponse(HttpRequest request)
         {
             var page = GetPage(request);
             _requestedPages.Add(page);
+
+            if (_failFromRequest > 0 && _requestedPages.Count >= _failFromRequest)
+            {
+                var errorBody = _failureBody ?? JsonConvert.SerializeObject(new
+                {
+                    errors = new[] { new { message = GraphQLErrorMessage, path = new[] { "queryScenes" } } },
+                    data = (object)null
+                });
+
+                return new HttpResponse(request, new HttpHeader(), errorBody);
+            }
 
             var firstScene = ((page - 1) * PageSize) + 1;
             var sceneCount = Math.Min(PageSize, Math.Max(0, _reportedCount - firstScene + 1));
