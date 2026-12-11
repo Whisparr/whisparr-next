@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
@@ -79,6 +81,20 @@ namespace NzbDrone.Core.Test.MediaFiles
             Mocker.GetMock<IImportApprovedMovie>().Verify(
                 s => s.Import(It.IsAny<List<ImportDecision>>(), true, It.IsAny<NzbDrone.Core.Download.DownloadClientItem>(), It.IsAny<ImportMode>()),
                 Times.Never());
+        }
+
+        [Test]
+        public void should_keep_scenes_folders_and_scene_suffixed_files_when_filtering()
+        {
+            var release = @"C:\Downloads\Release".AsOsAgnostic();
+            var kept = new[]
+            {
+                Path.Combine(release, "Scenes", "Scene 1.mp4"),
+                Path.Combine(release, "Release-scene.mp4"),
+            };
+            var extra = Path.Combine(release, "Behind the Scenes", "file.mp4");
+
+            Subject.FilterPaths(release, kept.Append(extra)).Should().BeEquivalentTo(kept);
         }
     }
 }

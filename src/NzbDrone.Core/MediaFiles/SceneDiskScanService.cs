@@ -12,7 +12,6 @@ using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
-using NzbDrone.Core.MediaFiles.MediaInfo;
 using NzbDrone.Core.MediaFiles.MovieImport;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
@@ -37,6 +36,11 @@ namespace NzbDrone.Core.MediaFiles
         ISceneDiskScanService,
         IExecute<RescanScenesCommand>
     {
+        private static readonly Regex ExcludedExtrasSubFolderRegex = new Regex(@"(?:\\|\/|^)(?:extras|extrafanart|behind the scenes|deleted scenes|featurettes|interviews|sample[s]?|shorts|trailers)(?:\\|\/)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
+        private static readonly Regex ExcludedSubFoldersRegex = new Regex(@"(?:\\|\/|^)(?:@eadir|\.@__thumb|plex versions|\.[^\\/]+)(?:\\|\/)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
+        private static readonly Regex ExcludedExtraFilesRegex = new Regex(@"(-(trailer|other|behindthescenes|deleted|featurette|interview|short)\.[^.]+$)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
+        private static readonly Regex ExcludedFilesRegex = new Regex(@"^\._|^Thumbs\.db$", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
+
         private readonly IDiskProvider _diskProvider;
         private readonly IAddStudioService _addStudioService;
         private readonly IMakeImportDecision _importDecisionMaker;
@@ -45,10 +49,8 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IManageCommandQueue _commandQueueManager;
         private readonly IMovieService _movieService;
         private readonly IMediaFileService _mediaFileService;
-        private readonly IMediaFileTableCleanupService _mediaFileTableCleanupService;
         private readonly INamingConfigService _namingConfigService;
         private readonly IRootFolderService _rootFolderService;
-        private readonly IUpdateMediaInfo _updateMediaInfoService;
         private readonly IEventAggregator _eventAggregator;
         private readonly Logger _logger;
 
@@ -60,10 +62,8 @@ namespace NzbDrone.Core.MediaFiles
                                IManageCommandQueue commandQueueManager,
                                IMovieService movieService,
                                IMediaFileService mediaFileService,
-                               IMediaFileTableCleanupService mediaFileTableCleanupService,
                                INamingConfigService namingConfigService,
                                IRootFolderService rootFolderService,
-                               IUpdateMediaInfo updateMediaInfoService,
                                IEventAggregator eventAggregator,
                                Logger logger)
         {
@@ -75,29 +75,17 @@ namespace NzbDrone.Core.MediaFiles
             _commandQueueManager = commandQueueManager;
             _movieService = movieService;
             _mediaFileService = mediaFileService;
-            _mediaFileTableCleanupService = mediaFileTableCleanupService;
             _namingConfigService = namingConfigService;
             _rootFolderService = rootFolderService;
-            _updateMediaInfoService = updateMediaInfoService;
             _eventAggregator = eventAggregator;
             _logger = logger;
         }
-
-        private static readonly Regex ExcludedExtrasSubFolderRegex = new Regex(@"(?:\\|\/|^)(?:extras|extrafanart|behind the scenes|deleted scenes|featurettes|interviews|scenes|sample[s]?|shorts|trailers)(?:\\|\/)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
-        private static readonly Regex ExcludedSubFoldersRegex = new Regex(@"(?:\\|\/|^)(?:@eadir|\.@__thumb|plex versions|\.[^\\/]+)(?:\\|\/)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
-        private static readonly Regex ExcludedExtraFilesRegex = new Regex(@"(-(trailer|other|behindthescenes|deleted|featurette|interview|scene|short)\.[^.]+$)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
-        private static readonly Regex ExcludedFilesRegex = new Regex(@"^\._|^Thumbs\.db$", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
 
         public void Scan(List<string> folders = null)
         {
             if (folders == null)
             {
                 folders = _rootFolderService.All().Select(x => x.Path).ToList();
-                if (folders == null)
-                {
-                    _logger.Error("No Root Folders Defined.");
-                    return;
-                }
             }
 
             var movieIds = new List<int>();
@@ -191,7 +179,7 @@ namespace NzbDrone.Core.MediaFiles
             foreach (var scene_list in decisions.MoviesToAdd.Chunk(chunkSize))
             {
                 // Add the studios to prevent a race condition with the movie import
-                var studios = scene_list.ToList().DistinctBy(m => m.MovieMetadata.Value.StudioForeignId);
+                var studios = scene_list.DistinctBy(m => m.MovieMetadata.Value.StudioForeignId);
                 _addStudioService.AddStudios(studios.Select(m => new Studio
                 {
                     ForeignId = m.MovieMetadata.Value.StudioForeignId,
@@ -210,21 +198,6 @@ namespace NzbDrone.Core.MediaFiles
                 var scenesImportFolder = GetImportFolder(folder);
                 RemoveEmptyMovieFolder(scenesImportFolder);
             }
-        }
-
-        private string GetImportFolder(string folder)
-        {
-            var rootFolder = folder;
-            var namingConfig = _namingConfigService.GetConfig();
-            var pattern = namingConfig.SceneImportFolderFormat ?? NamingConfig.Default.SceneImportFolderFormat;
-            var sceneImportFolderName = pattern.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries)[0];
-            return Path.Combine(rootFolder, sceneImportFolderName);
-        }
-
-        private void CompletedScanning(string folder)
-        {
-            _logger.Info("Completed scanning disk for {0}", folder);
-            _eventAggregator.PublishEvent(new RescanCompletedEvent());
         }
 
         public string[] GetVideoFiles(string path, bool allDirectories = true)
@@ -280,19 +253,34 @@ namespace NzbDrone.Core.MediaFiles
                         .ToList();
         }
 
+        public void Execute(RescanScenesCommand message)
+        {
+            Scan(message.Folders);
+
+            _eventAggregator.PublishEvent(new RescanCompletedEvent());
+        }
+
+        private string GetImportFolder(string folder)
+        {
+            var rootFolder = folder;
+            var namingConfig = _namingConfigService.GetConfig();
+            var pattern = namingConfig.SceneImportFolderFormat ?? NamingConfig.Default.SceneImportFolderFormat;
+            var sceneImportFolderName = pattern.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries)[0];
+            return Path.Combine(rootFolder, sceneImportFolderName);
+        }
+
+        private void CompletedScanning(string folder)
+        {
+            _logger.Info("Completed scanning disk for {0}", folder);
+            _eventAggregator.PublishEvent(new RescanCompletedEvent());
+        }
+
         private void RemoveEmptyMovieFolder(string path)
         {
             if (_configService.DeleteEmptyFolders)
             {
                 _diskProvider.RemoveEmptySubfolders(path);
             }
-        }
-
-        public void Execute(RescanScenesCommand message)
-        {
-            Scan(message.Folders);
-
-            _eventAggregator.PublishEvent(new RescanCompletedEvent());
         }
     }
 }
