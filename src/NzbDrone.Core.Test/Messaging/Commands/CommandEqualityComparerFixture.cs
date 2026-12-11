@@ -19,7 +19,7 @@ namespace NzbDrone.Core.Test.Messaging.Commands
     [TestFixture]
     public class CommandEqualityComparerFixture
     {
-        private string GivenRandomPath()
+        private static string GivenRandomPath()
         {
             return Path.Combine(@"C:\Tesst\", Guid.NewGuid().ToString()).AsOsAgnostic();
         }
@@ -52,6 +52,16 @@ namespace NzbDrone.Core.Test.Messaging.Commands
         }
 
         [Test]
+        public void should_compare_properties_after_one_null_in_both()
+        {
+            // MovieId is null in both; MovieIds, declared after it, still has to differ
+            var command1 = new RescanMovieCommand { MovieIds = new List<int> { 1 } };
+            var command2 = new RescanMovieCommand { MovieIds = new List<int> { 2 } };
+
+            CommandEqualityComparer.Instance.Equals(command1, command2).Should().BeFalse();
+        }
+
+        [Test]
         public void should_return_false_when_commands_are_diffrent_types()
         {
             CommandEqualityComparer.Instance.Equals(new RssSyncCommand(), new ApplicationUpdateCommand()).Should().BeFalse();
@@ -62,15 +72,6 @@ namespace NzbDrone.Core.Test.Messaging.Commands
         {
             var command1 = new MoviesSearchCommand { MovieIds = new List<int> { 1 } };
             var command2 = new MoviesSearchCommand { MovieIds = new List<int> { 1, 2 } };
-
-            CommandEqualityComparer.Instance.Equals(command1, command2).Should().BeFalse();
-        }
-
-        [Test]
-        public void should_return_false_when_commands_list_dont_match()
-        {
-            var command1 = new MoviesSearchCommand { MovieIds = new List<int> { 1 } };
-            var command2 = new MoviesSearchCommand { MovieIds = new List<int> { 2 } };
 
             CommandEqualityComparer.Instance.Equals(command1, command2).Should().BeFalse();
         }

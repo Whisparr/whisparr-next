@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
@@ -13,6 +14,7 @@ using NzbDrone.Core.Extras.Metadata.Files;
 using NzbDrone.Core.Extras.Others;
 using NzbDrone.Core.Extras.Subtitles;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.MediaFiles.MovieImport;
@@ -176,8 +178,8 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
             Subject.Scan(new[] { 1, 2, 3 });
 
-            _scanned.Single(e => e.Movie.Id == _s1.Id).PossibleExtraFiles.Should().BeEquivalentTo(new[] { InFolder("s1.nfo") });
-            _scanned.Single(e => e.Movie.Id == _s2.Id).PossibleExtraFiles.Should().BeEquivalentTo(new[] { InFolder("s2.nfo") });
+            _scanned.Single(e => e.Movie.Id == _s1.Id).PossibleExtraFiles.Should().BeEquivalentTo(InFolder("s1.nfo"));
+            _scanned.Single(e => e.Movie.Id == _s2.Id).PossibleExtraFiles.Should().BeEquivalentTo(InFolder("s2.nfo"));
             _scanned.Single(e => e.Movie.Id == _s3.Id).PossibleExtraFiles.Should().BeEmpty();
             _scanned.Should().OnlyContain(e => e.SideFileOwners[InFolder("s1.nfo")] == 11 && e.SideFileOwners[InFolder("s2.nfo")] == 12);
         }
@@ -193,7 +195,7 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
             Subject.Scan(new[] { 1, 2, 3 });
 
-            _scanned.Single(e => e.Movie.Id == _s1.Id).PossibleExtraFiles.Should().BeEquivalentTo(new[] { InFolder("movie.nfo") });
+            _scanned.Single(e => e.Movie.Id == _s1.Id).PossibleExtraFiles.Should().BeEquivalentTo(InFolder("movie.nfo"));
             _scanned.Where(e => e.Movie.Id != _s1.Id).Should().OnlyContain(e => e.PossibleExtraFiles.Count == 0);
         }
 
@@ -557,12 +559,80 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
         {
             Mocker.GetMock<IMovieService>().Setup(s => s.AllMovieIds()).Returns(new List<int> { 1, 2, 3 });
 
-            Subject.Execute(new Core.MediaFiles.Commands.RescanMovieCommand());
+            Subject.Execute(new RescanMovieCommand());
 
             Mocker.GetMock<ISceneFolderLayout>().Verify(v => v.GetEntries(It.Is<IEnumerable<int>>(i => i.SequenceEqual(new[] { 1, 2, 3 }))), Times.Once());
             Mocker.GetMock<IDiskProvider>().Verify(v => v.GetFiles(_folder, true), Times.Once());
             Mocker.GetMock<IMovieService>().Verify(v => v.GetAllMovies(), Times.Never());
             _scanned.Select(e => e.Movie.Id).Should().BeEquivalentTo(new[] { 1, 2, 3 });
+        }
+
+        [Test]
+        public void rescan_with_movie_ids_scans_only_those_items()
+        {
+            Subject.Execute(new RescanMovieCommand { MovieIds = new List<int> { 1, 2 } });
+
+            Mocker.GetMock<IMovieService>().Verify(v => v.AllMovieIds(), Times.Never());
+            _scanned.Select(e => e.Movie.Id).Should().BeEquivalentTo(new[] { 1, 2 });
+        }
+
+        [Test]
+        public void rescan_with_movie_id_and_movie_ids_scans_both()
+        {
+            Subject.Execute(new RescanMovieCommand { MovieId = 3, MovieIds = new List<int> { 1 } });
+
+            Mocker.GetMock<IMovieService>().Verify(v => v.AllMovieIds(), Times.Never());
+            _scanned.Select(e => e.Movie.Id).Should().BeEquivalentTo(new[] { 1, 3 });
+        }
+
+        [Test]
+        public void cancelled_rescan_stops_before_the_next_item()
+        {
+            var ids = Enumerable.Range(1000, 3).ToList();
+            ids.ForEach(id => GivenScene(id, Path.Combine(@"C:\lib\movies".AsOsAgnostic(), "Movie " + id), ItemType.Movie));
+
+            Mocker.GetMock<ISceneFolderLayout>().Setup(s => s.IsShared(It.IsAny<Movie>())).Returns(false);
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), It.IsAny<Movie>(), false))
+                  .Returns(new List<ImportDecision>());
+
+            using var cts = new CancellationTokenSource();
+            GivenCancelledOnFirstScan(cts);
+
+            var command = new RescanMovieCommand { MovieIds = ids, CancellationToken = cts.Token };
+
+            Assert.Throws<OperationCanceledException>(() => Subject.Execute(command));
+
+            _scanned.Should().ContainSingle();
+        }
+
+        [Test]
+        public void cancelled_rescan_finishes_the_folder_it_is_in_then_stops()
+        {
+            var otherFolder = @"C:\lib\scenes\Other Spa".AsOsAgnostic();
+            GivenScene(4, otherFolder);
+            GivenScene(5, otherFolder);
+
+            using var cts = new CancellationTokenSource();
+            GivenCancelledOnFirstScan(cts);
+
+            var command = new RescanMovieCommand { MovieIds = new List<int> { 1, 2, 3, 4, 5 }, CancellationToken = cts.Token };
+
+            Assert.Throws<OperationCanceledException>(() => Subject.Execute(command));
+
+            // A shared folder's pass is never cut short half way: its scenes all finish
+            _scanned.Select(e => e.Movie.Id).Should().BeEquivalentTo(new[] { 1, 2, 3 });
+        }
+
+        private void GivenCancelledOnFirstScan(CancellationTokenSource cts)
+        {
+            Mocker.GetMock<IEventAggregator>()
+                  .Setup(s => s.PublishEvent(It.IsAny<MovieScannedEvent>()))
+                  .Callback<MovieScannedEvent>(e =>
+                  {
+                      _scanned.Add(e);
+                      cts.Cancel();
+                  });
         }
     }
 }

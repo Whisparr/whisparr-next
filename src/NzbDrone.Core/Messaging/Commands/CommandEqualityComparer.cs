@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,56 +20,40 @@ namespace NzbDrone.Core.Messaging.Commands
                 return false;
             }
 
-            var xProperties = x.GetType().GetProperties();
-            var yProperties = y.GetType().GetProperties();
-
-            foreach (var xProperty in xProperties)
+            // Same type, so both share one set of properties
+            foreach (var property in x.GetType().GetProperties())
             {
-                if (xProperty.Name == "Id")
+                if (property.Name == "Id" || property.DeclaringType == typeof(Command))
                 {
                     continue;
                 }
 
-                if (xProperty.DeclaringType == typeof(Command))
-                {
-                    continue;
-                }
-
-                var yProperty = yProperties.Single(p => p.Name == xProperty.Name);
-
-                var xValue = xProperty.GetValue(x, null);
-                var yValue = yProperty.GetValue(y, null);
-
-                if (xValue == null && yValue == null)
-                {
-                    return true;
-                }
-
-                if (xValue == null || yValue == null)
-                {
-                    return false;
-                }
-
-                if (typeof(IEnumerable).IsAssignableFrom(xProperty.PropertyType))
-                {
-                    var xValueCollection = ((IEnumerable)xValue).Cast<object>();
-                    var yValueCollection = ((IEnumerable)yValue).Cast<object>();
-
-                    var xNotY = xValueCollection.Except(yValueCollection);
-                    var yNotX = yValueCollection.Except(xValueCollection);
-
-                    if (xNotY.Any() || yNotX.Any())
-                    {
-                        return false;
-                    }
-                }
-                else if (!xValue.Equals(yValue))
+                if (!ValuesEqual(property.GetValue(x, null), property.GetValue(y, null), property.PropertyType))
                 {
                     return false;
                 }
             }
 
             return true;
+        }
+
+        // Null in both is equal, and the properties after it still decide
+        private static bool ValuesEqual(object xValue, object yValue, Type type)
+        {
+            if (xValue == null || yValue == null)
+            {
+                return xValue == null && yValue == null;
+            }
+
+            if (!typeof(IEnumerable).IsAssignableFrom(type))
+            {
+                return xValue.Equals(yValue);
+            }
+
+            var xValueCollection = ((IEnumerable)xValue).Cast<object>();
+            var yValueCollection = ((IEnumerable)yValue).Cast<object>();
+
+            return !xValueCollection.Except(yValueCollection).Any() && !yValueCollection.Except(xValueCollection).Any();
         }
 
         public int GetHashCode(Command obj)

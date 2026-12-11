@@ -10,6 +10,7 @@ using NLog;
 using NzbDrone.Common;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Extras;
 using NzbDrone.Core.MediaFiles.Commands;
@@ -134,6 +135,11 @@ namespace NzbDrone.Core.MediaFiles
                 _logger.Debug("{0} shares its folder with videos no item tracks, identifying them instead of importing them", movie);
                 ScanSharedFolder(movie.Path, new List<Movie> { movie }, manual);
             }
+        }
+
+        public void Scan(IEnumerable<int> movieIds, bool manual = false)
+        {
+            ScanItems(movieIds, manual, CancellationToken.None, false);
         }
 
         // False, having changed nothing, when a scene's folder holds videos it may not own; the caller scans it as shared
@@ -275,12 +281,14 @@ namespace NzbDrone.Core.MediaFiles
             }
         }
 
-        public void Scan(IEnumerable<int> movieIds, bool manual = false)
+        // Cancellation is checked between folders and between items, never inside one: a shared folder's pass always finishes
+        private void ScanItems(IEnumerable<int> movieIds, bool manual, CancellationToken cancellationToken, bool reportProgress)
         {
             var ids = movieIds.Distinct().ToList();
             var entries = _sceneFolderLayout.GetEntries(ids).Where(e => e.Path.IsNotNullOrWhiteSpace()).ToList();
             var indexed = entries.Select(e => e.Id).ToHashSet();
             var single = new List<int>();
+            var done = 0;
 
             foreach (var folder in entries.GroupBy(e => e.Path, PathEqualityComparer.Instance))
             {
@@ -292,7 +300,11 @@ namespace NzbDrone.Core.MediaFiles
                     continue;
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
+                ReportProgress(reportProgress, folder.Key, done, ids.Count);
+
                 TryScan(folder.Key, () => ScanFolder(folderIds, manual));
+                done += folderIds.Count;
             }
 
             // Alone in their folder, not in the path index yet, or without a path: each is scanned on its own
@@ -301,13 +313,26 @@ namespace NzbDrone.Core.MediaFiles
 
             foreach (var chunk in single.Chunk(1000))
             {
-                TryScan($"{chunk.Length} item(s)", () =>
+                var movies = new List<Movie>();
+                TryScan($"{chunk.Length} item(s)", () => movies = LoadMovies(chunk.ToList()));
+
+                foreach (var movie in movies)
                 {
-                    foreach (var movie in LoadMovies(chunk.ToList()))
-                    {
-                        TryScan(movie.ToString(), () => Scan(movie, manual));
-                    }
-                });
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ReportProgress(reportProgress, movie.Title, done, ids.Count);
+
+                    TryScan(movie.ToString(), () => Scan(movie, manual));
+                    done++;
+                }
+            }
+        }
+
+        // Debug, so the log stays quiet (#762); the command's message still shows it, as it's a progress message
+        private void ReportProgress(bool reportProgress, string what, int done, int total)
+        {
+            if (reportProgress)
+            {
+                _logger.ProgressDebug("Scanning {0} ({1}/{2})", what, done + 1, total);
             }
         }
 
@@ -944,15 +969,30 @@ namespace NzbDrone.Core.MediaFiles
 
         public void Execute(RescanMovieCommand message)
         {
-            if (message.MovieId.HasValue)
+            var ids = message.MovieIds ?? new List<int>();
+
+            if (ids.Count > 0)
+            {
+                ScanCommandItems(message.MovieId.HasValue ? ids.Append(message.MovieId.Value) : ids, message.CancellationToken);
+            }
+            else if (message.MovieId.HasValue)
             {
                 var movie = _movieService.GetMovie(message.MovieId.Value);
                 Scan(movie);
             }
             else
             {
-                Scan(_movieService.AllMovieIds());
+                ScanCommandItems(_movieService.AllMovieIds(), message.CancellationToken);
             }
+        }
+
+        private void ScanCommandItems(IEnumerable<int> movieIds, CancellationToken cancellationToken)
+        {
+            var ids = movieIds.Distinct().ToList();
+
+            _logger.ProgressInfo("Scanning {0} item(s)", ids.Count);
+            ScanItems(ids, false, cancellationToken, true);
+            _logger.ProgressInfo("Completed scanning {0} item(s)", ids.Count);
         }
     }
 }
