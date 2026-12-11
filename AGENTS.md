@@ -4,7 +4,8 @@ This file is an **architecture map**: where things live and where new code goes.
 It deliberately does **not** restate conventions that are documented elsewhere —
 see [Conventions live elsewhere](#conventions-live-elsewhere) for those.
 
-`CLAUDE.md` is a symlink to this file.
+`CLAUDE.md` is gitignored. Claude Code users can point it here locally with
+`ln -s AGENTS.md CLAUDE.md`.
 
 ## What this is
 
@@ -39,6 +40,27 @@ search, the folder and the assembly name often differ:
 
 Test projects follow the same rule: `NzbDrone.Core.Test` →
 `Whisparr.Core.Test`, etc.
+
+One name collides: `MetadataSource` is both a namespace
+(`NzbDrone.Core.MetadataSource`) and an enum (`NzbDrone.Core.Movies.MetadataSource`).
+Inside `NzbDrone.Core.*`, a bare `MetadataSource.Tmdb` resolves to the namespace
+and doesn't compile. Write `Movies.MetadataSource.Tmdb`.
+
+## Where an item's metadata comes from
+
+v5 items come from three metadata sources. Code inherited from Radarr often still
+assumes TMDB, so check `MovieMetadata.MetadataSource` before using an id:
+
+| `MetadataSource`       | Items                    | `ForeignId` holds                     |
+| ---------------------- | ------------------------ | ------------------------------------- |
+| `Tmdb`                 | Movies from TMDB         | the TMDB id, as a string              |
+| `TpdbMovie`            | Movies from ThePornDB    | `tpdbid:<uuid>` (the bare UUID is `TpdbId`) |
+| `TpdbScene`, `TpdbJav` | Scenes and JAV from ThePornDB | the same value as `TpdbId`      |
+| `Stash`                | Scenes from StashDB      | the same value as `StashId`           |
+
+`TmdbId` is `0` when an item has no TMDB id. Treat `0` as "none", never as an id.
+The mapping is in `SkyHookProxy.MapMetadataSource` / `MapForeignId`;
+`SceneSourceLinks` builds an item's public page URL for its source.
 
 ## Top-level layout
 
@@ -133,6 +155,21 @@ Each item names a representative path — follow the existing neighbors.
   (or `Platform=Windows`), or the orchestrator `build.sh`. Output in `_output/`;
   app runs at `http://localhost:6969`.
 - .NET SDK is pinned in `global.json` (10.0.x). API docs are served at `/docs`.
+
+## Before you open a PR
+
+Build and test locally. A PR that hasn't been compiled wastes a review.
+
+- Build the project you changed, e.g.
+  `dotnet build src/NzbDrone.Core/Whisparr.Core.csproj -p:Platform=Posix`.
+  Warnings are errors here: StyleCop (`SA*`) and code-style (`IDE*`) rules fail
+  the build, not just a linter.
+- Run the fixtures for the area you changed, e.g.
+  `--filter "FullyQualifiedName~Extras.Metadata"` plus the category exclusions
+  from [Tests](#tests).
+- A bug fix comes with a test that fails without it.
+- Keep the diff to the change. Reformatting, renames and "while I'm here" edits
+  in unrelated code hide the fix and get sent back.
 
 ## Conventions live elsewhere
 
