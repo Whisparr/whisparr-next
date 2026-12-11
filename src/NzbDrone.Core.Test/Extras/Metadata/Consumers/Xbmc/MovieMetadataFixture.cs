@@ -24,6 +24,9 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Xbmc
     [TestFixture]
     public class MovieMetadataFixture : CoreTest<XbmcMetadata>
     {
+        private const string TpdbId = "6c1d4e2a-9b8f-4c3d-a2e1-7f0b5d9c8e41";
+        private const string StashId = "781b9520-99af-42c8-b037-63bc40c40d91";
+
         private Movie _movie;
         private MovieFile _movieFile;
 
@@ -282,6 +285,88 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Xbmc
             var path = Subject.GetFilenameAfterMove(_movie, _movieFile, metadataFile);
 
             path.Should().Be(Path.Combine(_movie.Path, "Bratty Sis - Stepsis Has A New Fetish (2026).nfo"));
+        }
+
+        [TestCase(Movies.MetadataSource.Tmdb, "tmdb", "603")]
+        [TestCase(Movies.MetadataSource.TpdbMovie, "tpdb", TpdbId)]
+        [TestCase(Movies.MetadataSource.TpdbScene, "tpdb", TpdbId)]
+        [TestCase(Movies.MetadataSource.TpdbJav, "tpdb", TpdbId)]
+        [TestCase(Movies.MetadataSource.Stash, "stashdb", StashId)]
+        public void should_default_to_the_metadata_source_id(Movies.MetadataSource source, string expectedType, string expectedId)
+        {
+            GivenIds(source, 603, TpdbId, StashId, "tt0133093");
+
+            var root = GetNfoRoot();
+
+            root.Element("id").Value.Should().Be(expectedId);
+            root.Elements("uniqueid").Should().ContainSingle(e => (string)e.Attribute("default") == "true")
+                .Which.Should().Match<XElement>(e => (string)e.Attribute("type") == expectedType && e.Value == expectedId);
+            root.Elements("uniqueid").Select(e => (string)e.Attribute("type"))
+                .Should().Equal("tmdb", "tpdb", "stashdb", "imdb");
+        }
+
+        [TestCase(Movies.MetadataSource.TpdbScene)]
+        [TestCase(Movies.MetadataSource.TpdbJav)]
+        [TestCase(Movies.MetadataSource.Stash)]
+        public void should_not_write_tmdb_id_zero(Movies.MetadataSource source)
+        {
+            GivenIds(source, 0, TpdbId, StashId, null);
+
+            var root = GetNfoRoot();
+
+            root.Element("id").Value.Should().NotBe("0");
+            root.Elements("uniqueid").Should().NotContain(e => (string)e.Attribute("type") == "tmdb");
+        }
+
+        [Test]
+        public void should_fall_back_to_another_id_when_the_source_id_is_missing()
+        {
+            GivenIds(Movies.MetadataSource.Tmdb, 0, null, null, "tt0133093");
+
+            var root = GetNfoRoot();
+
+            root.Element("id").Value.Should().Be("tt0133093");
+            root.Elements("uniqueid").Should().ContainSingle()
+                .Which.Attribute("default").Value.Should().Be("true");
+        }
+
+        [Test]
+        public void should_write_no_ids_when_the_item_has_none()
+        {
+            GivenIds(Movies.MetadataSource.Tmdb, 0, null, null, null);
+
+            var root = GetNfoRoot();
+
+            root.Element("id").Should().BeNull();
+            root.Elements("uniqueid").Should().BeEmpty();
+        }
+
+        [TestCase(0, false)]
+        [TestCase(603, true)]
+        public void should_write_tmdb_url_only_for_a_real_tmdb_id(int tmdbId, bool expected)
+        {
+            Subject.Definition.Settings = new XbmcMetadataSettings { MovieMetadata = true, MovieMetadataURL = true };
+            GivenIds(Movies.MetadataSource.TpdbScene, tmdbId, TpdbId, null, null);
+
+            var result = Subject.MovieMetadata(_movie, _movieFile);
+
+            result.Contents.Contains("themoviedb.org").Should().Be(expected);
+        }
+
+        private void GivenIds(Movies.MetadataSource source, int tmdbId, string tpdbId, string stashId, string imdbId)
+        {
+            var metadata = _movie.MovieMetadata.Value;
+
+            metadata.MetadataSource = source;
+            metadata.TmdbId = tmdbId;
+            metadata.TpdbId = tpdbId;
+            metadata.StashId = stashId;
+            metadata.ImdbId = imdbId;
+        }
+
+        private XElement GetNfoRoot()
+        {
+            return XDocument.Parse(Subject.MovieMetadata(_movie, _movieFile).Contents).Root;
         }
 
         private void GivenSharedFolder()

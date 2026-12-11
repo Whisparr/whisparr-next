@@ -256,19 +256,7 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
 
                 details.Add(new XElement("lastplayed"));
 
-                details.Add(new XElement("id", movie.TmdbId));
-
-                var uniqueId = new XElement("uniqueid", movie.TmdbId);
-                uniqueId.SetAttributeValue("type", "tmdb");
-                uniqueId.SetAttributeValue(Default, true);
-                details.Add(uniqueId);
-
-                if (movie.MovieMetadata.Value.ImdbId.IsNotNullOrWhiteSpace())
-                {
-                    var imdbId = new XElement("uniqueid", movie.MovieMetadata.Value.ImdbId);
-                    imdbId.SetAttributeValue("type", "imdb");
-                    details.Add(imdbId);
-                }
+                AddUniqueIds(details, movie.MovieMetadata.Value);
 
                 foreach (var genre in movie.MovieMetadata.Value.Genres)
                 {
@@ -289,12 +277,9 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
 
                 details.Add(new XElement("status", movie.MovieMetadata.Value.Status));
 
-                foreach (var credit in credits)
+                foreach (var performerName in credits.Select(c => c.Performer.Name).Where(n => n != null))
                 {
-                    if (credit.Performer.Name != null)
-                    {
-                        details.Add(new XElement("credits", credit.Performer.Name));
-                    }
+                    details.Add(new XElement("credits", performerName));
                 }
 
                 details.Add(new XElement("year", movie.Year));
@@ -406,8 +391,11 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
 
             if (Settings.MovieMetadataURL)
             {
-                xmlResult += "https://www.themoviedb.org/movie/" + movie.MovieMetadata.Value.TmdbId;
-                xmlResult += Environment.NewLine;
+                if (movie.MovieMetadata.Value.TmdbId > 0)
+                {
+                    xmlResult += "https://www.themoviedb.org/movie/" + movie.MovieMetadata.Value.TmdbId;
+                    xmlResult += Environment.NewLine;
+                }
 
                 var sceneUrl = SceneSourceLinks.GetSceneUrl(movie.MovieMetadata.Value);
 
@@ -439,6 +427,67 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
             }
 
             return ProcessMovieImages(movie, shared ? movieFile : null).ToList();
+        }
+
+        // Every id the item really has, with the one from its metadata source as the default. TMDB 0 is "no id":
+        // writing it gave unrelated scenes the same identity, and Plex merged them into one item (#164).
+        private static void AddUniqueIds(XElement details, MovieMetadata metadata)
+        {
+            var ids = new List<(string Type, string Value)>();
+
+            if (metadata.TmdbId > 0)
+            {
+                ids.Add(("tmdb", metadata.TmdbId.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            if (metadata.TpdbId.IsNotNullOrWhiteSpace())
+            {
+                ids.Add(("tpdb", metadata.TpdbId));
+            }
+
+            if (metadata.StashId.IsNotNullOrWhiteSpace())
+            {
+                ids.Add(("stashdb", metadata.StashId));
+            }
+
+            if (metadata.ImdbId.IsNotNullOrWhiteSpace())
+            {
+                ids.Add(("imdb", metadata.ImdbId));
+            }
+
+            if (ids.Count == 0)
+            {
+                return;
+            }
+
+            var sourceType = metadata.MetadataSource switch
+            {
+                Movies.MetadataSource.Tmdb => "tmdb",
+                Movies.MetadataSource.Stash => "stashdb",
+                _ => "tpdb"
+            };
+
+            var defaultId = ids.Find(i => i.Type == sourceType);
+
+            if (defaultId.Type == null)
+            {
+                defaultId = ids[0];
+            }
+
+            details.Add(new XElement("id", defaultId.Value));
+
+            foreach (var (type, value) in ids)
+            {
+                var uniqueId = new XElement("uniqueid", value);
+                uniqueId.SetAttributeValue("type", type);
+
+                if (type == defaultId.Type)
+                {
+                    uniqueId.SetAttributeValue(Default, true);
+                }
+
+                details.Add(uniqueId);
+            }
         }
 
         private IEnumerable<ImageFileResult> ProcessMovieImages(Movie movie, MovieFile perFileMovieFile)
