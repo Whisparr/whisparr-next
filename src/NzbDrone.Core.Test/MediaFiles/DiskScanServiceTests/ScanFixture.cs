@@ -616,7 +616,6 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
                            Path.Combine(_movie.Path, "Interviews", "file4.mkv").AsOsAgnostic(),
                            Path.Combine(_movie.Path, "Sample", "file5.mkv").AsOsAgnostic(),
                            Path.Combine(_movie.Path, "Samples", "file6.mkv").AsOsAgnostic(),
-                           Path.Combine(_movie.Path, "Scenes", "file7.mkv").AsOsAgnostic(),
                            Path.Combine(_movie.Path, "Shorts", "file8.mkv").AsOsAgnostic(),
                            Path.Combine(_movie.Path, "Trailers", "file9.mkv").AsOsAgnostic(),
                            Path.Combine(_movie.Path, "Other", "file9.mkv").AsOsAgnostic(),
@@ -627,6 +626,24 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
             Mocker.GetMock<IMakeImportDecision>()
                   .Verify(v => v.GetImportDecisions(It.Is<List<string>>(l => l.Count == 1), _movie, false), Times.Once());
+        }
+
+        [Test]
+        public void should_scan_scenes_subfolder()
+        {
+            GivenMovieFolder();
+
+            GivenFiles(new List<string>
+                       {
+                           Path.Combine(_movie.Path, "Scenes", "Scene 1.mkv").AsOsAgnostic(),
+                           Path.Combine(_movie.Path, "Scenes", "Scene 2.mkv").AsOsAgnostic(),
+                           Path.Combine(_movie.Path, "Movie-scene.mkv").AsOsAgnostic(),
+                       });
+
+            Subject.Scan(_movie);
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Verify(v => v.GetImportDecisions(It.Is<List<string>>(l => l.Count == 3), _movie, false), Times.Once());
         }
 
         [Test]
