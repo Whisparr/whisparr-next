@@ -284,6 +284,139 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Xbmc
             path.Should().Be(Path.Combine(_movie.Path, "Bratty Sis - Stepsis Has A New Fetish (2026).nfo"));
         }
 
+        [TestCase(Movies.MetadataSource.Tmdb, ItemType.Movie, "tmdb", "123456")]
+        [TestCase(Movies.MetadataSource.TpdbMovie, ItemType.Movie, "tpdb", "550e8400-e29b-41d4-a716-446655440000")]
+        [TestCase(Movies.MetadataSource.TpdbScene, ItemType.Scene, "tpdb", "550e8400-e29b-41d4-a716-446655440000")]
+        [TestCase(Movies.MetadataSource.TpdbJav, ItemType.Jav, "tpdb", "550e8400-e29b-41d4-a716-446655440000")]
+        [TestCase(Movies.MetadataSource.Stash, ItemType.Scene, "stashdb", "781b9520-99af-42c8-b037-63bc40c40d91")]
+        public void should_write_default_uniqueid_for_metadata_source(Movies.MetadataSource source, ItemType itemType, string expectedType, string expectedId)
+        {
+            var metadata = _movie.MovieMetadata.Value;
+
+            metadata.MetadataSource = source;
+            metadata.ItemType = itemType;
+            metadata.TmdbId = 123456;
+            metadata.TpdbId = "550e8400-e29b-41d4-a716-446655440000";
+            metadata.StashId = "781b9520-99af-42c8-b037-63bc40c40d91";
+            metadata.ImdbId = "tt1234567";
+
+            var root = XDocument.Parse(Subject.MovieMetadata(_movie, _movieFile).Contents).Root;
+
+            root.Element("id").Value.Should().Be(expectedId);
+
+            var defaultIds = root.Elements("uniqueid")
+                                 .Where(e => (string)e.Attribute("default") == "true")
+                                 .ToList();
+
+            defaultIds.Should().ContainSingle();
+            defaultIds.Single().Attribute("type").Value.Should().Be(expectedType);
+            defaultIds.Single().Value.Should().Be(expectedId);
+
+            root.Elements("uniqueid")
+                .Select(e => (string)e.Attribute("type"))
+                .Should().BeEquivalentTo("tmdb", "tpdb", "stashdb", "imdb");
+        }
+
+        [Test]
+        public void should_not_write_tmdb_uniqueid_when_tmdb_id_is_zero()
+        {
+            var metadata = _movie.MovieMetadata.Value;
+
+            metadata.MetadataSource = Movies.MetadataSource.TpdbJav;
+            metadata.ItemType = ItemType.Jav;
+            metadata.TmdbId = 0;
+            metadata.TpdbId = "550e8400-e29b-41d4-a716-446655440000";
+
+            var root = XDocument.Parse(Subject.MovieMetadata(_movie, _movieFile).Contents).Root;
+
+            root.Elements("uniqueid")
+                .Where(e => (string)e.Attribute("type") == "tmdb")
+                .Should().BeEmpty();
+
+            root.Element("id").Value.Should().Be(metadata.TpdbId);
+
+            root.Elements("uniqueid")
+                .Single(e => (string)e.Attribute("type") == "tpdb")
+                .Attribute("default").Value.Should().Be("true");
+        }
+
+        [Test]
+        public void should_preserve_tmdb_uniqueid_for_tpdb_movie()
+        {
+            var metadata = _movie.MovieMetadata.Value;
+
+            metadata.MetadataSource = Movies.MetadataSource.TpdbMovie;
+            metadata.ItemType = ItemType.Movie;
+            metadata.TmdbId = 123456;
+            metadata.TpdbId = "550e8400-e29b-41d4-a716-446655440000";
+
+            var root = XDocument.Parse(Subject.MovieMetadata(_movie, _movieFile).Contents).Root;
+
+            var tmdbId = root.Elements("uniqueid")
+                             .Single(e => (string)e.Attribute("type") == "tmdb");
+
+            tmdbId.Value.Should().Be("123456");
+            tmdbId.Attribute("default").Should().BeNull();
+
+            root.Element("id").Value.Should().Be(metadata.TpdbId);
+        }
+
+        [Test]
+        public void should_not_write_zero_or_empty_identifiers()
+        {
+            var metadata = _movie.MovieMetadata.Value;
+
+            metadata.MetadataSource = Movies.MetadataSource.Tmdb;
+            metadata.TmdbId = 0;
+            metadata.TpdbId = null;
+            metadata.StashId = null;
+            metadata.ImdbId = null;
+
+            var root = XDocument.Parse(Subject.MovieMetadata(_movie, _movieFile).Contents).Root;
+
+            root.Element("id").Should().BeNull();
+            root.Elements("uniqueid").Should().BeEmpty();
+        }
+
+        [TestCase(Movies.MetadataSource.TpdbScene)]
+        [TestCase(Movies.MetadataSource.Stash)]
+        public void should_not_write_tmdb_url_when_tmdb_id_is_zero(Movies.MetadataSource source)
+        {
+            Subject.Definition.Settings = new XbmcMetadataSettings
+            {
+                MovieMetadata = true,
+                MovieMetadataURL = true
+            };
+
+            var metadata = _movie.MovieMetadata.Value;
+
+            metadata.MetadataSource = source;
+            metadata.ItemType = ItemType.Scene;
+            metadata.TmdbId = 0;
+            metadata.ForeignId = "550e8400-e29b-41d4-a716-446655440000";
+
+            var result = Subject.MovieMetadata(_movie, _movieFile);
+
+            result.Contents.Should().NotContain("themoviedb.org");
+        }
+
+        [Test]
+        public void should_write_tmdb_url_when_tmdb_id_is_valid()
+        {
+            Subject.Definition.Settings = new XbmcMetadataSettings
+            {
+                MovieMetadata = true,
+                MovieMetadataURL = true
+            };
+
+            _movie.MovieMetadata.Value.MetadataSource = Movies.MetadataSource.Tmdb;
+            _movie.MovieMetadata.Value.TmdbId = 123456;
+
+            var result = Subject.MovieMetadata(_movie, _movieFile);
+
+            result.Contents.Should().Contain("https://www.themoviedb.org/movie/123456");
+        }
+
         private void GivenSharedFolder()
         {
             Mocker.GetMock<ISceneFolderLayout>()
