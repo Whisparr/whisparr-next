@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NzbDrone.Common;
@@ -97,7 +98,15 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
         // stack never collapse onto one name. Files without a suffix pass through.
         public static string WithPreservedPartSuffix(string currentFileName, string newFileName)
         {
-            if (string.IsNullOrWhiteSpace(newFileName) || !TryGetPartSuffix(currentFileName ?? string.Empty, out var suffix))
+            if (string.IsNullOrWhiteSpace(newFileName))
+            {
+                return newFileName;
+            }
+
+            // Match the name only: the extension itself can look like a part ("s1.mp4" ends in "p4").
+            var currentName = Path.GetFileNameWithoutExtension(currentFileName ?? string.Empty);
+
+            if (!TryGetPartSuffix(currentName, out var suffix))
             {
                 return newFileName;
             }

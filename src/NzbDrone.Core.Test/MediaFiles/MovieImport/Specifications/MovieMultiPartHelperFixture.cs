@@ -76,6 +76,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         [TestCase("Movie - cd1.mkv", "Movie", "Movie - cd1")]
         [TestCase("somemovie.avi", "Movie Title (2011)", "Movie Title (2011)")]
         [TestCase("Money Shot (2011) [Unknown] - cd1.mkv", "Money Shot (2011) [Unknown] - cd1", "Money Shot (2011) [Unknown] - cd1")]
+        [TestCase("s1.mp4", "Buffy - 2020", "Buffy - 2020")]
         public void should_preserve_part_suffix_when_renaming(string currentName, string newName, string expected)
         {
             MovieMultiPartHelper.WithPreservedPartSuffix(currentName, newName).Should().Be(expected);

@@ -188,26 +188,26 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                         }
 
                         // A multi-file stack replaces the whole set at once. Clear all
-                        // tracked files upfront so per-file upgrades don't delete the
+                        // tracked files upfront so per-file moves don't delete the
                         // sibling part that was just imported in this same batch.
+                        // OldFiles is assigned before moving: the script importer
+                        // reads it while the move runs.
                         if (multiFileAllowed && !clearedMultiFileMovies.Contains(localMovie.Movie.Id))
                         {
                             oldFiles = _movieFileUpgrader.ClearExistingMovieFiles(localMovie.Movie);
                             clearedMultiFileMovies.Add(localMovie.Movie.Id);
+                            localMovie.OldFiles = oldFiles;
                             oldFiles.AddRange(_movieFileUpgrader.MoveNewMovieFile(movieFile, localMovie, copyOnly).OldFiles);
                         }
                         else if (multiFileAllowed)
                         {
+                            localMovie.OldFiles = oldFiles;
                             oldFiles.AddRange(_movieFileUpgrader.MoveNewMovieFile(movieFile, localMovie, copyOnly).OldFiles);
                         }
                         else
                         {
                             oldFiles = _movieFileUpgrader.UpgradeMovieFile(movieFile, localMovie, copyOnly).OldFiles;
                         }
-
-                        localMovie.OldFiles = oldFiles;
-
-                        localMovie.OldFiles = oldFiles;
                     }
                     else
                     {
