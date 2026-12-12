@@ -97,16 +97,7 @@ namespace NzbDrone.Core.Test.ImportListTests
         }
 
         [Test]
-        public void should_offer_stashdb_lists_when_source_is_stashdb()
-        {
-            GivenSceneSource(SceneMetadataType.StashDb);
-
-            Subject.Enabled().Select(l => l.GetType()).Should().Equal(typeof(StashDBFavoriteImport), typeof(RSSImport));
-            Subject.GetDefaultDefinitions().Select(d => d.Implementation).Should().Equal(nameof(StashDBFavoriteImport), nameof(RSSImport));
-        }
-
-        [Test]
-        public void should_keep_stashdb_lists_in_all_when_source_is_tpdb()
+        public void should_keep_lists_in_all_when_source_is_tpdb()
         {
             GivenSceneSource(SceneMetadataType.Tpdb);
 

@@ -3,34 +3,25 @@ using Newtonsoft.Json;
 
 namespace NzbDrone.Core.ImportLists.Tpdb
 {
-    public class TpdbScenesResponse
+    public class TpdbFeedDay
     {
-        [JsonProperty("data")]
-        public List<TpdbScene> Data { get; set; }
+        [JsonProperty("date")]
+        public string Date { get; set; }
 
-        [JsonProperty("meta")]
-        public TpdbMeta Meta { get; set; }
+        [JsonProperty("performers")]
+        public List<TpdbFeedGroup> Performers { get; set; }
 
-        [JsonProperty("message")]
-        public string Message { get; set; }
+        [JsonProperty("sites")]
+        public List<TpdbFeedGroup> Sites { get; set; }
     }
 
-    public class TpdbMeta
+    public class TpdbFeedGroup
     {
-        [JsonProperty("total")]
-        public int Total { get; set; }
-
-        [JsonProperty("per_page")]
-        public int PerPage { get; set; }
-
-        [JsonProperty("current_page")]
-        public int CurrentPage { get; set; }
-
-        [JsonProperty("last")]
-        public int Last { get; set; }
+        [JsonProperty("scenes")]
+        public List<TpdbFeedScene> Scenes { get; set; }
     }
 
-    public class TpdbScene
+    public class TpdbFeedScene
     {
         [JsonProperty("id")]
         public string Id { get; set; }
