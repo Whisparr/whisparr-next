@@ -10,6 +10,9 @@ using NzbDrone.Core.ImportLists.ImportListMovies;
 using NzbDrone.Core.MetadataSource;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Test.Framework;
+using NzbDrone.Core.ThingiProvider;
+using NzbDrone.Core.Validation;
+using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.ImportListTests
 {
@@ -202,10 +205,59 @@ namespace NzbDrone.Core.Test.ImportListTests
             listResult.Movies.Should().ContainSingle().Which.ForeignId.Should().Be("tpdb-uuid");
         }
 
+        private static IProviderConfig GivenSettings(bool valid)
+        {
+            var validation = new NzbDroneValidationResult();
+
+            if (!valid)
+            {
+                validation.Errors.Add(new NzbDroneValidationFailure("Url", "Invalid"));
+            }
+
+            var settings = new Mock<IProviderConfig>();
+            settings.Setup(s => s.Validate()).Returns(validation);
+
+            return settings.Object;
+        }
+
+        [Test]
+        public void should_return_empty_result_if_single_list_is_not_found()
+        {
+            var definition = new ImportListDefinition { Id = 1, Enabled = true, Settings = GivenSettings(true) };
+
+            Mocker.GetMock<IImportListFactory>()
+                  .Setup(v => v.GetInstance(definition))
+                  .Returns((IImportList)null);
+
+            var listResult = Subject.FetchSingleList(definition);
+
+            listResult.Movies.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_not_fetch_single_list_with_invalid_settings()
+        {
+            var definition = new ImportListDefinition { Id = 1, Enabled = true, Settings = GivenSettings(false) };
+
+            var importList = new Mock<IImportList>();
+            importList.SetupGet(l => l.Definition).Returns(definition);
+
+            Mocker.GetMock<IImportListFactory>()
+                  .Setup(v => v.GetInstance(definition))
+                  .Returns(importList.Object);
+
+            var listResult = Subject.FetchSingleList(definition);
+
+            listResult.Movies.Should().BeEmpty();
+            importList.Verify(l => l.Fetch(), Times.Never());
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
         [Test]
         public void should_keep_tpdb_scenes_in_single_list_fetch()
         {
-            var definition = new ImportListDefinition { Id = 1, Enabled = true };
+            var definition = new ImportListDefinition { Id = 1, Enabled = true, Settings = GivenSettings(true) };
 
             var importList = new Mock<IImportList>();
             importList.SetupGet(l => l.Definition).Returns(definition);
