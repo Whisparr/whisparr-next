@@ -214,7 +214,7 @@ namespace NzbDrone.Core.MediaFiles
 
                     _logger.Debug("Renamed movie file: {0}", movieFile);
 
-                    _eventAggregator.PublishEvent(new MovieFileRenamedEvent(movie, movieFile, previousPath));
+                    _eventAggregator.PublishEvent(new MovieFileRenamedEvent(movie, movieFile, previousPath, previousRelativePath));
                 }
                 catch (FileAlreadyExistsException ex)
                 {
