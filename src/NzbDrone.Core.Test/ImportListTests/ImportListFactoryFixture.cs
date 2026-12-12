@@ -7,6 +7,7 @@ using NzbDrone.Core.Configuration;
 using NzbDrone.Core.ImportLists;
 using NzbDrone.Core.ImportLists.RSSImport;
 using NzbDrone.Core.ImportLists.StashDB.Favorite;
+using NzbDrone.Core.ImportLists.Tpdb;
 using NzbDrone.Core.Test.Framework;
 
 namespace NzbDrone.Core.Test.ImportListTests
@@ -19,8 +20,9 @@ namespace NzbDrone.Core.Test.ImportListTests
         {
             var stashDbList = Mocker.Resolve<StashDBFavoriteImport>();
             var rssList = Mocker.Resolve<RSSImport>();
+            var tpdbList = Mocker.Resolve<TpdbImport>();
 
-            Mocker.SetConstant<IEnumerable<IImportList>>(new IImportList[] { stashDbList, rssList });
+            Mocker.SetConstant<IEnumerable<IImportList>>(new IImportList[] { stashDbList, rssList, tpdbList });
 
             Mocker.GetMock<IServiceProvider>()
                   .Setup(s => s.GetService(typeof(StashDBFavoriteImport)))
@@ -28,6 +30,9 @@ namespace NzbDrone.Core.Test.ImportListTests
             Mocker.GetMock<IServiceProvider>()
                   .Setup(s => s.GetService(typeof(RSSImport)))
                   .Returns(rssList);
+            Mocker.GetMock<IServiceProvider>()
+                  .Setup(s => s.GetService(typeof(TpdbImport)))
+                  .Returns(tpdbList);
 
             Mocker.GetMock<IImportListStatusService>()
                   .Setup(s => s.GetBlockedProviders())
@@ -52,6 +57,14 @@ namespace NzbDrone.Core.Test.ImportListTests
                           Enabled = true,
                           Implementation = nameof(RSSImport),
                           Settings = new RSSImportSettings()
+                      },
+                      new()
+                      {
+                          Id = 3,
+                          Name = "ThePornDB",
+                          Enabled = true,
+                          Implementation = nameof(TpdbImport),
+                          Settings = new TpdbSettings { ApiKey = "key" }
                       }
                   });
         }
@@ -68,9 +81,19 @@ namespace NzbDrone.Core.Test.ImportListTests
         {
             GivenSceneSource(SceneMetadataType.Tpdb);
 
-            Subject.Enabled().Select(l => l.GetType()).Should().Equal(typeof(RSSImport));
-            Subject.GetAvailableProviders().Select(l => l.GetType()).Should().Equal(typeof(RSSImport));
-            Subject.GetDefaultDefinitions().Select(d => d.Implementation).Should().Equal(nameof(RSSImport));
+            Subject.Enabled().Select(l => l.GetType()).Should().Equal(typeof(RSSImport), typeof(TpdbImport));
+            Subject.GetAvailableProviders().Select(l => l.GetType()).Should().Equal(typeof(RSSImport), typeof(TpdbImport));
+            Subject.GetDefaultDefinitions().Select(d => d.Implementation).Should().Equal(nameof(RSSImport), nameof(TpdbImport));
+        }
+
+        [Test]
+        public void should_hide_tpdb_lists_when_source_is_stashdb()
+        {
+            GivenSceneSource(SceneMetadataType.StashDb);
+
+            Subject.Enabled().Select(l => l.GetType()).Should().Equal(typeof(StashDBFavoriteImport), typeof(RSSImport));
+            Subject.GetAvailableProviders().Select(l => l.GetType()).Should().Equal(typeof(StashDBFavoriteImport), typeof(RSSImport));
+            Subject.GetDefaultDefinitions().Select(d => d.Implementation).Should().Equal(nameof(StashDBFavoriteImport), nameof(RSSImport));
         }
 
         [Test]
@@ -87,7 +110,7 @@ namespace NzbDrone.Core.Test.ImportListTests
         {
             GivenSceneSource(SceneMetadataType.Tpdb);
 
-            Subject.All().Should().HaveCount(2);
+            Subject.All().Should().HaveCount(3);
         }
     }
 }

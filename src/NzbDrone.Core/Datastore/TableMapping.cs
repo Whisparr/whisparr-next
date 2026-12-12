@@ -134,6 +134,7 @@ namespace NzbDrone.Core.Datastore
                   .Ignore(s => s.TmdbId)
                   .Ignore(s => s.ImdbId)
                   .Ignore(s => s.StashId)
+                  .Ignore(s => s.TpdbId)
                   .HasOne(a => a.MovieMetadata, a => a.MovieMetadataId);
 
             Mapper.Entity<AlternativeTitle>("AlternativeTitles").RegisterModel();

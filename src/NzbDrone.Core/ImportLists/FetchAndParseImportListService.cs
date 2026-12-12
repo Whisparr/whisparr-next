@@ -117,11 +117,11 @@ namespace NzbDrone.Core.ImportLists
                             {
                                 var alreadyMapped = result.Movies.Where(x =>
                                     importListReports.Movies.Any(r =>
-                                        r.ForeignId == x.TmdbId.ToString() || r.ForeignId == x.StashId));
+                                        r.ForeignId == x.TmdbId.ToString() || r.ForeignId == x.StashId || r.ForeignId == x.TpdbId));
                                 var listMovies =
                                     MapMovieReports(importListReports.Movies.Where(x =>
                                             result.Movies.All(r =>
-                                                r.ForeignId != x.TmdbId.ToString() && r.ForeignId != x.StashId)))
+                                                r.ForeignId != x.TmdbId.ToString() && r.ForeignId != x.StashId && r.ForeignId != x.TpdbId)))
                                         .Where(x => x.ForeignId.IsNotNullOrWhiteSpace()).ToList();
 
                                 listMovies.AddRange(alreadyMapped);
@@ -188,7 +188,7 @@ namespace NzbDrone.Core.ImportLists
                     if (!importListReports.AnyFailure)
                     {
                         var listMovies = MapMovieReports(importListReports.Movies)
-                            .Where(x => x.TmdbId > 0 || x.StashId.IsNotNullOrWhiteSpace())
+                            .Where(x => x.TmdbId > 0 || x.StashId.IsNotNullOrWhiteSpace() || x.TpdbId.IsNotNullOrWhiteSpace())
                             .DistinctBy(x => x.ForeignId)
                             .ToList();
 
@@ -218,7 +218,16 @@ namespace NzbDrone.Core.ImportLists
 
         private List<ImportListMovie> MapMovieReports(IEnumerable<ImportListMovie> reports)
         {
-            var mappedMovies = reports.Select(m => _movieSearch.MapMovieToTmdbMovie(new MovieMetadata { Title = m.Title, StashId = m.StashId, TmdbId = m.TmdbId, ImdbId = m.ImdbId, Year = m.Year }))
+            var mappedMovies = reports.Select(m => _movieSearch.MapMovieToTmdbMovie(new MovieMetadata
+                {
+                    Title = m.Title,
+                    StashId = m.StashId,
+                    TpdbId = m.TpdbId,
+                    TmdbId = m.TmdbId,
+                    ImdbId = m.ImdbId,
+                    Year = m.Year,
+                    ItemType = m.TpdbId.IsNotNullOrWhiteSpace() ? ItemType.Scene : ItemType.Movie
+                }))
                 .Where(x => x != null)
                 .DistinctBy(x => x.ForeignId)
                 .ToList();
