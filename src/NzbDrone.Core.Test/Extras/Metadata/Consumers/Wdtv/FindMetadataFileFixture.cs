@@ -23,13 +23,6 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Wdtv
                                      .Build();
         }
 
-        private void GivenXmlRootElement(string path, string rootElement)
-        {
-            Mocker.GetMock<IReadMetadataXmlRoot>()
-                  .Setup(s => s.GetRootElementName(path))
-                  .Returns(rootElement);
-        }
-
         [Test]
         public void should_return_null_if_filename_is_not_handled()
         {
@@ -83,6 +76,13 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Wdtv
             var path = Path.Combine(_movie.Path, "folder.jpg");
 
             Subject.FindMetadataFile(_movie, path).Type.Should().Be(MetadataType.MovieImage);
+        }
+
+        private void GivenXmlRootElement(string path, string rootElement)
+        {
+            Mocker.GetMock<IReadMetadataXmlRoot>()
+                  .Setup(s => s.GetRootElementName(path))
+                  .Returns(rootElement);
         }
     }
 }

@@ -19,14 +19,6 @@ namespace NzbDrone.Core.Test.Extras.Metadata
                   .Returns<string>(File.OpenRead);
         }
 
-        private string GivenFile(string contents)
-        {
-            var path = Path.Combine(TempFolder, "movie.xml");
-            File.WriteAllText(path, contents);
-
-            return path;
-        }
-
         [TestCase("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><details><title>Title</title></details>", "details")]
         [TestCase("<?xml version=\"1.0\"?>\n<!-- comment -->\n<video>\n  <title>Title</title>\n</video>", "video")]
         [TestCase("<?xml version=\"1.0\"?><!DOCTYPE Chapters SYSTEM \"matroskachapters.dtd\"><Chapters><EditionEntry /></Chapters>", "Chapters")]
@@ -50,6 +42,14 @@ namespace NzbDrone.Core.Test.Extras.Metadata
         public void should_return_null_if_file_cannot_be_read()
         {
             Subject.GetRootElementName(Path.Combine(TempFolder, "missing.xml")).Should().BeNull();
+        }
+
+        private string GivenFile(string contents)
+        {
+            var path = Path.Combine(TempFolder, "movie.xml");
+            File.WriteAllText(path, contents);
+
+            return path;
         }
     }
 }

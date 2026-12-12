@@ -12,11 +12,6 @@ namespace NzbDrone.Core.Test.Jobs
     [TestFixture]
     public class SchedulerFixture : TestBase<Scheduler>
     {
-        private static Timer GetTimer(Scheduler scheduler)
-        {
-            return (Timer)typeof(Scheduler).GetField("_timer", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(scheduler);
-        }
-
         [Test]
         public void should_keep_running_after_previous_scheduler_shuts_down()
         {
@@ -38,6 +33,11 @@ namespace NzbDrone.Core.Test.Jobs
             {
                 restarted.Handle(new ApplicationShutdownRequested());
             }
+        }
+
+        private static Timer GetTimer(Scheduler scheduler)
+        {
+            return (Timer)typeof(Scheduler).GetField("_timer", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(scheduler);
         }
     }
 }

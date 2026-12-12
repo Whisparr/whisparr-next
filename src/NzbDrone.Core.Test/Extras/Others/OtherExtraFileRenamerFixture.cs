@@ -11,86 +11,86 @@ using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.Extras.Others
 {
-    [TestFixture]
-    public class OtherExtraFileRenamerFixture : CoreTest<OtherExtraFileRenamer>
-    {
-        private Movie _movie;
-        private string _nfoPath;
-        private string _origPath;
-        private string _nfoRelativePath;
-        private string _origRelativePath;
-        private OtherExtraFile _nfoFile;
-        private OtherExtraFile _origFile;
+      [TestFixture]
+      public class OtherExtraFileRenamerFixture : CoreTest<OtherExtraFileRenamer>
+      {
+            private Movie _movie;
+            private string _nfoPath;
+            private string _origPath;
+            private string _nfoRelativePath;
+            private string _origRelativePath;
+            private OtherExtraFile _nfoFile;
+            private OtherExtraFile _origFile;
 
-        [SetUp]
-        public void Setup()
-        {
-            _movie = Builder<Movie>.CreateNew()
-                                   .With(s => s.Id = 1)
-                                   .With(s => s.Path = @"C:\Test\Movies\Movie Title (2020)".AsOsAgnostic())
-                                   .Build();
+            [SetUp]
+            public void Setup()
+            {
+                  _movie = Builder<Movie>.CreateNew()
+                                         .With(s => s.Id = 1)
+                                         .With(s => s.Path = @"C:\Test\Movies\Movie Title (2020)".AsOsAgnostic())
+                                         .Build();
 
-            _nfoRelativePath = "Movie Title (2020).nfo";
-            _origRelativePath = _nfoRelativePath + "-orig";
-            _nfoPath = Path.Combine(_movie.Path, _nfoRelativePath);
-            _origPath = _nfoPath + "-orig";
+                  _nfoRelativePath = "Movie Title (2020).nfo";
+                  _origRelativePath = _nfoRelativePath + "-orig";
+                  _nfoPath = Path.Combine(_movie.Path, _nfoRelativePath);
+                  _origPath = _nfoPath + "-orig";
 
-            _nfoFile = new OtherExtraFile { Id = 1, MovieId = 1, RelativePath = _nfoRelativePath, Extension = ".nfo" };
-            _origFile = new OtherExtraFile { Id = 2, MovieId = 1, RelativePath = _origRelativePath, Extension = ".nfo-orig" };
+                  _nfoFile = new OtherExtraFile { Id = 1, MovieId = 1, RelativePath = _nfoRelativePath, Extension = ".nfo" };
+                  _origFile = new OtherExtraFile { Id = 2, MovieId = 1, RelativePath = _origRelativePath, Extension = ".nfo-orig" };
 
-            Mocker.GetMock<IDiskProvider>()
-                  .Setup(s => s.FileExists(_nfoPath))
-                  .Returns(true);
+                  Mocker.GetMock<IDiskProvider>()
+                        .Setup(s => s.FileExists(_nfoPath))
+                        .Returns(true);
 
-            Mocker.GetMock<IOtherExtraFileService>()
-                  .Setup(s => s.FindByPath(_movie.Id, _nfoRelativePath))
-                  .Returns(_nfoFile);
-        }
+                  Mocker.GetMock<IOtherExtraFileService>()
+                        .Setup(s => s.FindByPath(_movie.Id, _nfoRelativePath))
+                        .Returns(_nfoFile);
+            }
 
-        private void GivenExistingOrigFile()
-        {
-            Mocker.GetMock<IDiskProvider>()
-                  .Setup(s => s.FileExists(_origPath))
-                  .Returns(true);
+            [Test]
+            public void should_rename_extra_file_to_orig()
+            {
+                  Subject.RenameOtherExtraFile(_movie, _nfoPath);
 
-            Mocker.GetMock<IOtherExtraFileService>()
-                  .Setup(s => s.FindByPath(_movie.Id, _origRelativePath))
-                  .Returns(_origFile);
-        }
+                  Mocker.GetMock<IDiskProvider>()
+                        .Verify(v => v.MoveFile(_nfoPath, _origPath, false), Times.Once());
 
-        [Test]
-        public void should_rename_extra_file_to_orig()
-        {
-            Subject.RenameOtherExtraFile(_movie, _nfoPath);
+                  Mocker.GetMock<IOtherExtraFileService>()
+                        .Verify(v => v.Upsert(It.Is<OtherExtraFile>(f => f.Id == _nfoFile.Id && f.RelativePath == _origRelativePath)), Times.Once());
+            }
 
-            Mocker.GetMock<IDiskProvider>()
-                  .Verify(v => v.MoveFile(_nfoPath, _origPath, false), Times.Once());
+            [Test]
+            public void should_delete_existing_orig_file_and_its_extra_file()
+            {
+                  GivenExistingOrigFile();
 
-            Mocker.GetMock<IOtherExtraFileService>()
-                  .Verify(v => v.Upsert(It.Is<OtherExtraFile>(f => f.Id == _nfoFile.Id && f.RelativePath == _origRelativePath)), Times.Once());
-        }
+                  Subject.RenameOtherExtraFile(_movie, _nfoPath);
 
-        [Test]
-        public void should_delete_existing_orig_file_and_its_extra_file()
-        {
-            GivenExistingOrigFile();
+                  Mocker.GetMock<IRecycleBinProvider>()
+                        .Verify(v => v.DeleteFile(_origPath, It.IsAny<string>()), Times.Once());
 
-            Subject.RenameOtherExtraFile(_movie, _nfoPath);
+                  Mocker.GetMock<IOtherExtraFileService>()
+                        .Verify(v => v.Delete(_origFile.Id), Times.Once());
+            }
 
-            Mocker.GetMock<IRecycleBinProvider>()
-                  .Verify(v => v.DeleteFile(_origPath, It.IsAny<string>()), Times.Once());
+            [Test]
+            public void should_not_delete_extra_file_when_there_is_no_existing_orig_file()
+            {
+                  Subject.RenameOtherExtraFile(_movie, _nfoPath);
 
-            Mocker.GetMock<IOtherExtraFileService>()
-                  .Verify(v => v.Delete(_origFile.Id), Times.Once());
-        }
+                  Mocker.GetMock<IOtherExtraFileService>()
+                        .Verify(v => v.Delete(It.IsAny<int>()), Times.Never());
+            }
 
-        [Test]
-        public void should_not_delete_extra_file_when_there_is_no_existing_orig_file()
-        {
-            Subject.RenameOtherExtraFile(_movie, _nfoPath);
+            private void GivenExistingOrigFile()
+            {
+                  Mocker.GetMock<IDiskProvider>()
+                        .Setup(s => s.FileExists(_origPath))
+                        .Returns(true);
 
-            Mocker.GetMock<IOtherExtraFileService>()
-                  .Verify(v => v.Delete(It.IsAny<int>()), Times.Never());
-        }
-    }
+                  Mocker.GetMock<IOtherExtraFileService>()
+                        .Setup(s => s.FindByPath(_movie.Id, _origRelativePath))
+                        .Returns(_origFile);
+            }
+      }
 }

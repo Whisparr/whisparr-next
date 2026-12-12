@@ -27,13 +27,6 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Roksbox
                                      .Build();
         }
 
-        private void GivenXmlRootElement(string path, string rootElement)
-        {
-            Mocker.GetMock<IReadMetadataXmlRoot>()
-                  .Setup(s => s.GetRootElementName(path))
-                  .Returns(rootElement);
-        }
-
         [Test]
         public void should_return_null_if_filename_is_not_handled()
         {
@@ -109,14 +102,6 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Roksbox
             Subject.FindMetadataFile(_movie, path).Should().BeNull();
         }
 
-        private void GivenSharedFolderWithOwnFile()
-        {
-            Mocker.GetMock<ISceneFolderLayout>().Setup(s => s.IsShared(It.IsAny<Movie>())).Returns(true);
-            Mocker.GetMock<IMediaFileService>()
-                  .Setup(s => s.GetFilesByMovie(It.IsAny<int>()))
-                  .Returns(new List<MovieFile> { new() { RelativePath = "the.movie.2011.mkv" } });
-        }
-
         [Test]
         public void should_not_claim_other_consumers_image_in_shared_folder()
         {
@@ -133,6 +118,21 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Roksbox
             var path = Path.Combine(_movie.Path, new DirectoryInfo(_movie.Path).Name + ".jpg");
 
             Subject.FindMetadataFile(_movie, path).Type.Should().Be(MetadataType.MovieImage);
+        }
+
+        private void GivenSharedFolderWithOwnFile()
+        {
+            Mocker.GetMock<ISceneFolderLayout>().Setup(s => s.IsShared(It.IsAny<Movie>())).Returns(true);
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovie(It.IsAny<int>()))
+                  .Returns(new List<MovieFile> { new() { RelativePath = "the.movie.2011.mkv" } });
+        }
+
+        private void GivenXmlRootElement(string path, string rootElement)
+        {
+            Mocker.GetMock<IReadMetadataXmlRoot>()
+                  .Setup(s => s.GetRootElementName(path))
+                  .Returns(rootElement);
         }
     }
 }

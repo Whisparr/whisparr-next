@@ -15,15 +15,6 @@ namespace NzbDrone.Core.Test.Download
     [TestFixture]
     public class IgnoredDownloadServiceFixture : CoreTest<IgnoredDownloadService>
     {
-        private TrackedDownload GivenTrackedDownload(RemoteMovie remoteMovie)
-        {
-            return new TrackedDownload
-            {
-                RemoteMovie = remoteMovie,
-                DownloadItem = new DownloadClientItem { Title = "Unparseable.Release", DownloadId = "id" }
-            };
-        }
-
         [Test]
         public void should_not_ignore_download_that_could_not_be_parsed()
         {
@@ -56,6 +47,15 @@ namespace NzbDrone.Core.Test.Download
 
             Mocker.GetMock<IEventAggregator>()
                   .Verify(v => v.PublishEvent(It.Is<DownloadIgnoredEvent>(e => e.MovieId == 5)), Times.Once());
+        }
+
+        private static TrackedDownload GivenTrackedDownload(RemoteMovie remoteMovie)
+        {
+            return new TrackedDownload
+            {
+                RemoteMovie = remoteMovie,
+                DownloadItem = new DownloadClientItem { Title = "Unparseable.Release", DownloadId = "id" }
+            };
         }
     }
 }

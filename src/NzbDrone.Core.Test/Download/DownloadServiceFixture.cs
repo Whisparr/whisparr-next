@@ -246,7 +246,7 @@ namespace NzbDrone.Core.Test.Download
             mock.Setup(s => s.Download(It.IsAny<RemoteMovie>(), It.IsAny<IIndexer>()))
                 .Callback<RemoteMovie, IIndexer>((v, indexer) =>
                 {
-                    throw new DownloadClientDuplicateReleaseException(v.Release, "Conflict", new Exception());
+                    throw new DownloadClientDuplicateReleaseException(v.Release, "Conflict", new DownloadClientException("Conflict"));
                 });
 
             _parseResult.Release.DownloadProtocol = DownloadProtocol.Torrent;
@@ -334,7 +334,7 @@ namespace NzbDrone.Core.Test.Download
                   {
                       new DownloadClientStatus
                       {
-                          ProviderId = _downloadClients.First().Definition.Id,
+                          ProviderId = _downloadClients[0].Definition.Id,
                           DisabledTill = DateTime.UtcNow.AddHours(3)
                       }
                   });

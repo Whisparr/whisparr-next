@@ -45,31 +45,6 @@ namespace NzbDrone.Core.Test.ImportListTests
                 .Returns<MovieMetadata>(m => new MovieMetadata { ForeignId = m.TmdbId.ToString(), TmdbId = m.TmdbId });
         }
 
-        private void GivenList(int id, bool enabled, bool enabledAuto, ImportListFetchResult fetchResult)
-        {
-            CreateListResult(id, enabled, enabledAuto, fetchResult);
-        }
-
-        private Mock<IImportList> CreateListResult(int id, bool enabled, bool enabledAuto, ImportListFetchResult fetchResult)
-        {
-            var importListDefinition = new ImportListDefinition { Id = id, EnableAuto = enabledAuto };
-
-            var mockImportList = new Mock<IImportList>();
-            mockImportList.SetupGet(s => s.Definition).Returns(importListDefinition);
-            mockImportList.SetupGet(s => s.Enabled).Returns(enabled);
-            mockImportList.SetupGet(s => s.EnableAuto).Returns(enabledAuto);
-            mockImportList.Setup(s => s.Fetch()).Returns(fetchResult);
-
-            _importLists.Add(mockImportList.Object);
-
-            return mockImportList;
-        }
-
-        private void GivenBlockedList(int id)
-        {
-            _blockedLists.Add(new ImportListStatus { ProviderId = id, DisabledTill = DateTime.UtcNow.AddDays(2) });
-        }
-
         [Test]
         public void should_return_failure_if_blocked_list()
         {
@@ -205,21 +180,6 @@ namespace NzbDrone.Core.Test.ImportListTests
             listResult.Movies.Should().ContainSingle().Which.ForeignId.Should().Be("tpdb-uuid");
         }
 
-        private static IProviderConfig GivenSettings(bool valid)
-        {
-            var validation = new NzbDroneValidationResult();
-
-            if (!valid)
-            {
-                validation.Errors.Add(new NzbDroneValidationFailure("Url", "Invalid"));
-            }
-
-            var settings = new Mock<IProviderConfig>();
-            settings.Setup(s => s.Validate()).Returns(validation);
-
-            return settings.Object;
-        }
-
         [Test]
         public void should_return_empty_result_if_single_list_is_not_found()
         {
@@ -277,6 +237,44 @@ namespace NzbDrone.Core.Test.ImportListTests
             var listResult = Subject.FetchSingleList(definition);
 
             listResult.Movies.Should().ContainSingle().Which.ForeignId.Should().Be("tpdb-uuid");
+        }
+
+        private void CreateListResult(int id, bool enabled, bool enabledAuto, ImportListFetchResult fetchResult)
+        {
+            var importListDefinition = new ImportListDefinition { Id = id, EnableAuto = enabledAuto };
+
+            var mockImportList = new Mock<IImportList>();
+            mockImportList.SetupGet(s => s.Definition).Returns(importListDefinition);
+            mockImportList.SetupGet(s => s.Enabled).Returns(enabled);
+            mockImportList.SetupGet(s => s.EnableAuto).Returns(enabledAuto);
+            mockImportList.Setup(s => s.Fetch()).Returns(fetchResult);
+
+            _importLists.Add(mockImportList.Object);
+        }
+
+        private void GivenBlockedList(int id)
+        {
+            _blockedLists.Add(new ImportListStatus { ProviderId = id, DisabledTill = DateTime.UtcNow.AddDays(2) });
+        }
+
+        private void GivenList(int id, bool enabled, bool enabledAuto, ImportListFetchResult fetchResult)
+        {
+            CreateListResult(id, enabled, enabledAuto, fetchResult);
+        }
+
+        private static IProviderConfig GivenSettings(bool valid)
+        {
+            var validation = new NzbDroneValidationResult();
+
+            if (!valid)
+            {
+                validation.Errors.Add(new NzbDroneValidationFailure("Url", "Invalid"));
+            }
+
+            var settings = new Mock<IProviderConfig>();
+            settings.Setup(s => s.Validate()).Returns(validation);
+
+            return settings.Object;
         }
     }
 }
