@@ -270,6 +270,23 @@ namespace NzbDrone.Core.Test.MediaFiles
         }
 
         [Test]
+        public void rename_that_moves_folder_publishes_pre_move_relative_path()
+        {
+            var (_, file) = GivenSceneInOwnFolder();
+            GivenMoveRenamesToStudioFolder(file);
+
+            Subject.Execute(new RenameFilesCommand(7, new List<int> { 70 }));
+
+            Mocker.GetMock<IEventAggregator>()
+                  .Verify(
+                      v => v.PublishEvent(It.Is<MovieFileRenamedEvent>(e =>
+                          e.OriginalRelativePath == "s1.mp4" &&
+                          e.OriginalPath == Path.Combine(_oldFolder, "s1.mp4") &&
+                          e.Movie.Path == _studioFolder)),
+                      Times.Once());
+        }
+
+        [Test]
         public void rename_in_shared_folder_does_not_sweep_folders_holding_other_items()
         {
             var (movie, file) = GivenSceneInOwnFolder();
