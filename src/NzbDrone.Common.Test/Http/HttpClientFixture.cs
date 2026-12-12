@@ -155,7 +155,7 @@ namespace NzbDrone.Common.Test.Http
 
             var response = await Subject.GetAsync<HttpBinResource>(request);
 
-            response.Resource.Url.EndsWith("/get?test=1");
+            response.Resource.Url.Should().EndWith("/get?test=1");
             response.Resource.Args.Should().Contain("test", "1");
         }
 
