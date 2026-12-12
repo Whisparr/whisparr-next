@@ -9,7 +9,6 @@ using NzbDrone.Common.Http;
 using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Common.TPL;
 using NzbDrone.Core.Download.Clients;
-using NzbDrone.Core.Download.Pending;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Messaging.Events;
@@ -54,7 +53,7 @@ namespace NzbDrone.Core.Download
 
         public async Task DownloadReport(RemoteMovie remoteMovie, int? downloadClientId)
         {
-            var filterBlockedClients = remoteMovie.Release.PendingReleaseReason == PendingReleaseReason.DownloadClientUnavailable;
+            var filterBlockedClients = remoteMovie.ReleaseSource != ReleaseSourceType.InteractiveSearch;
 
             var tags = remoteMovie.Movie?.Tags;
 
@@ -101,6 +100,12 @@ namespace NzbDrone.Core.Download
                 catch (DownloadClientException ex)
                 {
                     _logger.Trace(ex, "Unable to add report to download client: {0}", downloadClient.Definition.Name);
+                    triedClients.Add(downloadClient.Definition.Id);
+                    lastException = ex;
+                }
+                catch (DownloadClientRejectedReleaseException ex)
+                {
+                    _logger.Trace(ex, "Release rejected by download client: {0}", downloadClient.Definition.Name);
                     triedClients.Add(downloadClient.Definition.Id);
                     lastException = ex;
                 }
@@ -167,9 +172,15 @@ namespace NzbDrone.Core.Download
                 _logger.Trace("Release {0} previously added to blocklist, not sending to download client again.", remoteMovie);
                 throw;
             }
+            catch (DownloadClientDuplicateReleaseException)
+            {
+                _logger.Trace("Release {0} rejected by download client as a duplicate.", remoteMovie);
+                throw;
+            }
             catch (DownloadClientRejectedReleaseException)
             {
-                _logger.Trace("Release {0} rejected by download client, possible duplicate.", remoteMovie);
+                _logger.Trace("Release {0} rejected by download client.", remoteMovie);
+                _downloadClientStatusService.RecordFailure(downloadClient.Definition.Id);
                 throw;
             }
             catch (ReleaseDownloadException ex)
