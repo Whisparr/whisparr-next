@@ -56,7 +56,6 @@ function isAddNewSuggestion(
   return suggestion.type in ADD_NEW_LABEL_KEYS;
 }
 
-// prettier-ignore
 export interface SuggestedMovie extends Pick<
   Movie,
   | 'title'
