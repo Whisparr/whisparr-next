@@ -45,5 +45,40 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
 
             key1.Should().NotBe(key2);
         }
+
+        [Test]
+        public void should_not_treat_single_files_as_stacked()
+        {
+            // The bare regex matches these, so only a real sibling counts.
+            var whisparr = new[] { @"/downloads/Complete/whisparr/Some.Movie.2011.1080p.mkv" };
+            var top10 = new[] { "Top.10.Babes.mkv" };
+            var ordinary = new[] { "somemovie.avi" };
+
+            MovieMultiPartHelper.IsStackedFile(whisparr, whisparr[0]).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(top10, top10[0]).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(ordinary, ordinary[0]).Should().BeFalse();
+        }
+
+        [Test]
+        public void should_treat_matching_parts_as_stacked()
+        {
+            var files = new[]
+            {
+                "jiggly-mshot-cd1.avi",
+                "jiggly-mshot-cd2.avi"
+            };
+
+            MovieMultiPartHelper.IsStackedFile(files, files[0]).Should().BeTrue();
+            MovieMultiPartHelper.IsStackedFile(files, files[1]).Should().BeTrue();
+        }
+
+        [TestCase("jiggly-mshot-cd1.avi", "Money Shot (2011) [Unknown]", "Money Shot (2011) [Unknown] - cd1")]
+        [TestCase("Movie - cd1.mkv", "Movie", "Movie - cd1")]
+        [TestCase("somemovie.avi", "Movie Title (2011)", "Movie Title (2011)")]
+        [TestCase("Money Shot (2011) [Unknown] - cd1.mkv", "Money Shot (2011) [Unknown] - cd1", "Money Shot (2011) [Unknown] - cd1")]
+        public void should_preserve_part_suffix_when_renaming(string currentName, string newName, string expected)
+        {
+            MovieMultiPartHelper.WithPreservedPartSuffix(currentName, newName).Should().Be(expected);
+        }
     }
 }

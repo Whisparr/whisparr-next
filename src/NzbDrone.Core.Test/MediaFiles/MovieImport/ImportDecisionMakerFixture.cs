@@ -174,7 +174,27 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
         }
 
         [Test]
-        public void should_accept_multi_part_movie_file_when_runtime_mismatches_and_multi_file_allowed()
+        public void should_accept_multi_part_movie_files_when_runtime_mismatches_and_multi_file_allowed()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Movie, 263);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(25));
+            GivenRuntimeValidation(true);
+            GivenAllowMultiFileMovies(true);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string>
+            {
+                @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic(),
+                @"C:\Test\Unsorted\Bad.Boys.2006.part2.mkv".AsOsAgnostic()
+            });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            decisions.Should().HaveCount(2);
+            decisions.Should().OnlyContain(d => d.Approved);
+        }
+
+        [Test]
+        public void should_reject_lone_part_like_movie_file_when_runtime_mismatches_even_when_allowed()
         {
             var movie = GivenMovieWithRuntime(ItemType.Movie, 263);
             GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(25));
@@ -186,7 +206,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
 
             var decision = decisions.Should().ContainSingle().Subject;
-            decision.Approved.Should().BeTrue();
+            decision.Approved.Should().BeFalse();
         }
 
         [Test]

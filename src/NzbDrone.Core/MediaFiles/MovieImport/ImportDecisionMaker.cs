@@ -132,12 +132,18 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                 OtherVideoFiles = nonSampleVideoFileCount > 1
             }).ToList();
 
+            // Stacks are detected from the batch, not the bare regex: the pattern
+            // alone over-matches ("Top.10.Babes.mkv", ".../whisparr/...").
+            var stackCounts = newFiles.GroupBy(MovieMultiPartHelper.GetStackKey)
+                                      .ToDictionary(g => g.Key, g => g.Count());
+
             // One local-only lookup for the whole batch, before the per-file decisions
             var lookups = LookupFingerprints(localMovies, movie);
 
             foreach (var localMovie in localMovies)
             {
-                decisions.AddIfNotNull(GetDecision(localMovie, downloadClientItem, nonSampleVideoFileCount > 1, lookups));
+                var isStackMember = stackCounts.GetValueOrDefault(MovieMultiPartHelper.GetStackKey(localMovie.Path)) > 1;
+                decisions.AddIfNotNull(GetDecision(localMovie, downloadClientItem, nonSampleVideoFileCount > 1, lookups, isStackMember));
             }
 
             return decisions;
@@ -460,7 +466,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             return new ImportDecision(decision.LocalMovie, decision.Rejections.Append(fingerprintRejection).ToArray());
         }
 
-        private ImportDecision GetDecision(LocalMovie localMovie, DownloadClientItem downloadClientItem, bool otherFiles, Dictionary<string, FingerprintLookupResult> lookups)
+        private ImportDecision GetDecision(LocalMovie localMovie, DownloadClientItem downloadClientItem, bool otherFiles, Dictionary<string, FingerprintLookupResult> lookups, bool isStackMember = false)
         {
             ImportDecision decision = null;
             ImportRejection fingerprintRejection = null;
@@ -524,7 +530,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                         }
 
                         _logger.Warn($"{rejection} for {localMovie.Movie.ToString()}");
-                        if (_configService.WhisparrValidateRuntime && !IsAllowedMultiFileStack(localMovie))
+                        if (_configService.WhisparrValidateRuntime && !IsAllowedMultiFileStack(localMovie, isStackMember))
                         {
                             decision = new ImportDecision(localMovie, new ImportRejection(ImportRejectionReason.Error, $"Runtime of {localMovie.Movie.MovieMetadata.Value.Runtime} expected but {runtime} Found"));
                         }
@@ -602,11 +608,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
 
         // A per-file runtime check is meaningless for one part of a multi-file
         // movie stack, so an allowed stack skips the rejection (the warn above stays).
-        private bool IsAllowedMultiFileStack(LocalMovie localMovie)
+        private bool IsAllowedMultiFileStack(LocalMovie localMovie, bool isStackMember)
         {
-            return _configService.AllowMultiFileMovies &&
-                   localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie &&
-                   MovieMultiPartHelper.IsMultiPartPath(localMovie.Path);
+            return isStackMember &&
+                   _configService.AllowMultiFileMovies &&
+                   localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
         }
     }
 }

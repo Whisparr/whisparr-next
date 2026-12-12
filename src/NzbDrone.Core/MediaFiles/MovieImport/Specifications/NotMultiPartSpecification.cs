@@ -33,21 +33,21 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
         {
             if (MovieMultiPartHelper.IsMultiPartPath(localMovie.Path))
             {
-                // Multi-file stacks are movies-only and opt-in. Scenes/JAV always reject
-                // so a shared scene folder never merges separate scenes into one item.
-                if (_configService.AllowMultiFileMovies &&
-                    localMovie.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie)
-                {
-                    return ImportSpecDecision.Accept();
-                }
-
                 var parts = GetFolderParts(localMovie.Path);
                 var regexes = MovieMultiPartHelper.Regexes;
 
-                for (var i = 0; i < regexes.Length; i++)
+                for (var i = 0; i < regexes.Count; i++)
                 {
                     if (parts.Counts[i].GetValueOrDefault(regexes[i].Replace(localMovie.Path, "")) > 1)
                     {
+                        // Multi-file stacks are movies-only and opt-in. Scenes/JAV always reject
+                        // so a shared scene folder never merges separate scenes into one item.
+                        if (_configService.AllowMultiFileMovies &&
+                            localMovie.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie)
+                        {
+                            return ImportSpecDecision.Accept();
+                        }
+
                         _logger.Debug("Rejected Multi-Part File: {0}", localMovie.Path);
 
                         return ImportSpecDecision.Reject(ImportRejectionReason.MultiPartMovie, "File is suspected multi-part file, Whisparr doesn't support this");

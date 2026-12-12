@@ -210,6 +210,32 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.ClearExistingMovieFiles(It.IsAny<Movie>()), Times.Never());
         }
 
+        [Test]
+        public void should_import_only_first_of_two_encodes_for_same_movie_even_when_allowed()
+        {
+            GivenExistingFileOnDisk();
+            GivenAllowMultiFileMovies(true);
+
+            var movie = _approvedDecisions[0].LocalMovie.Movie;
+            movie.MovieMetadata.Value.ItemType = ItemType.Movie;
+
+            var second = new ImportDecision(
+                new LocalMovie
+                {
+                    Movie = movie,
+                    Path = Path.Combine(movie.Path, "30 Rock - S01E01 - Pilot.Directors.Cut.avi"),
+                    Quality = new QualityModel(),
+                    ReleaseGroup = "DRONE"
+                });
+
+            var result = Subject.Import(new List<ImportDecision> { _approvedDecisions[0], second }, true);
+
+            result.Where(i => i.Result == ImportResultType.Imported).Should().HaveCount(1);
+            Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.ClearExistingMovieFiles(It.IsAny<Movie>()), Times.Never());
+            Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.UpgradeMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Once());
+            Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.MoveNewMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
+        }
+
         private void GivenAllowMultiFileMovies(bool allowed)
         {
             Mocker.GetMock<IConfigService>()

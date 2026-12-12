@@ -13,6 +13,7 @@ using NzbDrone.Core.History;
 using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.MediaFiles.Fingerprints;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
@@ -99,11 +100,19 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             var importResults = new List<ImportResult>();
             var clearedMultiFileMovies = new HashSet<int>();
 
+            // Stacks are groups of approved decisions sharing one stripped base name.
+            // Anything else (singletons, two separate encodes) keeps the old one-file path.
+            var stackedKeys = decisions.Where(decision => decision.Approved)
+                                       .GroupBy(decision => (decision.LocalMovie.Movie.Id, MovieMultiPartHelper.GetStackKey(decision.LocalMovie.Path)))
+                                       .Where(group => group.Count() > 1)
+                                       .Select(group => group.Key)
+                                       .ToHashSet();
+
             foreach (var importDecision in qualifiedImports.OrderByDescending(e => e.LocalMovie.Size))
             {
                 var localMovie = importDecision.LocalMovie;
                 var oldFiles = new List<DeletedMovieFile>();
-                var multiFileAllowed = IsMultiFileAllowed(localMovie);
+                var multiFileAllowed = IsMultiFileAllowed(localMovie, stackedKeys);
 
                 try
                 {
@@ -298,10 +307,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             return importResults;
         }
 
-        private bool IsMultiFileAllowed(LocalMovie localMovie)
+        private bool IsMultiFileAllowed(LocalMovie localMovie, HashSet<(int MovieId, string StackKey)> stackedKeys)
         {
             return _configService.AllowMultiFileMovies &&
-                   localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
+                   localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie &&
+                   localMovie?.Movie != null &&
+                   stackedKeys.Contains((localMovie.Movie.Id, MovieMultiPartHelper.GetStackKey(localMovie.Path)));
         }
     }
 }

@@ -9,6 +9,7 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
@@ -154,6 +155,7 @@ namespace NzbDrone.Core.MediaFiles
                 }
 
                 var newName = _filenameBuilder.BuildFileName(movie, file);
+                newName = MovieMultiPartHelper.WithPreservedPartSuffix(Path.GetFileName(movieFilePath), newName);
                 var newPath = _filenameBuilder.BuildFilePath(movie, newName, Path.GetExtension(movieFilePath));
 
                 if (!movieFilePath.PathEquals(newPath, StringComparison.Ordinal))

@@ -15,6 +15,7 @@ using NzbDrone.Core.Localization;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.MediaFiles.MovieImport.Aggregation;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
@@ -635,9 +636,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             // Read once, not per file: a flat folder's unmapped backlog can be thousands of rows
             Dictionary<string, List<MovieFile>> unmappedByPath = null;
 
-            // Untracked files are imported in per-movie batches so a multi-file
-            // stack is decided and cleared as one set instead of file by file
-            // (a later part must not wipe a sibling imported moments earlier).
+            // Untracked files are grouped per movie so a multi-file stack can be
+            // imported as one set; anything else keeps the old per-file import.
             var pendingUntracked = new List<(ManualImportFile File, LocalMovie LocalMovie)>();
 
             for (var i = 0; i < message.Files.Count; i++)
@@ -754,10 +754,35 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             {
                 _logger.ProgressTrace("Manually importing {0} files for movie {1}", movieGroup.Count(), movieGroup.Key);
 
-                var decisions = movieGroup.Select(i => new ImportDecision(i.LocalMovie)).ToList();
-                var newDownload = movieGroup.Any(i => !i.LocalMovie.ExistingFile);
+                // Files already inside the movie folder are tracked already; importing
+                // them again would recycle the in-place file before moving it back.
+                var alreadyThere = movieGroup.Where(i => i.LocalMovie.ExistingFile).ToList();
+                var fresh = movieGroup.Where(i => !i.LocalMovie.ExistingFile).ToList();
 
-                imported.AddRange(_importApprovedMovie.Import(decisions, newDownload, null, message.ImportMode));
+                imported.AddRange(alreadyThere.Select(i => new ImportResult(new ImportDecision(i.LocalMovie), "Movie has already been imported")));
+
+                // Only files sharing one stripped base are a stack and share one
+                // import; anything else keeps the old per-file upgrades.
+                foreach (var stackGroup in fresh.GroupBy(i => MovieMultiPartHelper.GetStackKey(i.LocalMovie.Path)).ToList())
+                {
+                    var items = stackGroup.ToList();
+                    var isStack = items.Count > 1 &&
+                                  _configService.AllowMultiFileMovies &&
+                                  movieGroup.First().LocalMovie.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
+
+                    if (isStack)
+                    {
+                        var decisions = items.Select(i => new ImportDecision(i.LocalMovie)).ToList();
+                        imported.AddRange(_importApprovedMovie.Import(decisions, true, null, message.ImportMode));
+                    }
+                    else
+                    {
+                        foreach (var item in items)
+                        {
+                            imported.AddRange(_importApprovedMovie.Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, true, null, message.ImportMode));
+                        }
+                    }
+                }
             }
 
             _logger.ProgressTrace("Manually imported {0} files", imported.Count);

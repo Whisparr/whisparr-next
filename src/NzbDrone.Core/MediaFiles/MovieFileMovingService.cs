@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using NLog;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.EnsureThat;
@@ -68,6 +69,7 @@ namespace NzbDrone.Core.MediaFiles
         public MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false)
         {
             var newFileName = _buildFileNames.BuildFileName(movie, movieFile);
+            newFileName = PreservePartSuffix(movieFile, newFileName);
             var path = movie.Path;
             if (renameFolder)
             {
@@ -93,7 +95,7 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
-            newFileName = AppendPartSuffixIfNeeded(localMovie, newFileName);
+            newFileName = AppendPartSuffixForStack(localMovie, newFileName);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -112,7 +114,7 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
-            newFileName = AppendPartSuffixIfNeeded(localMovie, newFileName);
+            newFileName = AppendPartSuffixForStack(localMovie, newFileName);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -199,26 +201,65 @@ namespace NzbDrone.Core.MediaFiles
             EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
         }
 
-        private static string AppendPartSuffixIfNeeded(LocalMovie localMovie, string newFileName)
+        // Adds a part suffix for a newly imported stack member. Gated on the setting,
+        // the movie type, a file-name match (never the whole source path, which
+        // over-matches folder names like ".../whisparr/..."), and a real sibling
+        // part in the same folder.
+        private string AppendPartSuffixForStack(LocalMovie localMovie, string newFileName)
         {
-            if (localMovie?.Movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie)
+            if (!_configService.AllowMultiFileMovies ||
+                localMovie?.Movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie ||
+                string.IsNullOrWhiteSpace(localMovie?.Path))
             {
                 return newFileName;
             }
 
-            if (!MovieMultiPartHelper.TryGetPartSuffix(localMovie.Path, out var suffix))
+            var fileName = Path.GetFileName(localMovie.Path);
+
+            if (!MovieMultiPartHelper.TryGetPartSuffix(fileName, out _))
             {
                 return newFileName;
             }
 
-            // The built name already carries the part (original title kept) — no double suffix.
-            if (newFileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
-                newFileName.EndsWith("-" + suffix, StringComparison.OrdinalIgnoreCase))
+            string folder;
+            try
+            {
+                folder = localMovie.Path.GetParentPath();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Unable to determine parent folder for {0}", localMovie.Path);
+                return newFileName;
+            }
+
+            string[] siblings;
+            try
+            {
+                siblings = _diskProvider.GetFiles(folder, false).ToArray();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Unable to list folder {0} for multi-part check", folder);
+                return newFileName;
+            }
+
+            if (!MovieMultiPartHelper.IsStackedFile(siblings, localMovie.Path))
             {
                 return newFileName;
             }
 
-            return $"{newFileName} - {suffix}";
+            return MovieMultiPartHelper.WithPreservedPartSuffix(fileName, newFileName);
+        }
+
+        // Keeps an existing part suffix when renaming, so the parts of a stack
+        // never collapse onto one name. Ungated: files without a suffix pass through.
+        private static string PreservePartSuffix(MovieFile movieFile, string newFileName)
+        {
+            var currentName = Path.GetFileName(movieFile?.RelativePath) ??
+                              Path.GetFileName(movieFile?.Path) ??
+                              string.Empty;
+
+            return MovieMultiPartHelper.WithPreservedPartSuffix(currentName, newFileName);
         }
 
         private void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath)

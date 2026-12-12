@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using NzbDrone.Common;
 
@@ -11,7 +14,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             new Regex(@"(?<!^)(?<identifier>[ _.-]*(?:cd|dvd|p(?:(?:ar)?t)?|dis[ck])[ _.-]*[a-d]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout),
         };
 
-        public static Regex[] Regexes => MultiPartRegex;
+        public static IReadOnlyList<Regex> Regexes => MultiPartRegex;
 
         public static bool IsMultiPartPath(string path)
         {
@@ -66,6 +69,46 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             }
 
             return path;
+        }
+
+        // True when the path shares its stripped base with another file in the set.
+        // The bare regexes over-match (the "pa" in ".../whisparr/...", the "p 10"
+        // in "Top.10.Babes.mkv"), so a lone match is never enough on its own.
+        public static bool IsStackedFile(IEnumerable<string> siblingFiles, string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || siblingFiles == null)
+            {
+                return false;
+            }
+
+            if (!IsMultiPartPath(path))
+            {
+                return false;
+            }
+
+            var key = GetStackKey(path);
+
+            return siblingFiles.Where(f => !string.IsNullOrWhiteSpace(f))
+                               .Select(GetStackKey)
+                               .Count(k => k.Equals(key, StringComparison.Ordinal)) > 1;
+        }
+
+        // Keeps an existing part suffix when a file is renamed, so the parts of a
+        // stack never collapse onto one name. Files without a suffix pass through.
+        public static string WithPreservedPartSuffix(string currentFileName, string newFileName)
+        {
+            if (string.IsNullOrWhiteSpace(newFileName) || !TryGetPartSuffix(currentFileName ?? string.Empty, out var suffix))
+            {
+                return newFileName;
+            }
+
+            if (newFileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
+                newFileName.EndsWith("-" + suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return newFileName;
+            }
+
+            return $"{newFileName} - {suffix}";
         }
     }
 }

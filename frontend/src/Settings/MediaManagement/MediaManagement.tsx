@@ -358,6 +358,7 @@ function MediaManagement() {
                 />
               </FormGroup>
             </FieldSet>
+
             <FieldSet legend={translate('FileManagement')}>
               <FormGroup size={sizes.MEDIUM}>
                 <FormLabel>{translate('UnmonitorDeletedMovies')}</FormLabel>
