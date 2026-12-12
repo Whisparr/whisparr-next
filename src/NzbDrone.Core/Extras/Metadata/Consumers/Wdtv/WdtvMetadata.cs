@@ -19,14 +19,17 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Wdtv
     {
         private readonly IMapCoversToLocal _mediaCoverService;
         private readonly ISceneFolderLayout _sceneFolderLayout;
+        private readonly IReadMetadataXmlRoot _metadataXmlRootReader;
         private readonly Logger _logger;
 
         public WdtvMetadata(IMapCoversToLocal mediaCoverService,
                             ISceneFolderLayout sceneFolderLayout,
+                            IReadMetadataXmlRoot metadataXmlRootReader,
                             Logger logger)
         {
             _mediaCoverService = mediaCoverService;
             _sceneFolderLayout = sceneFolderLayout;
+            _metadataXmlRootReader = metadataXmlRootReader;
             _logger = logger;
         }
 
@@ -79,6 +82,11 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Wdtv
                 switch (Path.GetExtension(filename).ToLowerInvariant())
                 {
                     case ".xml":
+                        if (_metadataXmlRootReader.GetRootElementName(path) != "details")
+                        {
+                            return null;
+                        }
+
                         metadata.Type = MetadataType.MovieMetadata;
                         return metadata;
                     case ".metathumb":

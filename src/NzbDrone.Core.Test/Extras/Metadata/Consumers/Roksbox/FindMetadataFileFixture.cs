@@ -35,13 +35,34 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Roksbox
             Subject.FindMetadataFile(_movie, path).Should().BeNull();
         }
 
-        [TestCase(".xml", MetadataType.MovieMetadata)]
         [TestCase(".jpg", MetadataType.MovieImage)]
         public void should_return_metadata_for_movie_if_valid_file_for_movie(string extension, MetadataType type)
         {
             var path = Path.Combine(_movie.Path, "the.movie.2011" + extension);
 
             Subject.FindMetadataFile(_movie, path).Type.Should().Be(type);
+        }
+
+        [Test]
+        public void should_return_movie_metadata_for_roksbox_xml()
+        {
+            var path = Path.Combine(_movie.Path, "the.movie.2011.xml");
+
+            GivenXmlRootElement(path, "video");
+
+            Subject.FindMetadataFile(_movie, path).Type.Should().Be(MetadataType.MovieMetadata);
+        }
+
+        [TestCase("Chapters")]
+        [TestCase("details")]
+        [TestCase(null)]
+        public void should_return_null_for_xml_that_is_not_roksbox_metadata(string rootElement)
+        {
+            var path = Path.Combine(_movie.Path, "the.movie.2011_chapters.xml");
+
+            GivenXmlRootElement(path, rootElement);
+
+            Subject.FindMetadataFile(_movie, path).Should().BeNull();
         }
 
         [TestCase(".xml")]
@@ -81,14 +102,6 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Roksbox
             Subject.FindMetadataFile(_movie, path).Should().BeNull();
         }
 
-        private void GivenSharedFolderWithOwnFile()
-        {
-            Mocker.GetMock<ISceneFolderLayout>().Setup(s => s.IsShared(It.IsAny<Movie>())).Returns(true);
-            Mocker.GetMock<IMediaFileService>()
-                  .Setup(s => s.GetFilesByMovie(It.IsAny<int>()))
-                  .Returns(new List<MovieFile> { new() { RelativePath = "the.movie.2011.mkv" } });
-        }
-
         [Test]
         public void should_not_claim_other_consumers_image_in_shared_folder()
         {
@@ -105,6 +118,21 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Roksbox
             var path = Path.Combine(_movie.Path, new DirectoryInfo(_movie.Path).Name + ".jpg");
 
             Subject.FindMetadataFile(_movie, path).Type.Should().Be(MetadataType.MovieImage);
+        }
+
+        private void GivenSharedFolderWithOwnFile()
+        {
+            Mocker.GetMock<ISceneFolderLayout>().Setup(s => s.IsShared(It.IsAny<Movie>())).Returns(true);
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovie(It.IsAny<int>()))
+                  .Returns(new List<MovieFile> { new() { RelativePath = "the.movie.2011.mkv" } });
+        }
+
+        private void GivenXmlRootElement(string path, string rootElement)
+        {
+            Mocker.GetMock<IReadMetadataXmlRoot>()
+                  .Setup(s => s.GetRootElementName(path))
+                  .Returns(rootElement);
         }
     }
 }
