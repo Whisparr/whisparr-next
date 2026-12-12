@@ -15,6 +15,7 @@ using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Test.Framework;
 using NzbDrone.Core.Test.Qualities;
+using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.HistoryTests
 {
@@ -95,6 +96,23 @@ namespace NzbDrone.Core.Test.HistoryTests
 
             Mocker.GetMock<IHistoryRepository>()
                 .Verify(v => v.Insert(It.Is<MovieHistory>(h => h.SourceTitle == Path.GetFileNameWithoutExtension(localMovie.Path))));
+        }
+
+        [Test]
+        public void should_record_source_relative_path_when_rename_moves_movie_folder()
+        {
+            var movie = Builder<Movie>.CreateNew()
+                                      .With(m => m.Path = @"C:\Library\18 Years Old".AsOsAgnostic())
+                                      .Build();
+            var movieFile = Builder<MovieFile>.CreateNew()
+                                              .With(f => f.RelativePath = "18 Years Old - 2007-11-30 - Beach Blowjob.mp4")
+                                              .Build();
+            var originalPath = @"C:\Library\Porn Pros\18 Years Old\Beach Blowjob.mp4".AsOsAgnostic();
+
+            Subject.Handle(new MovieFileRenamedEvent(movie, movieFile, originalPath, "Beach Blowjob.mp4"));
+
+            Mocker.GetMock<IHistoryRepository>()
+                .Verify(v => v.Insert(It.Is<MovieHistory>(h => h.Data["SourceRelativePath"] == "Beach Blowjob.mp4")));
         }
     }
 }
