@@ -185,5 +185,46 @@ namespace NzbDrone.Core.Test.ImportListTests
             listResult.AnyFailure.Should().BeFalse();
             listResult.Movies.Count.Should().Be(5);
         }
+
+        [Test]
+        public void should_map_tpdb_scene_ids_from_lists()
+        {
+            var listMovie = new ImportListMovie { TpdbId = "tpdb-uuid", Title = "TPDB Scene" };
+            var fetchResult = new ImportListFetchResult { Movies = new List<ImportListMovie> { listMovie } };
+            GivenList(1, true, true, fetchResult);
+
+            Mocker.GetMock<ISearchForNewMovie>()
+                  .Setup(v => v.MapMovieToTmdbMovie(It.Is<MovieMetadata>(m => m.TpdbId == "tpdb-uuid" && m.ItemType == ItemType.Scene)))
+                  .Returns(new MovieMetadata { ForeignId = "tpdb-uuid" });
+
+            var listResult = Subject.Fetch();
+
+            listResult.Movies.Should().ContainSingle().Which.ForeignId.Should().Be("tpdb-uuid");
+        }
+
+        [Test]
+        public void should_keep_tpdb_scenes_in_single_list_fetch()
+        {
+            var definition = new ImportListDefinition { Id = 1, Enabled = true };
+
+            var importList = new Mock<IImportList>();
+            importList.SetupGet(l => l.Definition).Returns(definition);
+            importList.Setup(l => l.Fetch()).Returns(new ImportListFetchResult
+            {
+                Movies = new List<ImportListMovie> { new() { TpdbId = "tpdb-uuid", Title = "TPDB Scene" } }
+            });
+
+            Mocker.GetMock<IImportListFactory>()
+                  .Setup(v => v.GetInstance(definition))
+                  .Returns(importList.Object);
+
+            Mocker.GetMock<ISearchForNewMovie>()
+                  .Setup(v => v.MapMovieToTmdbMovie(It.Is<MovieMetadata>(m => m.TpdbId == "tpdb-uuid")))
+                  .Returns(new MovieMetadata { ForeignId = "tpdb-uuid", TpdbId = "tpdb-uuid" });
+
+            var listResult = Subject.FetchSingleList(definition);
+
+            listResult.Movies.Should().ContainSingle().Which.ForeignId.Should().Be("tpdb-uuid");
+        }
     }
 }

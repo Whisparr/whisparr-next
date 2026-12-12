@@ -5,6 +5,7 @@ using FluentValidation.Results;
 using NLog;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.ImportLists.StashDB;
+using NzbDrone.Core.ImportLists.Tpdb;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.ThingiProvider;
 
@@ -46,16 +47,20 @@ namespace NzbDrone.Core.ImportLists
             return base.GetDefaultDefinitions().Where(d => !IsHidden(d));
         }
 
-        // StashDB lists stay StashDB-only, so they're left out while scenes come from TPDB.
+        // Scene lists stay on the source they can read, so they're left out when the other source is active.
         private bool IsHidden(ImportListDefinition definition)
         {
-            if (_configService.WhisparrSceneMetadataSource != SceneMetadataType.Tpdb)
-            {
-                return false;
-            }
+            var sceneSource = _configService.WhisparrSceneMetadataSource;
 
-            return _providers.Any(p => p is IStashDbImportList &&
-                                       p.GetType().Name.Equals(definition.Implementation, StringComparison.InvariantCultureIgnoreCase));
+            return _providers.Any(p =>
+            {
+                if (!p.GetType().Name.Equals(definition.Implementation, StringComparison.InvariantCultureIgnoreCase))
+                {
+                    return false;
+                }
+
+                return sceneSource == SceneMetadataType.Tpdb ? p is IStashDbImportList : p is ITpdbImportList;
+            });
         }
 
         public override void SetProviderCharacteristics(IImportList provider, ImportListDefinition definition)

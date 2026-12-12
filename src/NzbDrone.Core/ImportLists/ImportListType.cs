@@ -6,6 +6,7 @@ namespace NzbDrone.Core.ImportLists
         StashDB,
         TMDB,
         Other,
-        Advanced
+        Advanced,
+        Tpdb
     }
 }

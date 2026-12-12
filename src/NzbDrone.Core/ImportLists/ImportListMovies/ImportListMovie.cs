@@ -44,6 +44,12 @@ namespace NzbDrone.Core.ImportLists.ImportListMovies
             set { MovieMetadata.Value.StashId = value; }
         }
 
+        public string TpdbId
+        {
+            get { return MovieMetadata.Value.TpdbId; }
+            set { MovieMetadata.Value.TpdbId = value; }
+        }
+
         public int Year
         {
             get { return MovieMetadata.Value.Year; }
