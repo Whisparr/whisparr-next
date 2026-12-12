@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
 using FFMpegCore;
 using FFMpegCore.Exceptions;
 using NLog;
@@ -38,6 +39,7 @@ namespace NzbDrone.Core.MediaFiles.MediaInfo
         private static readonly string[] HlgTransferFunctions = { "arib-std-b67" };
         private static readonly string[] PqTransferFunctions = { "smpte2084" };
         private static readonly string[] ValidHdrTransferFunctions = HlgTransferFunctions.Concat(PqTransferFunctions).ToArray();
+        private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMinutes(5);
 
         public VideoFileInfoReader(IDiskProvider diskProvider, IConfigService configService, ICacheManager cacheManager, Logger logger)
         {
@@ -77,12 +79,14 @@ namespace NzbDrone.Core.MediaFiles.MediaInfo
             {
                 _logger.Debug("Getting media info from {0}", filename);
 
-                var analysis = FFProbe.Analyse(filename, customArguments: "-probesize 50000000");
+                using var cts = new CancellationTokenSource(ProbeTimeout);
+
+                var analysis = FFProbe.AnalyseAsync(filename, customArguments: "-probesize 50000000", cancellationToken: cts.Token).GetAwaiter().GetResult();
                 var primaryVideoStream = GetPrimaryVideoStream(analysis);
 
                 if (analysis.PrimaryAudioStream?.ChannelLayout.IsNullOrWhiteSpace() ?? true)
                 {
-                    analysis = FFProbe.Analyse(filename, customArguments: "-probesize 150000000 -analyzeduration 150000000");
+                    analysis = FFProbe.AnalyseAsync(filename, customArguments: "-probesize 150000000 -analyzeduration 150000000", cancellationToken: cts.Token).GetAwaiter().GetResult();
                 }
 
                 var mediaInfoModel = new MediaInfoModel();
@@ -132,7 +136,7 @@ namespace NzbDrone.Core.MediaFiles.MediaInfo
                 {
                     var videoStreamIndex = analysis.VideoStreams.ToList().FindIndex(stream => stream.Index == primaryVideoStream?.Index);
 
-                    frames = FFProbe.GetFrames(filename, customArguments: $"-read_intervals \"%+#1\" -select_streams v:{(videoStreamIndex == -1 ? 0 : videoStreamIndex)}");
+                    frames = FFProbe.GetFramesAsync(filename, customArguments: $"-read_intervals \"%+#1\" -select_streams v:{(videoStreamIndex == -1 ? 0 : videoStreamIndex)}", cancellationToken: cts.Token).GetAwaiter().GetResult();
                 }
 
                 var streamSideData = primaryVideoStream?.SideData ?? new List<IReadOnlyDictionary<string, JsonNode>>().AsReadOnly();
@@ -173,7 +177,9 @@ namespace NzbDrone.Core.MediaFiles.MediaInfo
         {
             try
             {
-                var analysis = FFProbe.Analyse(filename);
+                using var cts = new CancellationTokenSource(ProbeTimeout);
+
+                var analysis = FFProbe.AnalyseAsync(filename, cancellationToken: cts.Token).GetAwaiter().GetResult();
 
                 return RoundDuration(analysis.Format.Duration);
             }
