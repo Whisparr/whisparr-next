@@ -21,6 +21,7 @@ namespace NzbDrone.Core.Test.ImportListTests.Tpdb
 
         private List<(int Page, int PerPage, TimeSpan RateLimit, string Query)> _requests;
         private List<string> _authorizationHeaders;
+        private List<string> _acceptHeaders;
         private int _reportedCount;
         private int _failFromRequest;
         private string _failureBody;
@@ -30,6 +31,7 @@ namespace NzbDrone.Core.Test.ImportListTests.Tpdb
         {
             _requests = new List<(int, int, TimeSpan, string)>();
             _authorizationHeaders = new List<string>();
+            _acceptHeaders = new List<string>();
             _failFromRequest = 0;
             _failureBody = null;
 
@@ -54,7 +56,8 @@ namespace NzbDrone.Core.Test.ImportListTests.Tpdb
         }
 
         [TestCase(60, 1000)]
-        [TestCase(120, 500)]
+        [TestCase(120, 600)]
+        [TestCase(100, 600)]
         [TestCase(30, 2000)]
         public void should_apply_the_configured_rate_limit_to_every_request(int requestsPerMinute, int expectedMilliseconds)
         {
@@ -104,6 +107,7 @@ namespace NzbDrone.Core.Test.ImportListTests.Tpdb
             CreateImport(100).Fetch();
 
             _authorizationHeaders.Should().NotBeEmpty().And.OnlyContain(h => h == "Bearer api-key");
+            _acceptHeaders.Should().NotBeEmpty().And.OnlyContain(h => h == "application/json");
         }
 
         [Test]
@@ -193,6 +197,7 @@ namespace NzbDrone.Core.Test.ImportListTests.Tpdb
 
             _requests.Add((page, perPage, request.RateLimit, request.Url.Query));
             _authorizationHeaders.Add(request.Headers.GetSingleValue("Authorization"));
+            _acceptHeaders.Add(request.Headers.GetSingleValue("Accept"));
 
             if (_failFromRequest > 0 && _requests.Count >= _failFromRequest)
             {

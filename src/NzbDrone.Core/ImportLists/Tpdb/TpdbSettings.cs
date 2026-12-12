@@ -74,7 +74,7 @@ namespace NzbDrone.Core.ImportLists.Tpdb
         [FieldDefinition(1, Label = "Limit", HelpText = "Limit the number of movies to get, values above 1000 are capped at 1000")]
         public int Limit { get; set; }
 
-        [FieldDefinition(2, Label = "Rate Limit", Unit = "requests/minute", HelpText = "ThePornDB allows 120 requests per minute per account across all connections. Keep this below 120 and leave room for other apps using the same account.")]
+        [FieldDefinition(2, Label = "Rate Limit", Unit = "requests/minute", HelpText = "ThePornDB allows 120 requests per minute per account and Cloudflare allows 20 requests per 10 seconds. Requests are spaced at least 600 ms apart (100/minute); lower this further if other apps use the same account.")]
         public int RateLimit { get; set; }
 
         [FieldDefinition(3, Label = "Sort", Type = FieldType.Select, SelectOptions = typeof(TpdbSort), HelpText = "Order the scenes are fetched in")]

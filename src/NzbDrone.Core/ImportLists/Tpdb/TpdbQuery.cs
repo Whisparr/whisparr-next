@@ -15,6 +15,7 @@ namespace NzbDrone.Core.ImportLists.Tpdb
         {
             var builder = requestBuilder.Create()
                 .SetHeader("Authorization", $"Bearer {settings.ApiKey}")
+                .SetHeader("Accept", "application/json")
                 .AddQueryParam("page", page)
                 .AddQueryParam("per_page", perPage)
                 .AddQueryParam("orderBy", SortValue((TpdbSort)settings.Sort));
