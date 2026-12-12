@@ -9,7 +9,7 @@ namespace NzbDrone.Core.MediaFiles.Events
         public MovieFile MovieFile { get; private set; }
         public string OriginalPath { get; private set; }
 
-        // Relative to the movie's folder before the rename, which may have moved
+        // Relative to the movie folder before the rename; the folder itself may have moved
         public string OriginalRelativePath { get; private set; }
 
         public MovieFileRenamedEvent(Movie movie, MovieFile movieFile, string originalPath, string originalRelativePath)
