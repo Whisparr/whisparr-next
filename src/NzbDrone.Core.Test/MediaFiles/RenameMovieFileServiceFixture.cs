@@ -6,6 +6,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.Commands;
@@ -470,6 +471,10 @@ namespace NzbDrone.Core.Test.MediaFiles
         {
             _movie.Path = @"C:\media\movie1".AsOsAgnostic();
 
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+
             Mocker.GetMock<IMovieService>()
                   .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
                   .Returns(new List<Movie> { _movie });
@@ -522,6 +527,23 @@ namespace NzbDrone.Core.Test.MediaFiles
 
             var preview = Subject.GetRenamePreviews(new List<int> { _movie.Id }).Should().ContainSingle().Subject;
             preview.NewPath.Should().Be("Money Shot (2011) [Remux-1080p].avi");
+        }
+
+        [Test]
+        public void should_not_preserve_part_suffixes_when_multi_file_movies_are_disabled()
+        {
+            GivenStackedFilesWithPreviewNaming();
+
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(false);
+
+            var previews = Subject.GetRenamePreviews(new List<int> { _movie.Id });
+
+            // Without the setting the suffix is not preserved, so both parts
+            // map onto the same name (Rename Files would then skip the collision).
+            previews.Should().HaveCount(2);
+            previews.Should().OnlyContain(p => p.NewPath == "Money Shot (2011) [Remux-1080p].avi");
         }
     }
 }

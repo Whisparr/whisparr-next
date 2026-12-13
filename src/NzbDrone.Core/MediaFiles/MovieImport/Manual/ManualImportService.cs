@@ -636,9 +636,10 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             // Read once, not per file: a flat folder's unmapped backlog can be thousands of rows
             Dictionary<string, List<MovieFile>> unmappedByPath = null;
 
-            // Untracked files are grouped per movie so a multi-file stack can be
-            // imported as one set; anything else keeps the old per-file import.
-            var pendingUntracked = new List<(ManualImportFile File, LocalMovie LocalMovie)>();
+            // Grouped imports happen after the loop: a multi-file stack must be
+            // decided and cleared as one set, while everything else keeps the
+            // old per-file import.
+            var pending = new List<(ManualImportFile File, LocalMovie LocalMovie, TrackedDownload Tracked)>();
 
             for (var i = 0; i < message.Files.Count; i++)
             {
@@ -704,24 +705,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     _localMovieFormatCalculator.UpdateMovieCustomFormats(localMovie);
 
                     // TODO: Cleanup non-tracked downloads
-                    var importDecision = new ImportDecision(localMovie);
-
-                    if (trackedDownload == null)
-                    {
-                        pendingUntracked.Add((file, localMovie));
-                    }
-                    else
-                    {
-                        var importResult = _importApprovedMovie.Import(new List<ImportDecision> { importDecision }, true, trackedDownload.DownloadItem, message.ImportMode).First();
-
-                        imported.Add(importResult);
-
-                        importedTrackedDownload.Add(new ManuallyImportedFile
-                        {
-                            TrackedDownload = trackedDownload,
-                            ImportResult = importResult
-                        });
-                    }
+                    pending.Add((file, localMovie, trackedDownload));
 
                     // Check if movie is in the scene layout, then cleanup the unmapped file
                     if (!movie.MovieMetadata.Value.ItemType.UsesSceneLayout())
@@ -750,16 +734,18 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 }
             }
 
-            foreach (var movieGroup in pendingUntracked.GroupBy(i => i.LocalMovie.Movie.Id).ToList())
+            foreach (var movieGroup in pending.GroupBy(i => i.LocalMovie.Movie.Id).ToList())
             {
                 _logger.ProgressTrace("Manually importing {0} files for movie {1}", movieGroup.Count(), movieGroup.Key);
 
-                // Files already inside the movie folder are tracked already; importing
-                // them again would recycle the in-place file before moving it back.
-                var alreadyThere = movieGroup.Where(i => i.LocalMovie.ExistingFile).ToList();
-                var fresh = movieGroup.Where(i => !i.LocalMovie.ExistingFile).ToList();
+                // Files already inside the movie folder are imported in place,
+                // exactly as before, so existing mappings keep working.
+                foreach (var item in movieGroup.Where(i => i.Tracked == null && i.LocalMovie.ExistingFile).ToList())
+                {
+                    imported.AddRange(_importApprovedMovie.Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, false, null, message.ImportMode));
+                }
 
-                imported.AddRange(alreadyThere.Select(i => new ImportResult(new ImportDecision(i.LocalMovie), "Movie has already been imported")));
+                var fresh = movieGroup.Where(i => i.Tracked == null && !i.LocalMovie.ExistingFile).ToList();
 
                 // Only files sharing one stripped base are a stack and share one
                 // import; anything else keeps the old per-file upgrades.
@@ -780,6 +766,47 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                         foreach (var item in items)
                         {
                             imported.AddRange(_importApprovedMovie.Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, true, null, message.ImportMode));
+                        }
+                    }
+                }
+
+                // A tracked download may itself be a stack: group it the same way so
+                // the parts don't delete each other through per-file upgrades.
+                foreach (var downloadGroup in movieGroup.Where(i => i.Tracked != null).GroupBy(i => new { i.File.DownloadId, StackKey = MovieMultiPartHelper.GetStackKey(i.LocalMovie.Path) }).ToList())
+                {
+                    var items = downloadGroup.ToList();
+                    var downloadItem = items.First().Tracked.DownloadItem;
+                    var isStack = items.Count > 1 &&
+                                  _configService.AllowMultiFileMovies &&
+                                  movieGroup.First().LocalMovie.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
+
+                    if (isStack)
+                    {
+                        var decisions = items.Select(i => new ImportDecision(i.LocalMovie)).ToList();
+
+                        foreach (var importResult in _importApprovedMovie.Import(decisions, true, downloadItem, message.ImportMode))
+                        {
+                            imported.Add(importResult);
+                            importedTrackedDownload.Add(new ManuallyImportedFile
+                            {
+                                TrackedDownload = items.First().Tracked,
+                                ImportResult = importResult
+                            });
+                        }
+                    }
+                    else
+                    {
+                        foreach (var item in items)
+                        {
+                            var importResult = _importApprovedMovie.Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, true, item.Tracked.DownloadItem, message.ImportMode).First();
+
+                            imported.Add(importResult);
+
+                            importedTrackedDownload.Add(new ManuallyImportedFile
+                            {
+                                TrackedDownload = item.Tracked,
+                                ImportResult = importResult
+                            });
                         }
                     }
                 }

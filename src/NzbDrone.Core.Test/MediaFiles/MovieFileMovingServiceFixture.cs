@@ -156,5 +156,24 @@ namespace NzbDrone.Core.Test.MediaFiles
 
             destination.Should().EndWith("Money Shot (2011) [Unknown].mkv");
         }
+
+        [Test]
+        public void should_not_append_suffix_for_an_ordinary_movie_file_when_allowed()
+        {
+            var file = Path.Combine(_folder, "Some.Movie.2011.1080p.mkv").AsOsAgnostic();
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFiles(It.IsAny<string>(), It.IsAny<bool>()))
+                  .Returns(new[] { file });
+
+            string destination = null;
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, dest, _, _) => destination = dest);
+
+            Subject.MoveMovieFile(GivenMovieFile("Some.Movie.2011.1080p.mkv"), GivenPart("Some.Movie.2011.1080p.mkv"));
+
+            destination.Should().EndWith("Money Shot (2011) [Unknown].mkv");
+        }
     }
 }

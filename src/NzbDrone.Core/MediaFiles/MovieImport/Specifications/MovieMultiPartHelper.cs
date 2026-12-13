@@ -15,7 +15,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             new Regex(@"(?<!^)(?<identifier>[ _.-]*(?:cd|dvd|p(?:(?:ar)?t)?|dis[ck])[ _.-]*[a-d]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout),
         };
 
-        public static IReadOnlyList<Regex> Regexes => MultiPartRegex;
+        public static IReadOnlyList<Regex> Regexes { get; } = Array.AsReadOnly(MultiPartRegex);
 
         public static bool IsMultiPartPath(string path)
         {

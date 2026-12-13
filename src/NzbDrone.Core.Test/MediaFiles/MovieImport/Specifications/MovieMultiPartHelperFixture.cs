@@ -53,10 +53,18 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
             var whisparr = new[] { @"/downloads/Complete/whisparr/Some.Movie.2011.1080p.mkv" };
             var top10 = new[] { "Top.10.Babes.mkv" };
             var ordinary = new[] { "somemovie.avi" };
+            var stepdad = new[] { "Brazzers - 2024-01-05 - Stepdad Caught Me.mp4" };
+            var stabbin = new[] { "Captain Stabbin.mkv" };
+            var deep2 = new[] { "Deep 2.mkv" };
+            var webdl = new[] { "Some.Movie.2020.1080p60.WEB.mkv" };
 
             MovieMultiPartHelper.IsStackedFile(whisparr, whisparr[0]).Should().BeFalse();
             MovieMultiPartHelper.IsStackedFile(top10, top10[0]).Should().BeFalse();
             MovieMultiPartHelper.IsStackedFile(ordinary, ordinary[0]).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(stepdad, stepdad[0]).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(stabbin, stabbin[0]).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(deep2, deep2[0]).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(webdl, webdl[0]).Should().BeFalse();
         }
 
         [Test]

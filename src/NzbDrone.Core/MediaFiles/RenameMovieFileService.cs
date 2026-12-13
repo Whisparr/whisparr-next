@@ -7,6 +7,7 @@ using NzbDrone.Common;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
@@ -32,7 +33,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IMovieService _movieService;
         private readonly IMediaFileService _mediaFileService;
         private readonly IMoveMovieFiles _movieFileMover;
-        private readonly IEventAggregator _eventAggregator;
+        private readonly IConfigService _configService;        private readonly IEventAggregator _eventAggregator;
         private readonly IBuildFileNames _filenameBuilder;
         private readonly IDiskProvider _diskProvider;
         private readonly IBuildMoviePaths _buildMoviePaths;
@@ -49,6 +50,7 @@ namespace NzbDrone.Core.MediaFiles
                                       IBuildMoviePaths buildMoviePaths,
                                       IRootFolderService rootFolderService,
                                       ISceneFolderLayout sceneFolderLayout,
+                                      IConfigService configService,
                                       Logger logger)
         {
             _sceneFolderLayout = sceneFolderLayout;
@@ -60,6 +62,7 @@ namespace NzbDrone.Core.MediaFiles
             _diskProvider = diskProvider;
             _buildMoviePaths = buildMoviePaths;
             _rootFolderService = rootFolderService;
+            _configService = configService;
             _logger = logger;
         }
 
@@ -145,6 +148,14 @@ namespace NzbDrone.Core.MediaFiles
 
         private IEnumerable<RenameMovieFilePreview> GetPreviews(Movie movie, List<MovieFile> files)
         {
+            var stackedKeys = files.GroupBy(f => MovieMultiPartHelper.GetStackKey(Path.GetFileName(f.RelativePath)))
+                                   .Where(g => g.Count() > 1)
+                                   .Select(g => g.Key)
+                                   .ToHashSet();
+
+            var keepSuffix = _configService.AllowMultiFileMovies &&
+                             movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
+
             foreach (var file in files)
             {
                 var movieFilePath = Path.Combine(movie.Path, file.RelativePath);
@@ -155,7 +166,12 @@ namespace NzbDrone.Core.MediaFiles
                 }
 
                 var newName = _filenameBuilder.BuildFileName(movie, file);
-                newName = MovieMultiPartHelper.WithPreservedPartSuffix(Path.GetFileName(movieFilePath), newName);
+
+                if (keepSuffix && stackedKeys.Contains(MovieMultiPartHelper.GetStackKey(Path.GetFileName(file.RelativePath))))
+                {
+                    newName = MovieMultiPartHelper.WithPreservedPartSuffix(Path.GetFileName(file.RelativePath), newName);
+                }
+
                 var newPath = _filenameBuilder.BuildFilePath(movie, newName, Path.GetExtension(movieFilePath));
 
                 if (!movieFilePath.PathEquals(newPath, StringComparison.Ordinal))

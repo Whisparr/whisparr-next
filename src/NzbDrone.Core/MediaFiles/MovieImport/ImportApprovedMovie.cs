@@ -311,7 +311,6 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
         {
             return _configService.AllowMultiFileMovies &&
                    localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie &&
-                   localMovie?.Movie != null &&
                    stackedKeys.Contains((localMovie.Movie.Id, MovieMultiPartHelper.GetStackKey(localMovie.Path)));
         }
     }
