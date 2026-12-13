@@ -36,18 +36,30 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
                 return false;
             }
 
+            // The part token is the last match: earlier tokens can also match the
+            // pattern ("Money.Shot.2011.DVD9.cd1.avi" contains "dvd9" first), and
+            // every part of a stack must get its own suffix.
             foreach (var regex in MultiPartRegex)
             {
-                var match = regex.Match(path);
-                if (match.Success)
-                {
-                    var identifier = match.Groups["identifier"].Value.Trim(' ', '.', '-', '_');
+                var matches = regex.Matches(path);
 
-                    if (!string.IsNullOrWhiteSpace(identifier))
-                    {
-                        suffix = identifier.ToLowerInvariant();
-                        return true;
-                    }
+                if (matches.Count == 0)
+                {
+                    continue;
+                }
+
+                var identifier = matches[matches.Count - 1].Groups["identifier"].Value;
+
+                if (string.IsNullOrWhiteSpace(identifier))
+                {
+                    continue;
+                }
+
+                suffix = Regex.Replace(identifier, "[ _.-]+", string.Empty).ToLowerInvariant();
+
+                if (!string.IsNullOrWhiteSpace(suffix))
+                {
+                    return true;
                 }
             }
 

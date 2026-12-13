@@ -20,8 +20,15 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
 
         [TestCase("Bad Boys (2006) part1.mkv", "part1")]
         [TestCase("Bad Boys (2006) - PT2.mkv", "pt2")]
-        [TestCase("blah blah - cd 1.mvk", "cd 1")]
+        [TestCase("blah blah - cd 1.mvk", "cd1")]
         [TestCase("jiggly-mshot-cd1.avi", "cd1")]
+        [TestCase("Money.Shot.2011.DVD9.cd1.avi", "cd1")]
+        [TestCase("Money.Shot.2011.DVD9.cd2.avi", "cd2")]
+        [TestCase("Movie.2011.DVD5.CD1.avi", "cd1")]
+        [TestCase("Movie.2020.1080p60.WEB.part1.mkv", "part1")]
+        [TestCase("Movie.2020.1080p60.WEB.part2.mkv", "part2")]
+        [TestCase("Movie.Disc.1.Part.1.mkv", "part1")]
+        [TestCase("Movie.Disc.1.Part.2.mkv", "part2")]
         public void should_extract_part_suffix(string path, string expected)
         {
             MovieMultiPartHelper.TryGetPartSuffix(path, out var suffix).Should().BeTrue();
@@ -78,6 +85,24 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
 
             MovieMultiPartHelper.IsStackedFile(files, files[0]).Should().BeTrue();
             MovieMultiPartHelper.IsStackedFile(files, files[1]).Should().BeTrue();
+        }
+
+        [Test]
+        public void should_treat_parts_with_earlier_matching_tokens_as_stacked_with_distinct_suffixes()
+        {
+            var dvd9 = new[] { "Money.Shot.2011.DVD9.cd1.avi", "Money.Shot.2011.DVD9.cd2.avi" };
+            var dvd5 = new[] { "Movie.2011.DVD5.CD1.avi", "Movie.2011.DVD5.CD2.avi" };
+            var p60 = new[] { "Movie.2020.1080p60.WEB.part1.mkv", "Movie.2020.1080p60.WEB.part2.mkv" };
+            var disc = new[] { "Movie.Disc.1.Part.1.mkv", "Movie.Disc.1.Part.2.mkv" };
+
+            foreach (var files in new[] { dvd9, dvd5, p60, disc })
+            {
+                MovieMultiPartHelper.IsStackedFile(files, files[0]).Should().BeTrue();
+                MovieMultiPartHelper.IsStackedFile(files, files[1]).Should().BeTrue();
+                MovieMultiPartHelper.TryGetPartSuffix(files[0], out var first).Should().BeTrue();
+                MovieMultiPartHelper.TryGetPartSuffix(files[1], out var second).Should().BeTrue();
+                first.Should().NotBe(second);
+            }
         }
 
         [TestCase("jiggly-mshot-cd1.avi", "Money Shot (2011) [Unknown]", "Money Shot (2011) [Unknown] - cd1")]

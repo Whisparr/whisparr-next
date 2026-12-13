@@ -33,7 +33,8 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IMovieService _movieService;
         private readonly IMediaFileService _mediaFileService;
         private readonly IMoveMovieFiles _movieFileMover;
-        private readonly IConfigService _configService;        private readonly IEventAggregator _eventAggregator;
+        private readonly IConfigService _configService;
+        private readonly IEventAggregator _eventAggregator;
         private readonly IBuildFileNames _filenameBuilder;
         private readonly IDiskProvider _diskProvider;
         private readonly IBuildMoviePaths _buildMoviePaths;
