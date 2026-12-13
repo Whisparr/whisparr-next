@@ -275,7 +275,7 @@ namespace NzbDrone.Core.MediaFiles
             try
             {
                 siblings = _mediaFileService.GetFilesByMovie(movie.Id)
-                                            .Select(f => f.RelativePath)
+                                            .Select(f => Path.GetFileName(f.RelativePath))
                                             .ToArray();
             }
             catch (Exception ex)
