@@ -40,22 +40,17 @@ namespace NzbDrone.Core.Test.ImportListTests.Tpdb
             result.Errors.Any(e => e.PropertyName == nameof(settings.RateLimit)).Should().Be(!expectedIsValid);
         }
 
-        [TestCase(null, true)]
-        [TestCase("", true)]
-        [TestCase("70", true)]
-        [TestCase("70, 71", true)]
-        [TestCase("Octavia Red", false)]
-        [TestCase("70, nope", false)]
-        [TestCase("0", false)]
-        [TestCase("-1", false)]
-        public void tag_ids_should_validate(string tags, bool expectedIsValid)
+        [TestCase(0, false)]
+        [TestCase(1, true)]
+        [TestCase(100, true)]
+        public void limit_should_validate(int limit, bool expectedIsValid)
         {
-            var settings = new TpdbSettings { ApiKey = "valid-api-key", Tags = tags };
+            var settings = new TpdbSettings { ApiKey = "valid-api-key", Limit = limit };
 
             var result = settings.Validate();
 
             result.IsValid.Should().Be(expectedIsValid);
-            result.Errors.Any(e => e.PropertyName == nameof(settings.Tags)).Should().Be(!expectedIsValid);
+            result.Errors.Any(e => e.PropertyName == nameof(settings.Limit)).Should().Be(!expectedIsValid);
         }
     }
 }
