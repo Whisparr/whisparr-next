@@ -258,7 +258,21 @@ namespace NzbDrone.Core.Movies
                 .Join<Movie, MovieMetadata>((m, p) => m.MovieMetadataId == p.Id)
                 .Where<MovieMetadata>(x => x.ItemType == itemType && x.Year == year);
 
-            return PagedQuery(builder).AsList();
+            var profiles = _profileRepository.All().ToDictionary(x => x.Id);
+
+            // Release decisions dereference the profile, so fall back the way All() does
+            // when a movie points at a profile that no longer exists, rather than leave it null.
+            var fallbackProfile = profiles.Values.FirstOrDefault(x => x.Fallback) ?? profiles.Values.FirstOrDefault();
+
+            return _database.QueryJoined<Movie, MovieMetadata>(
+                builder,
+                (movie, metadata) =>
+                {
+                    movie.MovieMetadata = metadata;
+                    movie.QualityProfile = profiles.TryGetValue(movie.QualityProfileId, out var profile) ? profile : fallbackProfile;
+
+                    return movie;
+                }).AsList();
         }
 
         public List<Movie> GetByPerformerForeignId(string performerForeignId)

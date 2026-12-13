@@ -76,6 +76,31 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
         }
 
         [Test]
+        public void should_load_quality_profile_when_finding_movie_by_year()
+        {
+            var profile = GivenProfile();
+            var movie = GivenTitledMovie(profile.Id, "Regression Test Movie", ItemType.Movie);
+
+            var result = Subject.FindByYear(ItemType.Movie, 2020).Should().ContainSingle().Which;
+
+            result.Id.Should().Be(movie.Id);
+            result.QualityProfile.Should().NotBeNull();
+            result.QualityProfile.Id.Should().Be(profile.Id);
+        }
+
+        [Test]
+        public void should_fall_back_to_a_quality_profile_when_finding_movie_by_year_with_missing_profile()
+        {
+            var profile = GivenProfile();
+            GivenTitledMovie(profile.Id + 100, "Orphaned Profile Movie", ItemType.Movie);
+
+            var result = Subject.FindByYear(ItemType.Movie, 2020).Should().ContainSingle().Which;
+
+            result.QualityProfile.Should().NotBeNull();
+            result.QualityProfile.Id.Should().Be(profile.Id);
+        }
+
+        [Test]
         public void should_load_movie_file_on_paged()
         {
             var profile = GivenProfile();
