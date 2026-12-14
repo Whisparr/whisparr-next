@@ -127,7 +127,7 @@ namespace NzbDrone.Core.MediaFiles
             {
                 var movieFiles = _mediaFileService.GetFilesByMovie(movie.Id);
                 _logger.ProgressInfo("Renaming movie files for {0}", movie.Title);
-                var renamedFiles = RenameFiles(movieFiles, movie);
+                var renamedFiles = RenameFiles(movieFiles, movie, movieFiles);
                 _logger.ProgressInfo("{0} movie files renamed for {1}", renamedFiles.Count, movie.Title);
             }
 
@@ -149,10 +149,7 @@ namespace NzbDrone.Core.MediaFiles
 
         private IEnumerable<RenameMovieFilePreview> GetPreviews(Movie movie, List<MovieFile> files)
         {
-            var stackedKeys = files.GroupBy(f => MovieMultiPartHelper.GetStackKey(Path.GetFileName(f.RelativePath)))
-                                   .Where(g => g.Count() > 1 && MovieMultiPartHelper.HasDistinctPartSuffixes(g.Select(f => Path.GetFileName(f.RelativePath))))
-                                   .Select(g => g.Key)
-                                   .ToHashSet();
+            var stackedKeys = MovieMultiPartHelper.GetStackedKeys(files.Select(f => Path.GetFileName(f.RelativePath)));
 
             var keepSuffix = _configService.AllowMultiFileMovies &&
                              movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
@@ -202,9 +199,16 @@ namespace NzbDrone.Core.MediaFiles
             }
         }
 
-        private List<RenamedMovieFile> RenameFiles(List<MovieFile> movieFiles, Movie movie)
+        private List<RenamedMovieFile> RenameFiles(List<MovieFile> movieFiles, Movie movie, List<MovieFile> storedFiles = null)
         {
             var renamed = new List<RenamedMovieFile>();
+
+            // Resolved from the stored names once, like the previews: each rename
+            // updates the database, so re-reading it mid-loop would no longer see
+            // the parts as one stack. All stored files are used so renaming a subset
+            // of a stack still keeps its suffixes.
+            storedFiles ??= LoadStoredFiles(movie, movieFiles);
+            var stackedKeys = MovieMultiPartHelper.GetStackedKeys(storedFiles.Select(f => Path.GetFileName(f.RelativePath)));
 
             foreach (var movieFile in movieFiles)
             {
@@ -214,7 +218,7 @@ namespace NzbDrone.Core.MediaFiles
                 try
                 {
                     _logger.Debug("Renaming movie file: {0}", movieFile);
-                    _movieFileMover.MoveMovieFile(movieFile, movie, true);
+                    _movieFileMover.MoveMovieFile(movieFile, movie, true, stackedKeys);
 
                     var path = _buildMoviePaths.BuildPath(movie, false);
                     if (path != null)
@@ -264,6 +268,28 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             return renamed;
+        }
+
+        // The files being renamed are the fallback: the query above should not
+        // fail, but if it does the rename still proceeds instead of aborting,
+        // and a full rename still resolves the same stacks as the previews.
+        private List<MovieFile> LoadStoredFiles(Movie movie, List<MovieFile> movieFiles)
+        {
+            try
+            {
+                var storedFiles = _mediaFileService.GetFilesByMovie(movie.Id);
+
+                if (storedFiles != null && storedFiles.Count != 0)
+                {
+                    return storedFiles;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Unable to list tracked files for {0}", movie);
+            }
+
+            return movieFiles;
         }
 
         private void RemoveOldFolders(List<RenamedMovieFile> renamed, Movie movie)
