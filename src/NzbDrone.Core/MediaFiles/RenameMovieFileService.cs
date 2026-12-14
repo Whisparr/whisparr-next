@@ -127,7 +127,7 @@ namespace NzbDrone.Core.MediaFiles
             {
                 var movieFiles = _mediaFileService.GetFilesByMovie(movie.Id);
                 _logger.ProgressInfo("Renaming movie files for {0}", movie.Title);
-                var renamedFiles = RenameFiles(movieFiles, movie);
+                var renamedFiles = RenameFiles(movieFiles, movie, movieFiles);
                 _logger.ProgressInfo("{0} movie files renamed for {1}", renamedFiles.Count, movie.Title);
             }
 
@@ -199,7 +199,7 @@ namespace NzbDrone.Core.MediaFiles
             }
         }
 
-        private List<RenamedMovieFile> RenameFiles(List<MovieFile> movieFiles, Movie movie)
+        private List<RenamedMovieFile> RenameFiles(List<MovieFile> movieFiles, Movie movie, List<MovieFile> storedFiles = null)
         {
             var renamed = new List<RenamedMovieFile>();
 
@@ -207,7 +207,7 @@ namespace NzbDrone.Core.MediaFiles
             // updates the database, so re-reading it mid-loop would no longer see
             // the parts as one stack. All stored files are used so renaming a subset
             // of a stack still keeps its suffixes.
-            var storedFiles = _mediaFileService.GetFilesByMovie(movie.Id) ?? movieFiles;
+            storedFiles ??= LoadStoredFiles(movie, movieFiles);
             var stackedKeys = MovieMultiPartHelper.GetStackedKeys(storedFiles.Select(f => Path.GetFileName(f.RelativePath)));
 
             foreach (var movieFile in movieFiles)
@@ -268,6 +268,28 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             return renamed;
+        }
+
+        // The files being renamed are the fallback: the query above should not
+        // fail, but if it does the rename still proceeds instead of aborting,
+        // and a full rename still resolves the same stacks as the previews.
+        private List<MovieFile> LoadStoredFiles(Movie movie, List<MovieFile> movieFiles)
+        {
+            try
+            {
+                var storedFiles = _mediaFileService.GetFilesByMovie(movie.Id);
+
+                if (storedFiles != null && storedFiles.Count != 0)
+                {
+                    return storedFiles;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Unable to list tracked files for {0}", movie);
+            }
+
+            return movieFiles;
         }
 
         private void RemoveOldFolders(List<RenamedMovieFile> renamed, Movie movie)

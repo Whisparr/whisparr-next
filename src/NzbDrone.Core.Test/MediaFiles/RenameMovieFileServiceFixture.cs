@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -542,6 +543,10 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().HaveCount(2);
             destinations.Should().Contain(d => d.EndsWith(" - cd1.avi"));
             destinations.Should().Contain(d => d.EndsWith(" - cd2.avi"));
+
+            // The files were already loaded, so the stored names are not queried again
+            Mocker.GetMock<IMediaFileService>()
+                  .Verify(v => v.GetFilesByMovie(_movie.Id), Times.Once());
         }
 
         [Test]
@@ -558,6 +563,33 @@ namespace NzbDrone.Core.Test.MediaFiles
             Subject.Execute(new RenameFilesCommand(_movie.Id, new List<int> { files[1].Id }));
 
             destinations.Should().ContainSingle().Which.Should().EndWith(" - cd2.avi");
+        }
+
+        [Test]
+        public void should_keep_part_suffixes_when_stored_files_cannot_be_loaded()
+        {
+            GivenStackedFilesWithPreviewNaming();
+            var destinations = GivenRealMover();
+
+            var files = new List<MovieFile>
+            {
+                new MovieFile { Id = 1, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd1.avi" },
+                new MovieFile { Id = 2, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd2.avi" }
+            };
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(files);
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovie(_movie.Id))
+                  .Throws(new InvalidOperationException("database unavailable"));
+
+            Subject.Execute(new RenameFilesCommand(_movie.Id, new List<int> { 1, 2 }));
+
+            destinations.Should().HaveCount(2);
+            destinations.Should().Contain(d => d.EndsWith(" - cd1.avi"));
+            destinations.Should().Contain(d => d.EndsWith(" - cd2.avi"));
         }
 
         // Uses the real mover so the database update between the moves is visible
