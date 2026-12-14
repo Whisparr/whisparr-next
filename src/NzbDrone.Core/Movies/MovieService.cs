@@ -46,6 +46,8 @@ namespace NzbDrone.Core.Movies
         Movie FindScene(ParsedMovieInfo parsedMovieInfo, bool interactiveSearch = false, SearchCriteriaBase searchCriteria = null);
         List<Movie> GetByStudioForeignId(string studioForeignId);
         Movie FindFuzzyMovieByYear(string title, int year);
+        Movie FindFuzzyMovieByTitle(string title, Movie candidate);
+        List<Movie> FindMoviesByTitleSuffix(string title);
         List<Movie> GetByPerformerForeignId(string performerForeignId);
         Movie FindByPath(string path);
         Dictionary<int, string> AllMoviePaths();
@@ -1216,9 +1218,7 @@ namespace NzbDrone.Core.Movies
                 }
 
                 // Prefer the pipeline's pre-cleaned title; fall back to cleaning Title if CleanTitle was never populated (e.g. a movie added without a metadata refresh).
-                var cleanCandidate = !string.IsNullOrWhiteSpace(movie.CleanTitle)
-                    ? movie.CleanTitle.CleanMovieTitle().StripSpaces()
-                    : movie.Title?.CleanMovieTitle().StripSpaces();
+                var cleanCandidate = GetNormalizedCleanTitle(movie);
 
                 if (string.IsNullOrWhiteSpace(cleanCandidate))
                 {
@@ -1254,6 +1254,123 @@ namespace NzbDrone.Core.Movies
 
             _logger.Trace("{0}: Returning fuzzy matched movie [{1} - {2}] with score {3}", methodName, highest.Movie.Title, highest.Movie.ForeignId, highest.Score);
             return highest.Movie;
+        }
+
+        /// <summary>Matches a release title against one candidate movie, for a search scoped to that movie.</summary>
+        /// <remarks>
+        /// Two checks, in order of strictness. First a structural one: the candidate's title must be
+        /// present whole-word at the end of the release title, which is what a leading studio or
+        /// network tag leaves behind (whisparr/whisparr-next#181) - exact-title matching fails on the
+        /// leading words alone, and a release with no year never reaches the year-gated fuzzy pass.
+        /// If the structure does not hold, the configured fuzzy threshold and the sequel-number guard
+        /// of <see cref="FindFuzzyMovieByYear"/> apply to a similarity score, so near-miss titles can
+        /// still match.
+        /// </remarks>
+        public Movie FindFuzzyMovieByTitle(string title, Movie candidate)
+        {
+            var methodName = "FindFuzzyMovieByTitle";
+            if (candidate == null || title.IsNullOrWhiteSpace())
+            {
+                return null;
+            }
+
+            if (IsWholeWordSuffix(title, candidate.Title))
+            {
+                _logger.Debug("{0}: [{1}] ends with the whole title of [{2}]", methodName, title, candidate);
+                return candidate;
+            }
+
+            var threshold = _configService.WhisparrFuzzyTitleMatchingThreshold;
+            if (threshold < 70)
+            {
+                _logger.Trace("{0}: Fuzzy match disabled with a threshold of {1}", methodName, threshold);
+                return null;
+            }
+
+            // A sequel scores ~95 against its predecessor, so the trailing number decides, exactly as in FindFuzzyMovieByYear.
+            if (GetSequelToken(title) != GetSequelToken(candidate.Title))
+            {
+                _logger.Trace("{0}: Skipping [{1}] - sequel number does not match the release", methodName, candidate.ToString());
+                return null;
+            }
+
+            var normalizedTitle = title.CleanMovieTitle().StripSpaces();
+            var cleanCandidate = GetNormalizedCleanTitle(candidate);
+
+            if (normalizedTitle.IsNullOrWhiteSpace() || cleanCandidate.IsNullOrWhiteSpace())
+            {
+                return null;
+            }
+
+            var score = FuzzySharp.Fuzz.Ratio(normalizedTitle, cleanCandidate);
+            _logger.Debug("{0}: Matching [{1}] to movie [{2}]: {3}%", methodName, normalizedTitle, candidate, score);
+
+            return score >= threshold ? candidate : null;
+        }
+
+        /// <summary>Finds library movies whose title is a whole-word suffix of the given release title.</summary>
+        /// <remarks>
+        /// The RSS counterpart of the structural check in <see cref="FindFuzzyMovieByTitle"/>: with no
+        /// search criteria there is no movie to scope to, so the library is scanned. The database is
+        /// narrowed to rows whose clean title ends with the release's last word - a necessary condition
+        /// for a word-suffix match - and the rows that survive are validated in C# and loaded in full
+        /// by id, the pattern dateless scene matching uses. Scenes and JAV are excluded; this serves
+        /// movie releases only. Callers decide between several matches; the most specific (longest)
+        /// title is the usual winner.
+        /// </remarks>
+        public List<Movie> FindMoviesByTitleSuffix(string title)
+        {
+            var normalizedTitle = title.NormalizeEpisodeTitle();
+            if (normalizedTitle.IsNullOrWhiteSpace())
+            {
+                return new List<Movie>();
+            }
+
+            var lastWord = normalizedTitle.Substring(normalizedTitle.LastIndexOf(' ') + 1);
+
+            var ids = _movieRepository.GetMovieTitlesEndingWith(lastWord)
+                                      .Where(m => m.ItemType == ItemType.Movie)
+                                      .Where(m => IsWholeWordSuffix(normalizedTitle, m.Title))
+                                      .Select(m => m.Id)
+                                      .ToList();
+
+            return _movieRepository.GetExisting(ids);
+        }
+
+        /// <summary>True when the movie title's words appear, in order, at the end of the release title.</summary>
+        /// <remarks>
+        /// Both sides go through NormalizeEpisodeTitle, the same normalization the dateless scene
+        /// matching uses, so punctuation, case and "&amp;/and" agree between them. The match must start
+        /// on a word boundary: "arx evolved" is not found at the end of "emma marx evolved", only
+        /// "marx evolved" is.
+        /// </remarks>
+        private static bool IsWholeWordSuffix(string releaseTitle, string movieTitle)
+        {
+            var release = releaseTitle.NormalizeEpisodeTitle();
+            var movie = movieTitle.NormalizeEpisodeTitle();
+
+            if (movie.Length == 0 || release.Length < movie.Length)
+            {
+                return false;
+            }
+
+            if (!release.EndsWith(movie, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            // An exact equality is a whole-word suffix; otherwise the character before the match must
+            // not extend the first matched word, so "x evolved" is not found inside "emmax evolved".
+            return release.Length == movie.Length || !char.IsLetterOrDigit(release[release.Length - movie.Length - 1]);
+        }
+
+        /// <summary>The movie's title in the normalized, space-stripped form used for fuzzy comparison.</summary>
+        /// <remarks>Prefer the pipeline's pre-cleaned title; fall back to cleaning Title if CleanTitle was never populated (e.g. a movie added without a metadata refresh).</remarks>
+        private static string GetNormalizedCleanTitle(Movie movie)
+        {
+            return !string.IsNullOrWhiteSpace(movie.CleanTitle)
+                ? movie.CleanTitle.CleanMovieTitle().StripSpaces()
+                : movie.Title?.CleanMovieTitle().StripSpaces();
         }
 
         /// <summary>Extracts the trailing sequel/volume number from a title, normalizing roman numerals to their arabic value.</summary>

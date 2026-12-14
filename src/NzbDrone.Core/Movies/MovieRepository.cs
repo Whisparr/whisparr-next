@@ -59,6 +59,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> SearchMovies(string cleanTitle, string foreignId);
         List<MovieTitleMatch> SearchMovieTitles(string cleanTitle, string foreignId);
         List<MovieTitleMatch> GetStudioTitles(string studioForeignId);
+        List<MovieTitleMatch> GetMovieTitlesEndingWith(string lastWord);
         List<Movie> GetExisting(List<int> ids);
     }
 
@@ -689,6 +690,23 @@ namespace NzbDrone.Core.Movies
                 "FROM \"Movies\" JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
                 "WHERE \"MovieMetadata\".\"StudioForeignId\" = @StudioForeignId",
                 new { StudioForeignId = studioForeignId }).ToList();
+        }
+
+        // A release that leads with the studio name keeps the movie's title at the end of its own
+        // (whisparr/whisparr-next#181), so the last word of the release title is also the last word
+        // of the movie's. Narrow to the rows whose clean title ends with it - a necessary condition
+        // for a whole-word suffix match - reading only the title columns like GetStudioTitles. The
+        // rows that survive are validated in C# and loaded in full by id. An empty clean title
+        // would turn the LIKE into '%' and match every row.
+        public List<MovieTitleMatch> GetMovieTitlesEndingWith(string lastWord)
+        {
+            using var conn = _database.OpenConnection();
+
+            return conn.Query<MovieTitleMatch>(
+                "SELECT \"Movies\".\"Id\", \"MovieMetadata\".\"Title\", \"MovieMetadata\".\"CleanTitle\", \"MovieMetadata\".\"ItemType\", \"MovieMetadata\".\"ForeignId\", \"MovieMetadata\".\"Code\" " +
+                "FROM \"Movies\" JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
+                "WHERE \"MovieMetadata\".\"CleanTitle\" <> '' AND \"MovieMetadata\".\"CleanTitle\" LIKE @Pattern",
+                new { Pattern = "%" + lastWord }).ToList();
         }
 
         // Unlike Get(ids), leaves out ids deleted since they were read instead of throwing
