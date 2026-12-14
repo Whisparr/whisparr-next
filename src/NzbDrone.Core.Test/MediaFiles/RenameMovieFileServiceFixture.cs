@@ -544,9 +544,9 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().Contain(d => d.EndsWith(" - cd1.avi"));
             destinations.Should().Contain(d => d.EndsWith(" - cd2.avi"));
 
-            // The files were already loaded, so the stored names are not queried again
+            // The files are loaded once to rename and once to resolve the stacks
             Mocker.GetMock<IMediaFileService>()
-                  .Verify(v => v.GetFilesByMovie(_movie.Id), Times.Once());
+                  .Verify(v => v.GetFilesByMovie(_movie.Id), Times.Exactly(2));
         }
 
         [Test]
@@ -590,6 +590,8 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().HaveCount(2);
             destinations.Should().Contain(d => d.EndsWith(" - cd1.avi"));
             destinations.Should().Contain(d => d.EndsWith(" - cd2.avi"));
+
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         // Uses the real mover so the database update between the moves is visible
