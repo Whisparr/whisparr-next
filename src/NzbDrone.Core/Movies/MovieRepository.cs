@@ -255,8 +255,13 @@ namespace NzbDrone.Core.Movies
 
         public List<Movie> FindByYear(ItemType itemType, int year)
         {
+            // Join the file the movie POINTS AT, not every file of the movie: a multi-file
+            // movie (#146) would otherwise come back once per file, and the identical
+            // duplicate candidates trip FindFuzzyMovieByYear's ambiguity margin
+            // (whisparr/whisparr-next#178).
             var builder = new SqlBuilder(_database.DatabaseType)
                 .Join<Movie, MovieMetadata>((m, p) => m.MovieMetadataId == p.Id)
+                .LeftJoin<Movie, MovieFile>((m, f) => m.MovieFileId == f.Id)
                 .Where<MovieMetadata>(x => x.ItemType == itemType && x.Year == year);
 
             var profiles = _profileRepository.All().ToDictionary(x => x.Id);
@@ -265,15 +270,24 @@ namespace NzbDrone.Core.Movies
             // when a movie points at a profile that no longer exists, rather than leave it null.
             var fallbackProfile = profiles.Values.FirstOrDefault(x => x.Fallback) ?? profiles.Values.FirstOrDefault();
 
-            return _database.QueryJoined<Movie, MovieMetadata>(
-                builder,
-                (movie, metadata) =>
+            // Decision specs read MovieFile.Quality/ReleaseGroup, never MediaInfo, so the file
+            // columns are selected explicitly without the ~7KB MediaInfo blob that rides along
+            // on every fuzzy-match attempt (whisparr/whisparr-next#178).
+            var sql = builder
+                .Select($"\"{_table}\".*, \"MovieMetadata\".*, {_pagedMovieFileColumns}")
+                .AddSelectTemplate(typeof(Movie));
+
+            return _database.Query<Movie, MovieMetadata, MovieFile, Movie>(
+                sql.RawSql,
+                (movie, metadata, file) =>
                 {
                     movie.MovieMetadata = metadata;
+                    movie.MovieFile = file;
                     movie.QualityProfile = profiles.TryGetValue(movie.QualityProfileId, out var profile) ? profile : fallbackProfile;
 
                     return movie;
-                }).AsList();
+                },
+                sql.Parameters).ToList();
         }
 
         public List<Movie> GetByPerformerForeignId(string performerForeignId)
