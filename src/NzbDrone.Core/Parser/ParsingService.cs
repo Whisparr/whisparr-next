@@ -192,6 +192,14 @@ namespace NzbDrone.Core.Parser
                     result = TryGetMovieByFuzzyYear(parsedMovieInfo, searchCriteria);
                 }
 
+                // A release without a reliable year never reaches the year-gated pass above. A leading
+                // studio or network tag leaves the full movie title intact at the end of the release
+                // title, so match on that structure instead of the leading words (#181).
+                if (result == null)
+                {
+                    result = TryGetMovieByTitleSuffix(parsedMovieInfo, searchCriteria);
+                }
+
                 if (result == null)
                 {
                     _logger.Debug($"No matching movie for titles '{string.Join(", ", parsedMovieInfo.MovieTitles)} ({parsedMovieInfo.Year})'");
@@ -266,6 +274,65 @@ namespace NzbDrone.Core.Parser
             }
 
             return new FindMovieResult(movie, MovieMatchType.FuzzyTitle);
+        }
+
+        /// <summary>
+        /// Fallback for releases whose title carries a leading studio or network tag and no reliable
+        /// year, so the year-gated fuzzy pass never runs for them (whisparr/whisparr-next#181). The
+        /// movie's full title survives whole-word at the end of the release title, so the match is
+        /// made on that structure rather than on the leading words.
+        /// </summary>
+        /// <remarks>
+        /// From a search the candidate set is the movie searched for, so the structural suffix check
+        /// (with the fuzzy threshold behind it) is accepted directly. From RSS sync or a release push
+        /// there are no criteria to scope to: the library is scanned and the most specific (longest)
+        /// title wins, a tie between equally long titles being ambiguous. The match is reported as
+        /// FuzzyTitle so CompletedDownloadService holds it for manual import unless it arrived from
+        /// an interactive search.
+        /// </remarks>
+        private FindMovieResult TryGetMovieByTitleSuffix(ParsedMovieInfo parsedMovieInfo, SearchCriteriaBase searchCriteria)
+        {
+            var title = parsedMovieInfo.PrimaryMovieTitle;
+            if (title.IsNullOrWhiteSpace())
+            {
+                return null;
+            }
+
+            if (searchCriteria?.Movie != null)
+            {
+                var movie = searchCriteria.Movie;
+                if (movie.MovieMetadata?.Value.ItemType != ItemType.Movie)
+                {
+                    return null;
+                }
+
+                var matched = _movieService.FindFuzzyMovieByTitle(title, movie);
+                if (matched != null)
+                {
+                    _logger.Debug("Matched [{0}] to movie [{1}] by title suffix or fuzzy title", title, matched);
+                    return new FindMovieResult(matched, MovieMatchType.FuzzyTitle);
+                }
+
+                return null;
+            }
+
+            var matches = _movieService.FindMoviesByTitleSuffix(title);
+            if (matches == null || matches.Count == 0)
+            {
+                return null;
+            }
+
+            var longestLength = matches.Max(m => m.CleanTitle?.Length ?? 0);
+            var longest = matches.Where(m => (m.CleanTitle?.Length ?? 0) == longestLength).ToList();
+
+            if (longest.Count > 1)
+            {
+                _logger.Debug("Ambiguous title suffix match for [{0}] among {1} equally long candidates", title, longest.Count);
+                return null;
+            }
+
+            _logger.Debug("Matched [{0}] to movie [{1}] by title suffix", title, longest[0]);
+            return new FindMovieResult(longest[0], MovieMatchType.FuzzyTitle);
         }
 
         private static FindMovieResult TryGetMovieBySearchCriteria(ParsedMovieInfo parsedMovieInfo, string imdbId, int tmdbId, SearchCriteriaBase searchCriteria)
