@@ -100,6 +100,73 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             result.QualityProfile.Id.Should().Be(profile.Id);
         }
 
+        // whisparr/whisparr-next#178: decision specs read subject.Movie.MovieFile, so the
+        // fuzzy-year candidates must carry the file the movie points at.
+        [Test]
+        public void should_load_movie_file_when_finding_movie_by_year()
+        {
+            var profile = GivenProfile();
+            var movie = GivenTitledMovieWithFile(profile.Id, "Fuzzy Year Movie", ItemType.Movie, Quality.HDTV720p);
+
+            var result = Subject.FindByYear(ItemType.Movie, 2020).Should().ContainSingle().Which;
+
+            result.Id.Should().Be(movie.Id);
+            result.MovieFile.Should().NotBeNull();
+            result.MovieFile.Id.Should().Be(movie.MovieFileId);
+            result.MovieFile.Quality.Quality.Id.Should().Be(Quality.HDTV720p.Id);
+            result.QualityProfile.Should().NotBeNull();
+        }
+
+        [Test]
+        public void should_not_load_movie_file_when_finding_movie_by_year_and_movie_has_none()
+        {
+            var profile = GivenProfile();
+            GivenTitledMovie(profile.Id, "Fileless Movie", ItemType.Movie);
+
+            var result = Subject.FindByYear(ItemType.Movie, 2020).Should().ContainSingle().Which;
+
+            result.MovieFile.Should().BeNull();
+        }
+
+        // The file columns exclude MediaInfo, the ~7KB ffprobe blob no decision spec reads.
+        [Test]
+        public void should_not_load_media_info_when_finding_movie_by_year()
+        {
+            var profile = GivenProfile();
+            GivenTitledMovieWithFile(profile.Id, "Fuzzy Year Movie", ItemType.Movie, Quality.HDTV720p);
+
+            var result = Subject.FindByYear(ItemType.Movie, 2020).Should().ContainSingle().Which;
+
+            result.MovieFile.Should().NotBeNull();
+            result.MovieFile.MediaInfo.Should().BeNull();
+        }
+
+        // A multi-file movie (#146) must yield ONE candidate: joining every file of the movie
+        // (Movies.Id = MovieFiles.MovieId) would duplicate it, and the identical duplicate
+        // scores trip FindFuzzyMovieByYear's ambiguity margin (#178).
+        [Test]
+        public void should_return_a_single_candidate_for_a_multi_file_movie_when_finding_movie_by_year()
+        {
+            var profile = GivenProfile();
+            var movie = GivenTitledMovieWithFile(profile.Id, "Multi File Movie", ItemType.Movie, Quality.HDTV720p);
+
+            var secondFile = Db.Insert(Builder<MovieFile>.CreateNew()
+                .With(f => f.Id = 0)
+                .With(f => f.MovieId = movie.Id)
+                .With(f => f.Quality = new QualityModel(Quality.Bluray1080p))
+                .With(f => f.Languages = new List<Language> { Language.English })
+                .BuildNew());
+
+            var results = Subject.FindByYear(ItemType.Movie, 2020);
+
+            results.Should().ContainSingle();
+            results.Single().Id.Should().Be(movie.Id);
+
+            // The movie's own pointer wins: the referenced file is loaded, the sibling is not.
+            results.Single().MovieFile.Id.Should().Be(movie.MovieFileId);
+            results.Single().MovieFile.Id.Should().NotBe(secondFile.Id);
+        }
+
         [Test]
         public void should_load_movie_file_on_paged()
         {
@@ -592,6 +659,26 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             metadata.CleanTitle = title.CleanMovieTitle();
             metadata.ItemType = itemType;
             Db.Update(metadata);
+
+            return movie;
+        }
+
+        // Like GivenPagedMovieWithFile, both sides must point at each other, and the movie
+        // needs a title + ItemType to be found by FindByYear.
+        private Movie GivenTitledMovieWithFile(int qualityProfileId, string title, ItemType itemType, Quality quality)
+        {
+            var movie = GivenTitledMovie(qualityProfileId, title, itemType);
+
+            var movieFile = Db.Insert(Builder<MovieFile>.CreateNew()
+                .With(f => f.Id = 0)
+                .With(f => f.MovieId = movie.Id)
+                .With(f => f.Quality = new QualityModel(quality))
+                .With(f => f.Languages = new List<Language> { Language.English })
+                .With(f => f.MediaInfo = new MediaInfoModel { RawStreamData = "{ \"streams\": [] }", VideoFormat = "h264" })
+                .BuildNew());
+
+            movie.MovieFileId = movieFile.Id;
+            Subject.Update(movie);
 
             return movie;
         }
