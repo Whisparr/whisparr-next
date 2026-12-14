@@ -41,16 +41,6 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
             _configServiceMock.SetupGet(c => c.WhisparrFuzzyTitleMatchingThreshold).Returns(80);
         }
 
-        private static Movie CreateMovie(string title, int id = 0)
-        {
-            var movie = new Movie { Id = id, Title = title };
-
-            // Populate CleanTitle exactly as AddMovieService and SkyHookProxy do, so these tests exercise the branch production actually takes rather than the Title fallback.
-            movie.MovieMetadata.Value.CleanTitle = title.CleanMovieTitle();
-
-            return movie;
-        }
-
         [Test]
         public void Should_match_movie_whose_title_is_a_whole_word_suffix_of_the_release()
         {
@@ -233,6 +223,16 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
             var result = _movieService.FindFuzzyMovieByTitle("   ", movie);
 
             Assert.That(result, Is.Null);
+        }
+
+        private static Movie CreateMovie(string title, int id = 0)
+        {
+            var movie = new Movie { Id = id, Title = title };
+
+            // Populate CleanTitle exactly as AddMovieService and SkyHookProxy do, so these tests exercise the branch production actually takes rather than the Title fallback.
+            movie.MovieMetadata.Value.CleanTitle = title.CleanMovieTitle();
+
+            return movie;
         }
     }
 }

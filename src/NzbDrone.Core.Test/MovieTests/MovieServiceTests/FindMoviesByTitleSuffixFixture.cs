@@ -36,16 +36,6 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
                 NzbDroneLogger.GetLogger(typeof(MovieService)));
         }
 
-        private static MovieTitleMatch TitleMatch(int id, string title, ItemType itemType)
-        {
-            return new MovieTitleMatch { Id = id, Title = title, ItemType = itemType };
-        }
-
-        private static Movie Movie(int id, string title)
-        {
-            return new Movie { Id = id, Title = title };
-        }
-
         [Test]
         public void Should_return_the_movie_whose_title_is_a_whole_word_suffix_of_the_release()
         {
@@ -132,6 +122,16 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
             Assert.That(result, Is.Empty);
 
             _movieRepositoryMock.Verify(r => r.GetMovieTitlesEndingWith(It.IsAny<string>()), Times.Never);
+        }
+
+        private static MovieTitleMatch TitleMatch(int id, string title, ItemType itemType)
+        {
+            return new MovieTitleMatch { Id = id, Title = title, ItemType = itemType };
+        }
+
+        private static Movie Movie(int id, string title)
+        {
+            return new Movie { Id = id, Title = title };
         }
     }
 }

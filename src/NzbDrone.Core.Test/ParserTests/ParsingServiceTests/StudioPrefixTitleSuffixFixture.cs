@@ -41,20 +41,6 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
             };
         }
 
-        private void GivenInteractiveMatch(Movie movie)
-        {
-            Mocker.GetMock<IMovieService>()
-                  .Setup(s => s.FindFuzzyMovieByTitle(It.IsAny<string>(), It.IsAny<Movie>()))
-                  .Returns(movie);
-        }
-
-        private void GivenLibraryMatches(params Movie[] movies)
-        {
-            Mocker.GetMock<IMovieService>()
-                  .Setup(s => s.FindMoviesByTitleSuffix(It.IsAny<string>()))
-                  .Returns(movies.ToList());
-        }
-
         [Test]
         public void should_match_studio_prefixed_release_to_the_movie_searched_for()
         {
@@ -206,6 +192,20 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
 
             Mocker.GetMock<IMovieService>()
                   .Verify(v => v.FindMoviesByTitleSuffix(It.IsAny<string>()), Times.Never());
+        }
+
+        private void GivenInteractiveMatch(Movie movie)
+        {
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindFuzzyMovieByTitle(It.IsAny<string>(), It.IsAny<Movie>()))
+                  .Returns(movie);
+        }
+
+        private void GivenLibraryMatches(params Movie[] movies)
+        {
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindMoviesByTitleSuffix(It.IsAny<string>()))
+                  .Returns(movies.ToList());
         }
     }
 }
