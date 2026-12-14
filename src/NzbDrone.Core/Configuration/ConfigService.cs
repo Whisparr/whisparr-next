@@ -109,6 +109,13 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("AutoUnmonitorPreviouslyDownloadedMovies", value); }
         }
 
+        public bool AllowMultiFileMovies
+        {
+            get { return GetValueBoolean("AllowMultiFileMovies", false); }
+
+            set { SetValue("AllowMultiFileMovies", value); }
+        }
+
         public int Retention
         {
             get { return GetValueInt("Retention", 0); }

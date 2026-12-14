@@ -4,7 +4,9 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
+using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Test.Framework;
 using NzbDrone.Test.Common;
@@ -155,6 +157,85 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
 
             Subject.IsSatisfiedBy(new LocalMovie { Path = part1 }, null).Accepted.Should().BeTrue();
             Subject.IsSatisfiedBy(new LocalMovie { Path = part2 }, null).Accepted.Should().BeFalse();
+        }
+
+        private LocalMovie GivenLocalMovie(ItemType itemType, string path)
+        {
+            var movie = new Movie
+            {
+                MovieMetadata = new MovieMetadata { ItemType = itemType }
+            };
+
+            return new LocalMovie
+            {
+                Path = path.AsOsAgnostic(),
+                Movie = movie
+            };
+        }
+
+        private void GivenMultiPartFolder(string first, string second)
+        {
+            var filePaths = new[] { first.AsOsAgnostic(), second.AsOsAgnostic() };
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFiles(filePaths[0].GetParentPath(), false))
+                  .Returns(filePaths);
+        }
+
+        private void GivenAllowMultiFileMovies(bool allowed)
+        {
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(allowed);
+        }
+
+        [Test]
+        public void should_reject_multi_part_files_for_movies_when_disabled()
+        {
+            GivenAllowMultiFileMovies(false);
+            var localMovie = GivenLocalMovie(ItemType.Movie, @"C:\Test\Downloaded\Bad Boys (2006) part1.mkv");
+            GivenMultiPartFolder(@"C:\Test\Downloaded\Bad Boys (2006) part1.mkv", @"C:\Test\Downloaded\Bad Boys (2006) part2.mkv");
+
+            Subject.IsSatisfiedBy(localMovie, null).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_accept_multi_part_files_for_movies_when_allowed()
+        {
+            GivenAllowMultiFileMovies(true);
+            var localMovie = GivenLocalMovie(ItemType.Movie, @"C:\Test\Downloaded\Bad Boys (2006) part1.mkv");
+            GivenMultiPartFolder(@"C:\Test\Downloaded\Bad Boys (2006) part1.mkv", @"C:\Test\Downloaded\Bad Boys (2006) part2.mkv");
+
+            Subject.IsSatisfiedBy(localMovie, null).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_reject_multi_part_files_for_scenes_even_when_allowed()
+        {
+            GivenAllowMultiFileMovies(true);
+            var localMovie = GivenLocalMovie(ItemType.Scene, @"C:\Test\Downloaded\Bad Boys (2006) part1.mkv");
+            GivenMultiPartFolder(@"C:\Test\Downloaded\Bad Boys (2006) part1.mkv", @"C:\Test\Downloaded\Bad Boys (2006) part2.mkv");
+
+            Subject.IsSatisfiedBy(localMovie, null).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_reject_multi_part_files_for_jav_even_when_allowed()
+        {
+            GivenAllowMultiFileMovies(true);
+            var localMovie = GivenLocalMovie(ItemType.Jav, @"C:\Test\Downloaded\Bad Boys (2006) part1.mkv");
+            GivenMultiPartFolder(@"C:\Test\Downloaded\Bad Boys (2006) part1.mkv", @"C:\Test\Downloaded\Bad Boys (2006) part2.mkv");
+
+            Subject.IsSatisfiedBy(localMovie, null).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_reject_multi_part_files_when_movie_is_unknown_even_when_allowed()
+        {
+            GivenAllowMultiFileMovies(true);
+            GivenMultiPartFolder(@"C:\Test\Downloaded\Bad Boys (2006) part1.mkv", @"C:\Test\Downloaded\Bad Boys (2006) part2.mkv");
+
+            Subject.IsSatisfiedBy(new LocalMovie { Path = @"C:\Test\Downloaded\Bad Boys (2006) part1.mkv".AsOsAgnostic() }, null).Accepted.Should().BeFalse();
         }
     }
 }

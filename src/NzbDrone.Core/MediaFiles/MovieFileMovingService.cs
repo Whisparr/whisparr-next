@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using NLog;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.EnsureThat;
@@ -7,6 +8,7 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.MediaFiles.MovieImport;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Organizer;
@@ -35,6 +37,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IRootFolderService _rootFolderService;
         private readonly IEventAggregator _eventAggregator;
         private readonly IConfigService _configService;
+        private readonly IMediaFileService _mediaFileService;
         private readonly Logger _logger;
 
         public MovieFileMovingService(IUpdateMovieFileService updateMovieFileService,
@@ -48,6 +51,7 @@ namespace NzbDrone.Core.MediaFiles
                                 IRootFolderService rootFolderService,
                                 IEventAggregator eventAggregator,
                                 IConfigService configService,
+                                IMediaFileService mediaFileService,
                                 Logger logger)
         {
             _updateMovieFileService = updateMovieFileService;
@@ -61,12 +65,14 @@ namespace NzbDrone.Core.MediaFiles
             _rootFolderService = rootFolderService;
             _eventAggregator = eventAggregator;
             _configService = configService;
+            _mediaFileService = mediaFileService;
             _logger = logger;
         }
 
         public MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false)
         {
             var newFileName = _buildFileNames.BuildFileName(movie, movieFile);
+            newFileName = PreservePartSuffix(movieFile, movie, newFileName);
             var path = movie.Path;
             if (renameFolder)
             {
@@ -92,6 +98,7 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
+            newFileName = AppendPartSuffixForStack(localMovie, newFileName);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -110,6 +117,7 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
+            newFileName = AppendPartSuffixForStack(localMovie, newFileName);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -194,6 +202,93 @@ namespace NzbDrone.Core.MediaFiles
         private void EnsureMovieFolder(MovieFile movieFile, LocalMovie localMovie, string filePath)
         {
             EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
+        }
+
+        // Adds a part suffix for a newly imported stack member. Gated on the setting,
+        // the movie type, a file-name match (never the whole source path, which
+        // over-matches folder names like ".../whisparr/..."), and a real sibling
+        // part in the same folder.
+        private string AppendPartSuffixForStack(LocalMovie localMovie, string newFileName)
+        {
+            if (!_configService.AllowMultiFileMovies ||
+                localMovie?.Movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie ||
+                string.IsNullOrWhiteSpace(localMovie?.Path))
+            {
+                return newFileName;
+            }
+
+            var fileName = Path.GetFileName(localMovie.Path);
+
+            if (!MovieMultiPartHelper.TryGetPartSuffix(fileName, out _))
+            {
+                return newFileName;
+            }
+
+            string folder;
+            try
+            {
+                folder = localMovie.Path.GetParentPath();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Unable to determine parent folder for {0}", localMovie.Path);
+                return newFileName;
+            }
+
+            string[] siblings;
+            try
+            {
+                siblings = _diskProvider.GetFiles(folder, false).ToArray();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Unable to list folder {0} for multi-part check", folder);
+                return newFileName;
+            }
+
+            if (!MovieMultiPartHelper.IsStackedFile(siblings, localMovie.Path))
+            {
+                return newFileName;
+            }
+
+            return MovieMultiPartHelper.WithPreservedPartSuffix(fileName, newFileName);
+        }
+
+        // Keeps an existing part suffix when renaming, so the parts of a stack
+        // never collapse onto one name. Only applies with the setting on, to movies,
+        // and when another tracked file shares the same stripped base; plain files
+        // (including lookalikes like "s1.mp4") pass through untouched.
+        private string PreservePartSuffix(MovieFile movieFile, Movie movie, string newFileName)
+        {
+            if (!_configService.AllowMultiFileMovies ||
+                movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie)
+            {
+                return newFileName;
+            }
+
+            var currentName = Path.GetFileName(movieFile?.RelativePath) ??
+                              Path.GetFileName(movieFile?.Path) ??
+                              string.Empty;
+
+            var siblings = Array.Empty<string>();
+
+            try
+            {
+                siblings = _mediaFileService.GetFilesByMovie(movie.Id)
+                                            .Select(f => Path.GetFileName(f.RelativePath))
+                                            .ToArray();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Unable to list tracked files for {0}", movie);
+            }
+
+            if (!MovieMultiPartHelper.IsStackedFile(siblings, currentName))
+            {
+                return newFileName;
+            }
+
+            return MovieMultiPartHelper.WithPreservedPartSuffix(currentName, newFileName);
         }
 
         private void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath)

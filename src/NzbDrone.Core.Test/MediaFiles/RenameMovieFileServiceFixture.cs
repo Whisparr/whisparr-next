@@ -6,6 +6,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.Commands;
@@ -481,6 +482,104 @@ namespace NzbDrone.Core.Test.MediaFiles
         {
             Mocker.GetMock<IMoveMovieFiles>()
                   .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie, true));
+        }
+
+        private void GivenStackedFilesWithPreviewNaming()
+        {
+            _movie.Path = @"C:\media\movie1".AsOsAgnostic();
+
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(new List<Movie> { _movie });
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(new List<MovieFile>
+                  {
+                      new MovieFile { Id = 1, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd1.avi" },
+                      new MovieFile { Id = 2, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd2.avi" }
+                  });
+
+            Mocker.GetMock<IBuildFileNames>()
+                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false))
+                  .Returns("Money Shot (2011) [Remux-1080p]");
+
+            Mocker.GetMock<IBuildFileNames>()
+                  .Setup(s => s.BuildFilePath(It.IsAny<Movie>(), It.IsAny<string>(), It.IsAny<string>()))
+                  .Returns<Movie, string, string>((m, name, ext) => Path.Combine(m.Path, name + ext));
+
+            Mocker.GetMock<IBuildMoviePaths>()
+                  .Setup(s => s.BuildPath(It.IsAny<Movie>(), It.IsAny<bool>()))
+                  .Returns<Movie, bool>((m, _) => m.Path);
+        }
+
+        [Test]
+        public void should_keep_part_suffixes_distinct_when_renaming_a_stack()
+        {
+            GivenStackedFilesWithPreviewNaming();
+
+            var previews = Subject.GetRenamePreviews(new List<int> { _movie.Id });
+
+            previews.Should().HaveCount(2);
+            previews.Select(p => p.NewPath).Should().OnlyHaveUniqueItems();
+            previews.Should().Contain(p => p.NewPath.EndsWith(" - cd1.avi"));
+            previews.Should().Contain(p => p.NewPath.EndsWith(" - cd2.avi"));
+        }
+
+        [Test]
+        public void should_not_add_a_part_suffix_when_renaming_without_one()
+        {
+            GivenStackedFilesWithPreviewNaming();
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(new List<MovieFile>
+                  {
+                      new MovieFile { Id = 1, MovieId = _movie.Id, RelativePath = "Money Shot (2011).avi" }
+                  });
+
+            var preview = Subject.GetRenamePreviews(new List<int> { _movie.Id }).Should().ContainSingle().Subject;
+            preview.NewPath.Should().Be("Money Shot (2011) [Remux-1080p].avi");
+        }
+
+        [Test]
+        public void should_not_preserve_part_suffixes_when_multi_file_movies_are_disabled()
+        {
+            GivenStackedFilesWithPreviewNaming();
+
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(false);
+
+            var previews = Subject.GetRenamePreviews(new List<int> { _movie.Id });
+
+            // Without the setting the suffix is not preserved, so both parts
+            // map onto the same name (Rename Files would then skip the collision).
+            previews.Should().HaveCount(2);
+            previews.Should().OnlyContain(p => p.NewPath == "Money Shot (2011) [Remux-1080p].avi");
+        }
+
+        [Test]
+        public void should_not_preserve_colliding_suffixes_when_renaming()
+        {
+            GivenStackedFilesWithPreviewNaming();
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(new List<MovieFile>
+                  {
+                      new MovieFile { Id = 1, MovieId = _movie.Id, RelativePath = "Movie.2011.CD1.DVD5.avi" },
+                      new MovieFile { Id = 2, MovieId = _movie.Id, RelativePath = "Movie.2011.CD2.DVD5.avi" }
+                  });
+
+            var previews = Subject.GetRenamePreviews(new List<int> { _movie.Id });
+
+            previews.Should().HaveCount(2);
+            previews.Should().OnlyContain(p => !p.NewPath.Contains(" - cd") && !p.NewPath.Contains(" - dvd"));
         }
     }
 }

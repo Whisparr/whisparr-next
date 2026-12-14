@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using FluentAssertions;
 using Moq;
@@ -470,6 +471,260 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             Mocker.GetMock<IMediaFileRepository>().Verify(v => v.Delete(rowA), Times.Once());
             Mocker.GetMock<IMediaFileRepository>().Verify(v => v.Delete(rowB), Times.Once());
             Mocker.GetMock<IMediaFileRepository>().Verify(v => v.Delete(other), Times.Never());
+        }
+
+        [Test]
+        public void should_import_untracked_files_in_per_movie_batches()
+        {
+            var movieA = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var movieB = new Movie { Id = 4, Path = @"C:\Test\Movies\B".AsOsAgnostic() };
+            var batches = new List<List<ImportDecision>>();
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movieA.Id)).Returns(movieA);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movieB.Id)).Returns(movieB);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => batches.Add(d))
+                  .Returns(new List<ImportResult>());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv", MovieId = movieA.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\Bad.Boys.2006.part2.mkv", MovieId = movieA.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\b1.mp4", MovieId = movieB.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            batches.Should().HaveCount(2);
+            batches.Should().ContainSingle(b => b.Count == 2 && b.All(d => d.LocalMovie.Movie.Id == movieA.Id));
+            batches.Should().ContainSingle(b => b.Count == 1 && b.All(d => d.LocalMovie.Movie.Id == movieB.Id));
+        }
+
+        [Test]
+        public void should_import_each_file_separately_when_not_a_stack_even_when_allowed()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var calls = 0;
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => calls++)
+                  .Returns(new List<ImportResult>());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = @"C:\Test\Unsorted\a1.mp4", MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\a2.mp4", MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            calls.Should().Be(2);
+        }
+
+        [Test]
+        public void should_import_colliding_suffix_files_separately_even_when_allowed()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var calls = new List<int>();
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => calls.Add(d.Count))
+                  .Returns(new List<ImportResult>());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = @"C:\Test\Unsorted\Movie.2011.CD1.DVD5.avi", MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\Movie.2011.CD2.DVD5.avi", MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            calls.Should().BeEquivalentTo(new[] { 1, 1 });
+        }
+
+        [Test]
+        public void should_import_in_place_files_without_upgrade_even_when_allowed()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var calls = new List<(int Count, bool NewDownload)>();
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, nd, _, _) => calls.Add((d.Count, nd)))
+                  .Returns<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => d.Select(x => new ImportResult(x)).ToList());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = Path.Combine(movie.Path, "a1.mp4"), MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = Path.Combine(movie.Path, "a2.mp4"), MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            calls.Should().BeEquivalentTo<(int Count, bool NewDownload)>(new[] { (1, false), (1, false) });
+        }
+
+        [Test]
+        public void should_import_in_place_scene_files_without_upgrade_even_when_allowed()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Scenes".AsOsAgnostic() };
+            movie.MovieMetadata.Value.ItemType = ItemType.Scene;
+            var calls = new List<(int Count, bool NewDownload)>();
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, nd, _, _) => calls.Add((d.Count, nd)))
+                  .Returns<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => d.Select(x => new ImportResult(x)).ToList());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = Path.Combine(movie.Path, "a1.mp4"), MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            calls.Should().BeEquivalentTo<(int Count, bool NewDownload)>(new[] { (1, false) });
+        }
+
+        private TrackedDownload GivenTrackedDownload(string downloadId)
+        {
+            var item = new DownloadClientItem
+            {
+                DownloadId = downloadId,
+                OutputPath = new OsPath(@"C:\Test\Unsorted\Job".AsOsAgnostic())
+            };
+
+            var tracked = new TrackedDownload
+            {
+                DownloadItem = item,
+                ImportItem = item,
+                RemoteMovie = new RemoteMovie()
+            };
+
+            Mocker.GetMock<ITrackedDownloadService>()
+                  .Setup(s => s.Find(downloadId))
+                  .Returns(tracked);
+
+            return tracked;
+        }
+
+        [Test]
+        public void should_import_tracked_stack_in_a_single_call_when_allowed()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var calls = new List<List<ImportDecision>>();
+            GivenTrackedDownload("dl1");
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => calls.Add(d))
+                  .Returns<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => d.Select(x => new ImportResult(x)).ToList());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv", MovieId = movie.Id, DownloadId = "dl1", Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\Bad.Boys.2006.part2.mkv", MovieId = movie.Id, DownloadId = "dl1", Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            calls.Should().ContainSingle();
+            calls[0].Should().HaveCount(2);
+        }
+
+        [Test]
+        public void should_import_tracked_files_separately_when_not_a_stack()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var calls = new List<List<ImportDecision>>();
+            GivenTrackedDownload("dl1");
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => calls.Add(d))
+                  .Returns<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => d.Select(x => new ImportResult(x)).ToList());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = @"C:\Test\Unsorted\a1.mp4", MovieId = movie.Id, DownloadId = "dl1", Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\a2.mp4", MovieId = movie.Id, DownloadId = "dl1", Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            calls.Should().HaveCount(2);
         }
     }
 }

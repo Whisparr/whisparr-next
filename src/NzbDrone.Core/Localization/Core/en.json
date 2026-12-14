@@ -89,6 +89,8 @@
   "AllowedHostsWildcardHealthCheckMessage": "Allowed Hosts is set to '*', {appName} will accept requests for any hostname. Replace it with the hostnames used to reach {appName} in General settings to restrict which hostnames can be used.",
   "AllowHardcodedSubs": "Allow Hardcoded Subs",
   "AllowHardcodedSubsHelpText": "Detected hardcoded subs will be automatically downloaded",
+  "AllowMultiFileMovies": "Allow Multi-File Movies",
+  "AllowMultiFileMoviesHelpText": "Allow multiple video files to be imported for a single movie (e.g. cd1/cd2, part1/part2 stacks for Jellyfin/Plex). Only applies to movies, scenes always import one file per scene",
   "AllPerformersHiddenDueToFilter": "All performers are hidden due to applied filter.",
   "AllResultsHiddenFilter": "All results are hidden by the applied filter",
   "AllScannedItemsMapped": "All scanned items have been mapped to scenes",

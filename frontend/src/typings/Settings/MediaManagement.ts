@@ -1,4 +1,5 @@
 export default interface MediaManagement {
+  allowMultiFileMovies: boolean;
   autoUnmonitorPreviouslyDownloadedMovies: boolean;
   recycleBin: string;
   recycleBinCleanupDays: number;

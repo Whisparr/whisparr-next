@@ -341,6 +341,22 @@ function MediaManagement() {
                   />
                 </FormGroup>
               ) : null}
+
+              <FormGroup
+                advancedSettings={showAdvancedSettings}
+                isAdvanced={true}
+                size={sizes.MEDIUM}
+              >
+                <FormLabel>{translate('AllowMultiFileMovies')}</FormLabel>
+
+                <FormInputGroup
+                  type={inputTypes.CHECK}
+                  name="allowMultiFileMovies"
+                  helpText={translate('AllowMultiFileMoviesHelpText')}
+                  onChange={handleInputChange}
+                  {...settings.allowMultiFileMovies}
+                />
+              </FormGroup>
             </FieldSet>
 
             <FieldSet legend={translate('FileManagement')}>
