@@ -84,9 +84,36 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             return path;
         }
 
-        // True when the path shares its stripped base with another file in the set.
-        // The bare regexes over-match (the "pa" in ".../whisparr/...", the "p 10"
-        // in "Top.10.Babes.mkv"), so a lone match is never enough on its own.
+        // True when every member carries its own part suffix. Members without one
+        // count as empty, so a plain "Movie.avi" next to "Movie-cd2.avi" still
+        // stacks (their destinations differ), while two files with the same
+        // suffix — like a repeated download token, or a duplicated path — do not.
+        public static bool HasDistinctPartSuffixes(IEnumerable<string> paths)
+        {
+            var list = paths?.Where(p => !string.IsNullOrWhiteSpace(p)).ToList() ?? new List<string>();
+
+            if (list.Count < 2)
+            {
+                return false;
+            }
+
+            var suffixes = new List<string>();
+
+            foreach (var path in list)
+            {
+                TryGetPartSuffix(Path.GetFileNameWithoutExtension(path), out var suffix);
+                suffixes.Add(suffix ?? string.Empty);
+            }
+
+            return suffixes.Distinct(StringComparer.OrdinalIgnoreCase).Count() == suffixes.Count;
+        }
+
+        // True when the folder holds another part of the same stack: same stripped
+        // base, and every member carries its own part suffix (a missing suffix
+        // counts as empty, so an unmarked first part still groups with its stack).
+        // The suffix check is the guard: the bare regex alone over-matches
+        // ("Top.10.Babes.mkv" matches "p 10", ".../whisparr/..." matches "pa"),
+        // so neither check is sufficient on its own.
         public static bool IsStackedFile(IEnumerable<string> siblingFiles, string path)
         {
             if (string.IsNullOrWhiteSpace(path) || siblingFiles == null)
@@ -94,16 +121,10 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
                 return false;
             }
 
-            if (!IsMultiPartPath(path))
-            {
-                return false;
-            }
-
             var key = GetStackKey(path);
+            var group = siblingFiles.Where(f => !string.IsNullOrWhiteSpace(f) && GetStackKey(f).Equals(key, StringComparison.Ordinal)).ToList();
 
-            return siblingFiles.Where(f => !string.IsNullOrWhiteSpace(f))
-                               .Select(GetStackKey)
-                               .Count(k => k.Equals(key, StringComparison.Ordinal)) > 1;
+            return group.Count > 1 && HasDistinctPartSuffixes(group);
         }
 
         // Keeps an existing part suffix when a file is renamed, so the parts of a

@@ -158,6 +158,27 @@ namespace NzbDrone.Core.Test.MediaFiles
         }
 
         [Test]
+        public void should_not_append_suffix_when_siblings_share_a_colliding_suffix()
+        {
+            var folder = _folder.AsOsAgnostic();
+            var first = Path.Combine(folder, "Movie.2011.CD1.DVD5.avi");
+            var second = Path.Combine(folder, "Movie.2011.CD2.DVD5.avi");
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFiles(It.IsAny<string>(), It.IsAny<bool>()))
+                  .Returns(new[] { first, second });
+
+            string destination = null;
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, dest, _, _) => destination = dest);
+
+            Subject.MoveMovieFile(GivenMovieFile("Movie.2011.CD1.DVD5.avi"), GivenPart("Movie.2011.CD1.DVD5.avi"));
+
+            destination.Should().EndWith("Money Shot (2011) [Unknown].avi");
+        }
+
+        [Test]
         public void should_not_append_suffix_for_an_ordinary_movie_file_when_allowed()
         {
             var file = Path.Combine(_folder, "Some.Movie.2011.1080p.mkv").AsOsAgnostic();

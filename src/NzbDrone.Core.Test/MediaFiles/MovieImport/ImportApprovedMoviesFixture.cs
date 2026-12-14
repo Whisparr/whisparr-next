@@ -236,6 +236,39 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.MoveNewMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
         }
 
+        [Test]
+        public void should_not_clear_for_a_stack_whose_suffixes_collide()
+        {
+            GivenExistingFileOnDisk();
+            GivenAllowMultiFileMovies(true);
+
+            var movie = _approvedDecisions[0].LocalMovie.Movie;
+            movie.MovieMetadata.Value.ItemType = ItemType.Movie;
+
+            var first = new ImportDecision(
+                new LocalMovie
+                {
+                    Movie = movie,
+                    Path = Path.Combine(movie.Path, "Movie.2011.CD1.DVD5.avi"),
+                    Quality = new QualityModel(),
+                    ReleaseGroup = "DRONE"
+                });
+            var second = new ImportDecision(
+                new LocalMovie
+                {
+                    Movie = movie,
+                    Path = Path.Combine(movie.Path, "Movie.2011.CD2.DVD5.avi"),
+                    Quality = new QualityModel(),
+                    ReleaseGroup = "DRONE"
+                });
+
+            var result = Subject.Import(new List<ImportDecision> { first, second }, true);
+
+            result.Where(i => i.Result == ImportResultType.Imported).Should().HaveCount(1);
+            Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.ClearExistingMovieFiles(It.IsAny<Movie>()), Times.Never());
+            Mocker.GetMock<IUpgradeMediaFiles>().Verify(v => v.MoveNewMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
+        }
+
         private void GivenAllowMultiFileMovies(bool allowed)
         {
             Mocker.GetMock<IConfigService>()

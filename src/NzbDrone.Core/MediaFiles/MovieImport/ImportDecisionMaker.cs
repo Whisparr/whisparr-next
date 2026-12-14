@@ -133,16 +133,19 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             }).ToList();
 
             // Stacks are detected from the batch, not the bare regex: the pattern
-            // alone over-matches ("Top.10.Babes.mkv", ".../whisparr/...").
-            var stackCounts = newFiles.GroupBy(MovieMultiPartHelper.GetStackKey)
-                                      .ToDictionary(g => g.Key, g => g.Count());
+            // alone over-matches ("Top.10.Babes.mkv", ".../whisparr/..."), and only
+            // members with distinct part suffixes count as one.
+            var stackKeys = newFiles.GroupBy(MovieMultiPartHelper.GetStackKey)
+                                    .Where(group => group.Count() > 1 && MovieMultiPartHelper.HasDistinctPartSuffixes(group))
+                                    .Select(group => group.Key)
+                                    .ToHashSet();
 
             // One local-only lookup for the whole batch, before the per-file decisions
             var lookups = LookupFingerprints(localMovies, movie);
 
             foreach (var localMovie in localMovies)
             {
-                var isStackMember = stackCounts.GetValueOrDefault(MovieMultiPartHelper.GetStackKey(localMovie.Path)) > 1;
+                var isStackMember = stackKeys.Contains(MovieMultiPartHelper.GetStackKey(localMovie.Path));
                 decisions.AddIfNotNull(GetDecision(localMovie, downloadClientItem, nonSampleVideoFileCount > 1, lookups, isStackMember));
             }
 

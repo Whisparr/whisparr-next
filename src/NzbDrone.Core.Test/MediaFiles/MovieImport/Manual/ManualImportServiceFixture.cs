@@ -543,6 +543,38 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         }
 
         [Test]
+        public void should_import_colliding_suffix_files_separately_even_when_allowed()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
+            var calls = new List<int>();
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => calls.Add(d.Count))
+                  .Returns(new List<ImportResult>());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new() { Path = @"C:\Test\Unsorted\Movie.2011.CD1.DVD5.avi", MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } },
+                    new() { Path = @"C:\Test\Unsorted\Movie.2011.CD2.DVD5.avi", MovieId = movie.Id, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language> { Language.English } }
+                }
+            });
+
+            calls.Should().BeEquivalentTo(new[] { 1, 1 });
+        }
+
+        [Test]
         public void should_import_in_place_files_without_upgrade_even_when_allowed()
         {
             var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\A".AsOsAgnostic() };
@@ -571,7 +603,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                 }
             });
 
-            calls.Should().BeEquivalentTo(new[] { (1, false), (1, false) });
+            calls.Should().BeEquivalentTo<(int Count, bool NewDownload)>(new[] { (1, false), (1, false) });
         }
 
         [Test]
@@ -603,7 +635,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                 }
             });
 
-            calls.Should().BeEquivalentTo(new[] { (1, false) });
+            calls.Should().BeEquivalentTo<(int Count, bool NewDownload)>(new[] { (1, false) });
         }
 
         private TrackedDownload GivenTrackedDownload(string downloadId)

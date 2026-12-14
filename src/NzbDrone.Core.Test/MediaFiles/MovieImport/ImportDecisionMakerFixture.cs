@@ -210,6 +210,26 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
         }
 
         [Test]
+        public void should_reject_colliding_suffix_files_when_runtime_mismatches_even_when_allowed()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Movie, 263);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(25));
+            GivenRuntimeValidation(true);
+            GivenAllowMultiFileMovies(true);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string>
+            {
+                @"C:\Test\Unsorted\Movie.2011.CD1.DVD5.avi".AsOsAgnostic(),
+                @"C:\Test\Unsorted\Movie.2011.CD2.DVD5.avi".AsOsAgnostic()
+            });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            decisions.Should().HaveCount(2);
+            decisions.Should().OnlyContain(d => !d.Approved);
+        }
+
+        [Test]
         public void should_reject_multi_part_scene_file_when_runtime_mismatches_even_when_allowed()
         {
             var movie = GivenMovieWithRuntime(ItemType.Scene, 263);

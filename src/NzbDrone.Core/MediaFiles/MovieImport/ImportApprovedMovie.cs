@@ -104,7 +104,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             // Anything else (singletons, two separate encodes) keeps the old one-file path.
             var stackedKeys = decisions.Where(decision => decision.Approved)
                                        .GroupBy(decision => (decision.LocalMovie.Movie.Id, MovieMultiPartHelper.GetStackKey(decision.LocalMovie.Path)))
-                                       .Where(group => group.Count() > 1)
+                                       .Where(group => group.Count() > 1 && MovieMultiPartHelper.HasDistinctPartSuffixes(group.Select(decision => decision.LocalMovie.Path)))
                                        .Select(group => group.Key)
                                        .ToHashSet();
 

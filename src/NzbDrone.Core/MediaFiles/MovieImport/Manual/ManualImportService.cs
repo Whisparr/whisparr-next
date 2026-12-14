@@ -753,6 +753,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 {
                     var items = stackGroup.ToList();
                     var isStack = items.Count > 1 &&
+                                  MovieMultiPartHelper.HasDistinctPartSuffixes(items.Select(i => i.LocalMovie.Path)) &&
                                   _configService.AllowMultiFileMovies &&
                                   movieGroup.First().LocalMovie.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
 
@@ -777,6 +778,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     var items = downloadGroup.ToList();
                     var downloadItem = items.First().Tracked.DownloadItem;
                     var isStack = items.Count > 1 &&
+                                  MovieMultiPartHelper.HasDistinctPartSuffixes(items.Select(i => i.LocalMovie.Path)) &&
                                   _configService.AllowMultiFileMovies &&
                                   movieGroup.First().LocalMovie.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
 

@@ -545,5 +545,24 @@ namespace NzbDrone.Core.Test.MediaFiles
             previews.Should().HaveCount(2);
             previews.Should().OnlyContain(p => p.NewPath == "Money Shot (2011) [Remux-1080p].avi");
         }
+
+        [Test]
+        public void should_not_preserve_colliding_suffixes_when_renaming()
+        {
+            GivenStackedFilesWithPreviewNaming();
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(new List<MovieFile>
+                  {
+                      new MovieFile { Id = 1, MovieId = _movie.Id, RelativePath = "Movie.2011.CD1.DVD5.avi" },
+                      new MovieFile { Id = 2, MovieId = _movie.Id, RelativePath = "Movie.2011.CD2.DVD5.avi" }
+                  });
+
+            var previews = Subject.GetRenamePreviews(new List<int> { _movie.Id });
+
+            previews.Should().HaveCount(2);
+            previews.Should().OnlyContain(p => !p.NewPath.Contains(" - cd") && !p.NewPath.Contains(" - dvd"));
+        }
     }
 }

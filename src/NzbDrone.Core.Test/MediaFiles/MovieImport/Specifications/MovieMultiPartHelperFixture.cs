@@ -105,6 +105,29 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
             }
         }
 
+        [TestCase("Movie.2011.CD1.DVD5.avi", "Movie.2011.CD2.DVD5.avi")]
+        [TestCase("Movie.CD1.NTSC.DVD9-GRP.iso", "Movie.CD2.NTSC.DVD9-GRP.iso")]
+        [TestCase("Movie.Part1.2160p60.WEB.mkv", "Movie.Part2.2160p60.WEB.mkv")]
+        [TestCase("Movie.Part.1.1080p.WEB-DL.H264-GRP1.mkv", "Movie.Part.2.1080p.WEB-DL.H264-GRP1.mkv")]
+        public void should_not_treat_trailing_token_collisions_as_stacked(string first, string second)
+        {
+            var files = new[] { first, second };
+
+            MovieMultiPartHelper.HasDistinctPartSuffixes(files).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(files, files[0]).Should().BeFalse();
+            MovieMultiPartHelper.IsStackedFile(files, files[1]).Should().BeFalse();
+        }
+
+        [Test]
+        public void should_treat_unmarked_first_part_as_stacked_when_siblings_differ()
+        {
+            var files = new[] { "Bad Boys (2006).mkv", "Bad Boys (2006) part2.mkv" };
+
+            MovieMultiPartHelper.HasDistinctPartSuffixes(files).Should().BeTrue();
+            MovieMultiPartHelper.IsStackedFile(files, files[0]).Should().BeTrue();
+            MovieMultiPartHelper.IsStackedFile(files, files[1]).Should().BeTrue();
+        }
+
         [TestCase("jiggly-mshot-cd1.avi", "Money Shot (2011) [Unknown]", "Money Shot (2011) [Unknown] - cd1")]
         [TestCase("Movie - cd1.mkv", "Movie", "Movie - cd1")]
         [TestCase("somemovie.avi", "Movie Title (2011)", "Movie Title (2011)")]

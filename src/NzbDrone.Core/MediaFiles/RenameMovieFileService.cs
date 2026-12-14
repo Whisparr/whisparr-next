@@ -150,7 +150,7 @@ namespace NzbDrone.Core.MediaFiles
         private IEnumerable<RenameMovieFilePreview> GetPreviews(Movie movie, List<MovieFile> files)
         {
             var stackedKeys = files.GroupBy(f => MovieMultiPartHelper.GetStackKey(Path.GetFileName(f.RelativePath)))
-                                   .Where(g => g.Count() > 1)
+                                   .Where(g => g.Count() > 1 && MovieMultiPartHelper.HasDistinctPartSuffixes(g.Select(f => Path.GetFileName(f.RelativePath))))
                                    .Select(g => g.Key)
                                    .ToHashSet();
 
