@@ -84,6 +84,19 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             return path;
         }
 
+        // The stack keys of all files that belong to a stack: more than one member,
+        // and every member carrying its own part suffix. Resolved from the names
+        // once, so a rename can use it after the database has been updated.
+        public static HashSet<string> GetStackedKeys(IEnumerable<string> paths)
+        {
+            return (paths ?? Enumerable.Empty<string>())
+                   .Where(p => !string.IsNullOrWhiteSpace(p))
+                   .GroupBy(GetStackKey)
+                   .Where(g => g.Count() > 1 && HasDistinctPartSuffixes(g))
+                   .Select(g => g.Key)
+                   .ToHashSet();
+        }
+
         // True when every member carries its own part suffix. Members without one
         // count as empty, so a plain "Movie.avi" next to "Movie-cd2.avi" still
         // stacks (their destinations differ), while two files with the same

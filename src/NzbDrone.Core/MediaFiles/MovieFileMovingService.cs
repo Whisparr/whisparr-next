@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NLog;
@@ -19,7 +20,7 @@ namespace NzbDrone.Core.MediaFiles
 {
     public interface IMoveMovieFiles
     {
-        MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false);
+        MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false, IReadOnlyCollection<string> stackedKeys = null);
         MovieFile MoveMovieFile(MovieFile movieFile, LocalMovie localMovie);
         MovieFile CopyMovieFile(MovieFile movieFile, LocalMovie localMovie);
     }
@@ -69,10 +70,10 @@ namespace NzbDrone.Core.MediaFiles
             _logger = logger;
         }
 
-        public MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false)
+        public MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false, IReadOnlyCollection<string> stackedKeys = null)
         {
             var newFileName = _buildFileNames.BuildFileName(movie, movieFile);
-            newFileName = PreservePartSuffix(movieFile, movie, newFileName);
+            newFileName = PreservePartSuffix(movieFile, movie, newFileName, stackedKeys);
             var path = movie.Path;
             if (renameFolder)
             {
@@ -258,7 +259,9 @@ namespace NzbDrone.Core.MediaFiles
         // never collapse onto one name. Only applies with the setting on, to movies,
         // and when another tracked file shares the same stripped base; plain files
         // (including lookalikes like "s1.mp4") pass through untouched.
-        private string PreservePartSuffix(MovieFile movieFile, Movie movie, string newFileName)
+        // A caller that resolved the stacks from the original names passes them in,
+        // so a rename in progress does not have to re-read the updated database.
+        private string PreservePartSuffix(MovieFile movieFile, Movie movie, string newFileName, IReadOnlyCollection<string> stackedKeys = null)
         {
             if (!_configService.AllowMultiFileMovies ||
                 movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie)
@@ -270,22 +273,32 @@ namespace NzbDrone.Core.MediaFiles
                               Path.GetFileName(movieFile?.Path) ??
                               string.Empty;
 
-            var siblings = Array.Empty<string>();
-
-            try
+            if (stackedKeys != null)
             {
-                siblings = _mediaFileService.GetFilesByMovie(movie.Id)
-                                            .Select(f => Path.GetFileName(f.RelativePath))
-                                            .ToArray();
+                if (!stackedKeys.Contains(MovieMultiPartHelper.GetStackKey(currentName)))
+                {
+                    return newFileName;
+                }
             }
-            catch (Exception ex)
+            else
             {
-                _logger.Debug(ex, "Unable to list tracked files for {0}", movie);
-            }
+                var siblings = Array.Empty<string>();
 
-            if (!MovieMultiPartHelper.IsStackedFile(siblings, currentName))
-            {
-                return newFileName;
+                try
+                {
+                    siblings = _mediaFileService.GetFilesByMovie(movie.Id)
+                                                .Select(f => Path.GetFileName(f.RelativePath))
+                                                .ToArray();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug(ex, "Unable to list tracked files for {0}", movie);
+                }
+
+                if (!MovieMultiPartHelper.IsStackedFile(siblings, currentName))
+                {
+                    return newFileName;
+                }
             }
 
             return MovieMultiPartHelper.WithPreservedPartSuffix(currentName, newFileName);

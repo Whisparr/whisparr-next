@@ -63,7 +63,7 @@ namespace NzbDrone.Core.Test.MediaFiles
             GivenMovieFiles();
 
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), It.IsAny<Movie>(), true))
+                  .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), It.IsAny<Movie>(), true, It.IsAny<IReadOnlyCollection<string>>()))
                   .Throws(new SameFilenameException("Same file name", "Filename"));
 
             Subject.Execute(new RenameFilesCommand(_movie.Id, new List<int> { 1 }));
@@ -118,10 +118,10 @@ namespace NzbDrone.Core.Test.MediaFiles
             Subject.Execute(new RenameFilesCommand { Files = new List<int> { 1, 2 } });
 
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Verify(v => v.MoveMovieFile(It.Is<MovieFile>(f => f.Id == 1), movies[0], true), Times.Once());
+                  .Verify(v => v.MoveMovieFile(It.Is<MovieFile>(f => f.Id == 1), movies[0], true, It.IsAny<IReadOnlyCollection<string>>()), Times.Once());
 
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Verify(v => v.MoveMovieFile(It.Is<MovieFile>(f => f.Id == 2), movies[1], true), Times.Once());
+                  .Verify(v => v.MoveMovieFile(It.Is<MovieFile>(f => f.Id == 2), movies[1], true, It.IsAny<IReadOnlyCollection<string>>()), Times.Once());
 
             Mocker.GetMock<IEventAggregator>()
                   .Verify(v => v.PublishEvent(It.IsAny<MovieRenamedEvent>()), Times.Exactly(2));
@@ -248,8 +248,8 @@ namespace NzbDrone.Core.Test.MediaFiles
         private void GivenMoveRenamesToStudioFolder(MovieFile file)
         {
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true))
-                  .Callback<MovieFile, Movie, bool>((f, m, r) => f.RelativePath = "Buffy - 2020.mp4")
+                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true, It.IsAny<IReadOnlyCollection<string>>()))
+                  .Callback<MovieFile, Movie, bool, IReadOnlyCollection<string>>((f, m, r, _) => f.RelativePath = "Buffy - 2020.mp4")
                   .Returns(file);
         }
 
@@ -295,8 +295,8 @@ namespace NzbDrone.Core.Test.MediaFiles
             file.RelativePath = "old.mp4";
 
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true))
-                  .Callback<MovieFile, Movie, bool>((f, m, r) => f.RelativePath = "Buffy - 2020.mp4")
+                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true, It.IsAny<IReadOnlyCollection<string>>()))
+                  .Callback<MovieFile, Movie, bool, IReadOnlyCollection<string>>((f, m, r, _) => f.RelativePath = "Buffy - 2020.mp4")
                   .Returns(file);
 
             // A sibling scene shares the folder and a movie sits in a folder nested under it
@@ -352,8 +352,8 @@ namespace NzbDrone.Core.Test.MediaFiles
             file.RelativePath = "old.mp4";
 
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true))
-                  .Callback<MovieFile, Movie, bool>((f, m, r) => f.RelativePath = "Buffy - 2020.mp4")
+                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true, It.IsAny<IReadOnlyCollection<string>>()))
+                  .Callback<MovieFile, Movie, bool, IReadOnlyCollection<string>>((f, m, r, _) => f.RelativePath = "Buffy - 2020.mp4")
                   .Returns(file);
 
             Subject.Execute(new RenameFilesCommand(7, new List<int> { 70 }));
@@ -367,7 +367,7 @@ namespace NzbDrone.Core.Test.MediaFiles
             var (_, file) = GivenSceneInOwnFolder();
 
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true))
+                  .Setup(s => s.MoveMovieFile(file, It.IsAny<Movie>(), true, It.IsAny<IReadOnlyCollection<string>>()))
                   .Throws(new FileAlreadyExistsException("exists", "/lib/scenes/Shady Spa/Buffy - 2020.mp4"));
 
             Subject.Execute(new RenameFilesCommand(7, new List<int> { 70 }));
@@ -475,13 +475,13 @@ namespace NzbDrone.Core.Test.MediaFiles
         private void GivenMovedFiles()
         {
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie, false));
+                  .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie, false, It.IsAny<IReadOnlyCollection<string>>()));
         }
 
         private void GivenMovedFilesAndRenameFolder()
         {
             Mocker.GetMock<IMoveMovieFiles>()
-                  .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie, true));
+                  .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie, true, It.IsAny<IReadOnlyCollection<string>>()));
         }
 
         private void GivenStackedFilesWithPreviewNaming()
@@ -528,6 +528,83 @@ namespace NzbDrone.Core.Test.MediaFiles
             previews.Select(p => p.NewPath).Should().OnlyHaveUniqueItems();
             previews.Should().Contain(p => p.NewPath.EndsWith(" - cd1.avi"));
             previews.Should().Contain(p => p.NewPath.EndsWith(" - cd2.avi"));
+        }
+
+        [Test]
+        public void should_keep_part_suffixes_when_renaming_a_stack_one_file_at_a_time()
+        {
+            GivenStackedFilesWithPreviewNaming();
+            var destinations = GivenRealMover();
+            GivenStackedFilesInDatabase();
+
+            Subject.Execute(new RenameMovieCommand { MovieIds = new List<int> { _movie.Id } });
+
+            destinations.Should().HaveCount(2);
+            destinations.Should().Contain(d => d.EndsWith(" - cd1.avi"));
+            destinations.Should().Contain(d => d.EndsWith(" - cd2.avi"));
+        }
+
+        [Test]
+        public void should_keep_part_suffix_when_renaming_only_one_part_of_a_stack()
+        {
+            GivenStackedFilesWithPreviewNaming();
+            var destinations = GivenRealMover();
+            var files = GivenStackedFilesInDatabase();
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(new List<MovieFile> { files[1] });
+
+            Subject.Execute(new RenameFilesCommand(_movie.Id, new List<int> { files[1].Id }));
+
+            destinations.Should().ContainSingle().Which.Should().EndWith(" - cd2.avi");
+        }
+
+        // Uses the real mover so the database update between the moves is visible
+        private List<string> GivenRealMover()
+        {
+            Mocker.SetConstant<IMoveMovieFiles>(Mocker.Resolve<MovieFileMovingService>());
+
+            Mocker.GetMock<IBuildFileNames>()
+                  .Setup(s => s.BuildFilePath(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                  .Returns<string, string, string>((path, name, ext) => Path.Combine(path, name + ext));
+
+            Mocker.GetMock<IRootFolderService>()
+                  .Setup(s => s.GetBestRootFolderPath(It.IsAny<string>(), null))
+                  .Returns(@"C:\media".AsOsAgnostic());
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderExists(It.IsAny<string>()))
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FileExists(It.IsAny<string>()))
+                  .Returns(true);
+
+            var destinations = new List<string>();
+
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, destination, _, _) => destinations.Add(destination));
+
+            return destinations;
+        }
+
+        // The stored instances are the ones the rename updates, so a second move
+        // sees the first part's new name, as it would after a database update
+        private List<MovieFile> GivenStackedFilesInDatabase()
+        {
+            var files = new List<MovieFile>
+            {
+                new MovieFile { Id = 1, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd1.avi" },
+                new MovieFile { Id = 2, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd2.avi" }
+            };
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovie(_movie.Id))
+                  .Returns(files);
+
+            return files;
         }
 
         [Test]

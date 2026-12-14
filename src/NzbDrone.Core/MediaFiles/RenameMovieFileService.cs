@@ -149,10 +149,7 @@ namespace NzbDrone.Core.MediaFiles
 
         private IEnumerable<RenameMovieFilePreview> GetPreviews(Movie movie, List<MovieFile> files)
         {
-            var stackedKeys = files.GroupBy(f => MovieMultiPartHelper.GetStackKey(Path.GetFileName(f.RelativePath)))
-                                   .Where(g => g.Count() > 1 && MovieMultiPartHelper.HasDistinctPartSuffixes(g.Select(f => Path.GetFileName(f.RelativePath))))
-                                   .Select(g => g.Key)
-                                   .ToHashSet();
+            var stackedKeys = MovieMultiPartHelper.GetStackedKeys(files.Select(f => Path.GetFileName(f.RelativePath)));
 
             var keepSuffix = _configService.AllowMultiFileMovies &&
                              movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
@@ -206,6 +203,13 @@ namespace NzbDrone.Core.MediaFiles
         {
             var renamed = new List<RenamedMovieFile>();
 
+            // Resolved from the stored names once, like the previews: each rename
+            // updates the database, so re-reading it mid-loop would no longer see
+            // the parts as one stack. All stored files are used so renaming a subset
+            // of a stack still keeps its suffixes.
+            var storedFiles = _mediaFileService.GetFilesByMovie(movie.Id) ?? movieFiles;
+            var stackedKeys = MovieMultiPartHelper.GetStackedKeys(storedFiles.Select(f => Path.GetFileName(f.RelativePath)));
+
             foreach (var movieFile in movieFiles)
             {
                 var previousRelativePath = movieFile.RelativePath;
@@ -214,7 +218,7 @@ namespace NzbDrone.Core.MediaFiles
                 try
                 {
                     _logger.Debug("Renaming movie file: {0}", movieFile);
-                    _movieFileMover.MoveMovieFile(movieFile, movie, true);
+                    _movieFileMover.MoveMovieFile(movieFile, movie, true, stackedKeys);
 
                     var path = _buildMoviePaths.BuildPath(movie, false);
                     if (path != null)

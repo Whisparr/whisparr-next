@@ -119,6 +119,23 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         }
 
         [Test]
+        public void should_return_only_stacked_keys_with_distinct_suffixes()
+        {
+            var files = new[]
+            {
+                "Money Shot (2011) - cd1.avi",
+                "Money Shot (2011) - cd2.avi",
+                "Some.Movie.2011.1080p.mkv",
+                "Movie.2011.CD1.DVD5.avi",
+                "Movie.2011.CD2.DVD5.avi"
+            };
+
+            var keys = MovieMultiPartHelper.GetStackedKeys(files);
+
+            keys.Should().BeEquivalentTo(new[] { MovieMultiPartHelper.GetStackKey(files[0]) });
+        }
+
+        [Test]
         public void should_treat_unmarked_first_part_as_stacked_when_siblings_differ()
         {
             var files = new[] { "Bad Boys (2006).mkv", "Bad Boys (2006) part2.mkv" };

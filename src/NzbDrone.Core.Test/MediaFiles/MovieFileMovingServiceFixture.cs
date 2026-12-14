@@ -8,6 +8,7 @@ using NzbDrone.Common.Disk;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Organizer;
 using NzbDrone.Core.Parser.Model;
@@ -176,6 +177,27 @@ namespace NzbDrone.Core.Test.MediaFiles
             Subject.MoveMovieFile(GivenMovieFile("Movie.2011.CD1.DVD5.avi"), GivenPart("Movie.2011.CD1.DVD5.avi"));
 
             destination.Should().EndWith("Money Shot (2011) [Unknown].avi");
+        }
+
+        [Test]
+        public void should_preserve_part_suffix_from_the_given_stack_keys_without_reading_the_database()
+        {
+            var movieFile = GivenMovieFile("Money Shot (2011) - cd2.avi");
+            movieFile.RelativePath = "Money Shot (2011) - cd2.avi";
+
+            string destination = null;
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, dest, _, _) => destination = dest);
+
+            var stackedKeys = new[] { MovieMultiPartHelper.GetStackKey(movieFile.RelativePath) };
+
+            Subject.MoveMovieFile(movieFile, _movie, false, stackedKeys);
+
+            destination.Should().EndWith("Money Shot (2011) [Unknown] - cd2.avi");
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Verify(v => v.GetFilesByMovie(It.IsAny<int>()), Times.Never());
         }
 
         [Test]
