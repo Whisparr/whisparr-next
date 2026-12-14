@@ -54,15 +54,6 @@ body:
     render: markdown
   validations:
     required: true
-- type: dropdown
-  attributes:
-    label: What branch are you running?
-    options:
-      - eros (docker :v3 tag, 3.x.x-release build)
-      - eros-develop (docker :v3-develop, 3.x.x-develop build)
-      - Other (This issue will likely be closed)
-  validations:
-    required: true
 - type: textarea
   attributes:
     label: Trace Logs? **Not Optional**
