@@ -134,6 +134,11 @@ namespace NzbDrone.Core.MediaFiles
             _eventAggregator.PublishEvent(new RenameCompletedEvent());
         }
 
+        private static HashSet<string> GetStackedKeys(IEnumerable<MovieFile> files)
+        {
+            return MovieMultiPartHelper.GetStackedKeys(files.Select(f => Path.GetFileName(f.RelativePath)));
+        }
+
         private List<RenameMovieFilePreview> GetRenamePreviewsForMovies(List<Movie> movies)
         {
             // A performer with several credits on one title is returned once per credit
@@ -291,11 +296,6 @@ namespace NzbDrone.Core.MediaFiles
                 _logger.Warn(ex, "Unable to list tracked files for {0}, falling back to the files being renamed", movie);
                 return movieFiles;
             }
-        }
-
-        private static HashSet<string> GetStackedKeys(IEnumerable<MovieFile> files)
-        {
-            return MovieMultiPartHelper.GetStackedKeys(files.Select(f => Path.GetFileName(f.RelativePath)));
         }
 
         private void RemoveOldFolders(List<RenamedMovieFile> renamed, Movie movie)
