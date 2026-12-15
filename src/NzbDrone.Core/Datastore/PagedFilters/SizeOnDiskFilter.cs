@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Text.Json;
 using NzbDrone.Core.Movies;
 
@@ -39,9 +40,30 @@ namespace NzbDrone.Core.Datastore.PagedFilters
             }
             else
             {
-                // Normal numeric comparison
-                NumericFilterLong.Apply(pageSpec, jsonElement, op, p => p.MovieFile.Size);
+                // Normal numeric comparison. MovieFile is a navigation property that is null
+                // when the movie has no file, so guard on MovieFileId (a mappable column) to
+                // short-circuit the dereference in the in-memory path and keep the SQL path
+                // equivalent.
+                var innerSpec = new PagingSpec<Movie>();
+                NumericFilterLong.Apply(innerSpec, jsonElement, op, p => p.MovieFile.Size);
+
+                foreach (var expression in innerSpec.FilterExpressions)
+                {
+                    pageSpec.FilterExpressions.Add(GuardHasFile(expression));
+                }
             }
+        }
+
+        private static Expression<Func<Movie, bool>> GuardHasFile(Expression<Func<Movie, bool>> inner)
+        {
+            var parameter = inner.Parameters[0];
+            var hasFile = Expression.NotEqual(
+                Expression.Property(parameter, nameof(Movie.MovieFileId)),
+                Expression.Constant(0));
+
+            return Expression.Lambda<Func<Movie, bool>>(
+                Expression.AndAlso(hasFile, inner.Body),
+                parameter);
         }
     }
 }
