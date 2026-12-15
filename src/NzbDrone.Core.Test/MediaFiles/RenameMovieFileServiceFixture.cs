@@ -544,9 +544,9 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().Contain(d => d.EndsWith(" - cd1.avi"));
             destinations.Should().Contain(d => d.EndsWith(" - cd2.avi"));
 
-            // The files were already loaded, so the stored names are not queried again
+            // The files are loaded once to rename and once to resolve the stacks
             Mocker.GetMock<IMediaFileService>()
-                  .Verify(v => v.GetFilesByMovie(_movie.Id), Times.Once());
+                  .Verify(v => v.GetFilesByMovie(_movie.Id), Times.Exactly(2));
         }
 
         [Test]
@@ -590,6 +590,24 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().HaveCount(2);
             destinations.Should().Contain(d => d.EndsWith(" - cd1.avi"));
             destinations.Should().Contain(d => d.EndsWith(" - cd2.avi"));
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_keep_part_suffix_when_first_part_of_a_stack_has_no_marker()
+        {
+            GivenStackedFilesWithPreviewNaming();
+            var destinations = GivenRealMover();
+            GivenFilesInDatabase(
+                "Money Shot (2011) [Unknown].avi",
+                "Money Shot (2011) [Unknown] - cd2.avi");
+
+            Subject.Execute(new RenameMovieCommand { MovieIds = new List<int> { _movie.Id } });
+
+            destinations.Should().HaveCount(2);
+            destinations.Should().OnlyHaveUniqueItems();
+            destinations.Should().ContainSingle(d => d.EndsWith(" - cd2.avi"));
         }
 
         // Uses the real mover so the database update between the moves is visible
@@ -626,11 +644,14 @@ namespace NzbDrone.Core.Test.MediaFiles
         // sees the first part's new name, as it would after a database update
         private List<MovieFile> GivenStackedFilesInDatabase()
         {
-            var files = new List<MovieFile>
-            {
-                new MovieFile { Id = 1, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd1.avi" },
-                new MovieFile { Id = 2, MovieId = _movie.Id, RelativePath = "Money Shot (2011) - cd2.avi" }
-            };
+            return GivenFilesInDatabase(
+                "Money Shot (2011) - cd1.avi",
+                "Money Shot (2011) - cd2.avi");
+        }
+
+        private List<MovieFile> GivenFilesInDatabase(params string[] relativePaths)
+        {
+            var files = relativePaths.Select((name, index) => new MovieFile { Id = index + 1, MovieId = _movie.Id, RelativePath = name }).ToList();
 
             Mocker.GetMock<IMediaFileService>()
                   .Setup(s => s.GetFilesByMovie(_movie.Id))
