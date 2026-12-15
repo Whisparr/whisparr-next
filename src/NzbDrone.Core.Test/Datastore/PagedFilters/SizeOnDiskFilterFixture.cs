@@ -20,33 +20,6 @@ namespace NzbDrone.Core.Test.Datastore.PagedFilters
             Mocker.Resolve<DbFactory>();
         }
 
-        private static bool Evaluate(PagingSpec<Movie> spec, Movie movie)
-        {
-            return spec.FilterExpressions.All(expr => expr.Compile()(movie));
-        }
-
-        private static PagingSpec<Movie> Apply(string jsonValue, string operation)
-        {
-            var spec = new PagingSpec<Movie>();
-            var element = JsonDocument.Parse(jsonValue).RootElement;
-            SizeOnDiskFilter.Apply(spec, element, operation);
-            return spec;
-        }
-
-        private static Movie MovieWithoutFile()
-        {
-            return new Movie { MovieFileId = 0, MovieFile = null };
-        }
-
-        private static Movie MovieWithFile(long size)
-        {
-            return new Movie
-            {
-                MovieFileId = 1,
-                MovieFile = new MovieFile { Id = 1, Size = size }
-            };
-        }
-
         // ── regression: tags + sizeOnDisk in-memory path must not NRE (#182) ──
 
         [TestCase("greaterthan", "[0]")]
@@ -130,6 +103,33 @@ namespace NzbDrone.Core.Test.Datastore.PagedFilters
             var notequalSpec = Apply("[0]", "notequal");
             new WhereBuilderSqlite(notequalSpec.FilterExpressions.Single(), true, 0)
                 .ToString().Should().Contain("\"Movies\".\"MovieFileId\"");
+        }
+
+        private static bool Evaluate(PagingSpec<Movie> spec, Movie movie)
+        {
+            return spec.FilterExpressions.All(expr => expr.Compile()(movie));
+        }
+
+        private static PagingSpec<Movie> Apply(string jsonValue, string operation)
+        {
+            var spec = new PagingSpec<Movie>();
+            var element = JsonDocument.Parse(jsonValue).RootElement;
+            SizeOnDiskFilter.Apply(spec, element, operation);
+            return spec;
+        }
+
+        private static Movie MovieWithoutFile()
+        {
+            return new Movie { MovieFileId = 0, MovieFile = null };
+        }
+
+        private static Movie MovieWithFile(long size)
+        {
+            return new Movie
+            {
+                MovieFileId = 1,
+                MovieFile = new MovieFile { Id = 1, Size = size }
+            };
         }
     }
 }
