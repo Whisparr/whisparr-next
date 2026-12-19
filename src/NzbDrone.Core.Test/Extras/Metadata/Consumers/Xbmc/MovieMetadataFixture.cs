@@ -74,6 +74,18 @@ namespace NzbDrone.Core.Test.Extras.Metadata.Consumers.Xbmc
             GetStudioElement().Value.Should().BeEmpty();
         }
 
+        [Test]
+        public void should_use_first_screenshot_as_thumb_when_multiple_screenshots_exist()
+        {
+            GivenImages(ItemType.Scene, MediaCoverTypes.Screenshot, MediaCoverTypes.Screenshot);
+            _movie.MovieMetadata.Value.Images[0].RemoteUrl = "http://remote/first-screenshot.jpg";
+            _movie.MovieMetadata.Value.Images[1].RemoteUrl = "http://remote/second-screenshot.jpg";
+
+            var root = GetNfoRoot();
+
+            root.Elements("thumb").Select(e => e.Value).Should().Equal("http://remote/first-screenshot.jpg");
+        }
+
         [TestCase("en-US")]
         [TestCase("de-DE")]
         public void should_write_framerate_with_invariant_decimal_separator(string culture)
