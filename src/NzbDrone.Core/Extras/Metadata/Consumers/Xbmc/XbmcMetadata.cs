@@ -142,7 +142,7 @@ namespace NzbDrone.Core.Extras.Metadata.Consumers.Xbmc
 
                 var watched = GetExistingWatchedStatus(movie, movieFile.RelativePath);
 
-                var thumbnail = movie.MovieMetadata.Value.Images.SingleOrDefault(i => i.CoverType == MediaCoverTypes.Screenshot);
+                var thumbnail = movie.MovieMetadata.Value.Images.FirstOrDefault(i => i.CoverType == MediaCoverTypes.Screenshot);
                 var effectiveCovers = movie.MovieMetadata.Value.GetEffectiveCovers().ToList();
                 var posters = effectiveCovers.Where(c => c.CoverType == MediaCoverTypes.Poster).Select(c => c.Source).ToList();
                 var fanarts = effectiveCovers.Where(c => c.CoverType == MediaCoverTypes.Fanart).Select(c => c.Source).ToList();
