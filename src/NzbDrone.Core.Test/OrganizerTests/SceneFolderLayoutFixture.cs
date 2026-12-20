@@ -247,19 +247,26 @@ namespace NzbDrone.Core.Test.OrganizerTests
         }
 
         [Test]
-        public void path_cache_is_cleared_on_movie_edited_event()
+        public void path_cache_is_updated_for_each_movie_path_change_without_reloading()
         {
-            GivenEntries(Entry(1, "/media/scenes/Studio/A", ItemType.Scene));
+            GivenEntries(
+                Entry(1, "/media/scenes/Studio/A", ItemType.Scene),
+                Entry(2, "/media/scenes/Studio/B", ItemType.Scene));
 
             Subject.GetItemsInFolder("/media/scenes/Studio/A");
-            Subject.GetItemsInFolder("/media/scenes/Studio/A");
+
+            var firstMovie = GivenItem(1, "/media/scenes/Studio/C", ItemType.Scene);
+            Subject.Handle(new MovieEditedEvent(firstMovie, GivenItem(1, "/media/scenes/Studio/A", ItemType.Scene)));
+
+            var secondMovie = GivenItem(2, "/media/scenes/Studio/D", ItemType.Scene);
+            Subject.Handle(new MovieRenamedEvent(secondMovie, new List<RenamedMovieFile>()));
+
+            Subject.GetItemsInFolder("/media/scenes/Studio/C").Should().ContainSingle(e => e.Id == 1);
+            Subject.GetItemsInFolder("/media/scenes/Studio/D").Should().ContainSingle(e => e.Id == 2);
+            Subject.GetItemsInFolder("/media/scenes/Studio/A").Should().BeEmpty();
+            Subject.GetItemsInFolder("/media/scenes/Studio/B").Should().BeEmpty();
 
             Mocker.GetMock<IMovieRepository>().Verify(s => s.AllMoviePathEntries(), Times.Once());
-
-            Subject.Handle(new MovieEditedEvent(GivenItem(1, "/media/scenes/Studio/B", ItemType.Scene), GivenItem(1, "/media/scenes/Studio/A", ItemType.Scene)));
-            Subject.GetItemsInFolder("/media/scenes/Studio/A");
-
-            Mocker.GetMock<IMovieRepository>().Verify(s => s.AllMoviePathEntries(), Times.Exactly(2));
         }
 
         [Test]

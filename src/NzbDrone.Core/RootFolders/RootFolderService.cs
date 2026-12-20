@@ -43,6 +43,7 @@ namespace NzbDrone.Core.RootFolders
         private readonly Logger _logger;
 
         private readonly ICached<string> _cache;
+        private readonly ICached<HashSet<string>> _rootFolderPathsCache;
 
         private static readonly Regex ExcludedSubFoldersRegex = new Regex(@"(?:\\|\/|^)(?:@eadir|\.@__thumb|plex versions|\.[^\\/]+)(?:\\|\/)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
         private static readonly Regex ExcludedFilesRegex = new Regex(@"^\._|^Thumbs\.db$", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
@@ -67,6 +68,7 @@ namespace NzbDrone.Core.RootFolders
             _logger = logger;
 
             _cache = cacheManager.GetCache<string>(GetType());
+            _rootFolderPathsCache = cacheManager.GetCache<HashSet<string>>(GetType(), "rootFolderPaths");
         }
 
         public List<RootFolder> All()
@@ -129,6 +131,7 @@ namespace NzbDrone.Core.RootFolders
 
             GetDetails(rootFolder, true);
             _cache.Clear();
+            _rootFolderPathsCache.Clear();
 
             return rootFolder;
         }
@@ -137,6 +140,7 @@ namespace NzbDrone.Core.RootFolders
         {
             _rootFolderRepository.Delete(id);
             _cache.Clear();
+            _rootFolderPathsCache.Clear();
         }
 
         public RootFolder Get(int id)
@@ -150,7 +154,12 @@ namespace NzbDrone.Core.RootFolders
 
         public bool IsRootFolder(string path)
         {
-            return _rootFolderRepository.All().Any(r => r.Path.PathEquals(path));
+            return _rootFolderPathsCache.Get("all",
+                    () => _rootFolderRepository.All()
+                        .Select(r => r.Path)
+                        .ToHashSet(PathEqualityComparer.Instance),
+                    TimeSpan.FromDays(1))
+                .Contains(path);
         }
 
         public string GetBestRootFolderPath(string path, List<RootFolder> rootFolders = null)
