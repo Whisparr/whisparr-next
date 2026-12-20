@@ -40,6 +40,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IBuildMoviePaths _buildMoviePaths;
         private readonly IRootFolderService _rootFolderService;
         private readonly ISceneFolderLayout _sceneFolderLayout;
+        private readonly IDiskScanService _diskScanService;
         private readonly Logger _logger;
 
         public RenameMovieFileService(IMovieService movieService,
@@ -52,9 +53,11 @@ namespace NzbDrone.Core.MediaFiles
                                       IRootFolderService rootFolderService,
                                       ISceneFolderLayout sceneFolderLayout,
                                       IConfigService configService,
+                                      IDiskScanService diskScanService,
                                       Logger logger)
         {
             _sceneFolderLayout = sceneFolderLayout;
+            _diskScanService = diskScanService;
             _movieService = movieService;
             _mediaFileService = mediaFileService;
             _movieFileMover = movieFileMover;
@@ -223,16 +226,23 @@ namespace NzbDrone.Core.MediaFiles
                 try
                 {
                     _logger.Debug("Renaming movie file: {0}", movieFile);
-                    _movieFileMover.MoveMovieFile(movieFile, movie, true, stackedKeys);
 
-                    var path = _buildMoviePaths.BuildPath(movie, false);
-                    if (path != null)
+                    // Under the locks a scan takes, so a scan never lists the file moved while its row still has the
+                    // old name, nor moves it within a scan step (#212). Events go out after: a handler may scan.
+                    _diskScanService.RunLocked(movie, movie.Path, () =>
                     {
-                        movie.Path = path;
-                    }
+                        _movieFileMover.MoveMovieFile(movieFile, movie, true, stackedKeys);
 
-                    _mediaFileService.Update(movieFile);
-                    _movieService.UpdateMovie(movie);
+                        var path = _buildMoviePaths.BuildPath(movie, false);
+                        if (path != null)
+                        {
+                            movie.Path = path;
+                        }
+
+                        _mediaFileService.Update(movieFile);
+                        _movieService.UpdateMovie(movie);
+                    });
+
                     renamed.Add(new RenamedMovieFile
                     {
                         MovieFile = movieFile,

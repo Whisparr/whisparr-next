@@ -138,6 +138,12 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
         private void GivenFiles(params string[] files)
         {
             Mocker.GetMock<IDiskProvider>().Setup(s => s.GetFiles(_folder, true)).Returns(files);
+
+            // Listed files are on disk; a test that removes one says so after this
+            foreach (var file in files)
+            {
+                Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(file)).Returns(true);
+            }
         }
 
         private static ImportDecision DecisionFor(Movie scene, string file)

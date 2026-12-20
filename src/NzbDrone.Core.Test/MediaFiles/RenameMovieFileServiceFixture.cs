@@ -45,6 +45,56 @@ namespace NzbDrone.Core.Test.MediaFiles
             Mocker.GetMock<IMovieService>()
                   .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
                   .Returns<IEnumerable<int>>(ids => new List<Movie> { _movie }.Where(m => ids.Contains(m.Id)).ToList());
+
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.RunLocked(It.IsAny<Movie>(), It.IsAny<string>(), It.IsAny<Action>()))
+                  .Callback<Movie, string, Action>((_, _, action) => action());
+        }
+
+        [Test]
+        public void should_move_and_record_each_file_under_the_scan_locks_of_its_folder()
+        {
+            GivenMovieFiles();
+
+            var folder = _movie.Path;
+            var inLock = false;
+            var misplaced = new List<string>();
+
+            void Record(bool wrong, string what)
+            {
+                if (wrong)
+                {
+                    misplaced.Add(what);
+                }
+            }
+
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.RunLocked(_movie, folder, It.IsAny<Action>()))
+                  .Callback<Movie, string, Action>((_, _, action) =>
+                  {
+                      inLock = true;
+                      action();
+                      inLock = false;
+                  });
+
+            Mocker.GetMock<IMoveMovieFiles>()
+                  .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie, true, It.IsAny<IReadOnlyCollection<string>>()))
+                  .Callback(() => Record(!inLock, "move"));
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.Update(It.IsAny<MovieFile>()))
+                  .Callback(() => Record(!inLock, "update"));
+
+            // A handler may scan the item, which takes the same locks, so events go out after they're released
+            Mocker.GetMock<IEventAggregator>()
+                  .Setup(s => s.PublishEvent(It.IsAny<MovieFileRenamedEvent>()))
+                  .Callback(() => Record(inLock, "event"));
+
+            Subject.Execute(new RenameFilesCommand(_movie.Id, new List<int> { 1 }));
+
+            misplaced.Should().BeEmpty();
+            Mocker.GetMock<IDiskScanService>()
+                  .Verify(v => v.RunLocked(_movie, folder, It.IsAny<Action>()), Times.Exactly(_movieFiles.Count));
         }
 
         [Test]
