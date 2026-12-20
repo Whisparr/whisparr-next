@@ -15,7 +15,7 @@ namespace NzbDrone.Common.Cloud
     {
         public WhisparrCloudRequestBuilder()
         {
-            Services = new HttpRequestBuilder("https://whisparr.servarr.com/v1/")
+            Services = new HttpRequestBuilder("https://api.whisparr.com/v5/")
                 .CreateFactory();
 
             TMDB = new HttpRequestBuilder("https://api.themoviedb.org/{api}/{route}/{id}{secondaryRoute}")

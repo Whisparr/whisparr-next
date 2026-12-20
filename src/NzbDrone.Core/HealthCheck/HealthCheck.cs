@@ -122,7 +122,6 @@ namespace NzbDrone.Core.HealthCheck
         RemovedMovie,
         RootFolderMissing,
         RootFolderMultipleMissing,
-        ServerNotification,
         SlackUrl,
         SqliteVersion,
         SystemTime,
