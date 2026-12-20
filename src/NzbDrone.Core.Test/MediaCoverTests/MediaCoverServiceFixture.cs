@@ -187,17 +187,50 @@ namespace NzbDrone.Core.Test.MediaCoverTests
         }
 
         [Test]
-        public void should_give_two_covers_of_the_same_type_distinct_urls()
+        public void should_map_only_the_first_cover_of_a_type_to_the_local_file()
         {
+            var first = "https://stashdb.org/images/bac219ec-204e-4d7c-8909-5f258d7ed218";
+            var second = "https://stashdb.org/images/6b073398-6ffc-4690-8bfd-ae160ecc214e";
+
             var covers = new List<MediaCover.MediaCover>
             {
-                new () { CoverType = MediaCoverTypes.Screenshot, RemoteUrl = "https://stashdb.org/images/bac219ec-204e-4d7c-8909-5f258d7ed218" },
-                new () { CoverType = MediaCoverTypes.Screenshot, RemoteUrl = "https://stashdb.org/images/6b073398-6ffc-4690-8bfd-ae160ecc214e" }
+                new () { CoverType = MediaCoverTypes.Screenshot, RemoteUrl = first },
+                new () { CoverType = MediaCoverTypes.Screenshot, RemoteUrl = second }
             };
 
             Subject.ConvertToLocalUrls(12, covers);
 
-            covers[0].Url.Should().NotBe(covers[1].Url);
+            covers[0].Url.Should().Be($"/MediaCover/movie/12/screenshot.jpg?h={first.SHA256Hash()[..20]}");
+            covers[1].Url.Should().Be(second);
+        }
+
+        [Test]
+        public void should_download_only_the_first_cover_of_a_type()
+        {
+            var first = "https://stashdb.org/images/bac219ec-204e-4d7c-8909-5f258d7ed218";
+            var second = "https://stashdb.org/images/6b073398-6ffc-4690-8bfd-ae160ecc214e";
+            var movie = GivenMovie(7);
+            movie.MovieMetadata.Value.Images = new List<MediaCover.MediaCover>
+            {
+                new (MediaCoverTypes.Screenshot, first),
+                new (MediaCoverTypes.Screenshot, second)
+            };
+            var path = Subject.GetMovieCoverPath(movie.Id, MediaCoverTypes.Screenshot);
+
+            Mocker.GetMock<ICoverExistsSpecification>()
+                  .Setup(v => v.AlreadyExists(It.IsAny<string>(), It.IsAny<string>()))
+                  .Returns(false);
+
+            Subject.HandleAsync(new MovieUpdatedEvent(movie));
+
+            Mocker.GetMock<IHttpClient>()
+                  .Verify(v => v.DownloadFile(first, path), Times.Once());
+
+            Mocker.GetMock<IHttpClient>()
+                  .Verify(v => v.DownloadFile(second, It.IsAny<string>()), Times.Never());
+
+            Mocker.GetMock<ICoverExistsSpecification>()
+                  .Verify(v => v.AlreadyExists(second, It.IsAny<string>()), Times.Never());
         }
 
         [Test]
