@@ -234,11 +234,20 @@ namespace NzbDrone.Core.MediaCover
             }
 
             var checkExists = IsRecentlyAdded(added);
+            var mapped = new HashSet<MediaCoverTypes>();
 
             foreach (var mediaCover in covers)
             {
                 if (mediaCover.CoverType == MediaCoverTypes.Unknown)
                 {
+                    continue;
+                }
+
+                // Only the first cover of each type is on disk (see EnsureCovers); a later one would
+                // be served the first one's file
+                if (!mapped.Add(mediaCover.CoverType))
+                {
+                    mediaCover.Url = mediaCover.RemoteUrl;
                     continue;
                 }
 
@@ -778,10 +787,13 @@ namespace NzbDrone.Core.MediaCover
 
             var updated = false;
             var toResize = new List<Tuple<MediaCover, bool>>();
+            var cached = new HashSet<MediaCoverTypes>();
 
             foreach (var cover in movie.MovieMetadata.Value.Images)
             {
-                if (cover.CoverType == MediaCoverTypes.Unknown)
+                // A cover is stored by its type alone, so a second screenshot would overwrite the
+                // first. Everything that shows one uses the first (Poster, the NFO thumb, the UI).
+                if (cover.CoverType == MediaCoverTypes.Unknown || !cached.Add(cover.CoverType))
                 {
                     continue;
                 }
