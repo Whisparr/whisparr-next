@@ -223,14 +223,6 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
             Assert.That(result, Is.SameAs(best));
         }
 
-        private void SetupFuzzyMatching(string studioId, string releaseDate, params Movie[] scenes)
-        {
-            _movieRepositoryMock.Setup(r => r.FindByStudioAndDate(studioId, releaseDate)).Returns(new List<Movie>(scenes));
-            _creditServiceMock.Setup(c => c.GetAllCreditsForMovieMetadata(It.IsAny<int>())).Returns(new List<Credit>());
-            _configServiceMock.SetupGet(c => c.WhisparrFuzzyTitleMatchingThreshold).Returns(80);
-            _configServiceMock.SetupGet(c => c.WhisparrAutoMatchOnDate).Returns(false);
-        }
-
         private static Movie CreateScene(int id, string foreignId, string studioId, string releaseDate, string title)
         {
             var movie = new Movie { Id = id };
@@ -243,6 +235,14 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
             movie.MovieMetadata.Value.ReleaseDate = releaseDate;
 
             return movie;
+        }
+
+        private void SetupFuzzyMatching(string studioId, string releaseDate, params Movie[] scenes)
+        {
+            _movieRepositoryMock.Setup(r => r.FindByStudioAndDate(studioId, releaseDate)).Returns(new List<Movie>(scenes));
+            _creditServiceMock.Setup(c => c.GetAllCreditsForMovieMetadata(It.IsAny<int>())).Returns(new List<Credit>());
+            _configServiceMock.SetupGet(c => c.WhisparrFuzzyTitleMatchingThreshold).Returns(80);
+            _configServiceMock.SetupGet(c => c.WhisparrAutoMatchOnDate).Returns(false);
         }
     }
 
