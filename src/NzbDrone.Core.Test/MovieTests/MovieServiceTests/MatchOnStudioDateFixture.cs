@@ -5,6 +5,7 @@ using NUnit.Framework;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.Credits;
+using NzbDrone.Core.Parser;
 
 namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
 {
@@ -174,6 +175,74 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
             var result = _movieService.InvokeFindByStudioAndReleaseDate(studioId, "2026-11-14", "red bikini", "", "");
 
             Assert.That(result, Is.SameAs(movie));
+        }
+
+        [Test]
+        public void Should_not_pick_either_scene_when_fuzzy_scores_tie()
+        {
+            // #217: two scenes of the same studio, date and title both score 100. Taking the first moved a file to the wrong scene.
+            var studioId = "studio-1";
+            var releaseDate = "2025-06-18";
+            var first = CreateScene(1, "900001", studioId, releaseDate, "Harbor Lights");
+            var second = CreateScene(2, "900002", studioId, releaseDate, "Harbor Lights");
+
+            SetupFuzzyMatching(studioId, releaseDate, first, second);
+
+            var result = _movieService.InvokeFindByStudioAndReleaseDate(studioId, releaseDate, "Harbor Lights", "", "");
+
+            Assert.That(result, Is.Null);
+        }
+
+        [Test]
+        public void Should_use_foreign_id_when_fuzzy_scores_tie()
+        {
+            var studioId = "studio-1";
+            var releaseDate = "2025-06-18";
+            var first = CreateScene(1, "900001", studioId, releaseDate, "Harbor Lights");
+            var second = CreateScene(2, "900002", studioId, releaseDate, "Harbor Lights");
+
+            SetupFuzzyMatching(studioId, releaseDate, first, second);
+
+            var result = _movieService.InvokeFindByStudioAndReleaseDate(studioId, releaseDate, "Harbor Lights", "900002", "");
+
+            Assert.That(result, Is.SameAs(second));
+        }
+
+        [Test]
+        public void Should_return_unique_best_fuzzy_match()
+        {
+            var studioId = "studio-1";
+            var releaseDate = "2025-06-18";
+            var other = CreateScene(1, "900001", studioId, releaseDate, "Harbor Nights Return");
+            var best = CreateScene(2, "900002", studioId, releaseDate, "Harbor Lights");
+
+            SetupFuzzyMatching(studioId, releaseDate, other, best);
+
+            var result = _movieService.InvokeFindByStudioAndReleaseDate(studioId, releaseDate, "Harbor Lightz", "", "");
+
+            Assert.That(result, Is.SameAs(best));
+        }
+
+        private void SetupFuzzyMatching(string studioId, string releaseDate, params Movie[] scenes)
+        {
+            _movieRepositoryMock.Setup(r => r.FindByStudioAndDate(studioId, releaseDate)).Returns(new List<Movie>(scenes));
+            _creditServiceMock.Setup(c => c.GetAllCreditsForMovieMetadata(It.IsAny<int>())).Returns(new List<Credit>());
+            _configServiceMock.SetupGet(c => c.WhisparrFuzzyTitleMatchingThreshold).Returns(80);
+            _configServiceMock.SetupGet(c => c.WhisparrAutoMatchOnDate).Returns(false);
+        }
+
+        private static Movie CreateScene(int id, string foreignId, string studioId, string releaseDate, string title)
+        {
+            var movie = new Movie { Id = id };
+            movie.MovieMetadata.Value.Id = id;
+            movie.MovieMetadata.Value.ForeignId = foreignId;
+            movie.MovieMetadata.Value.Title = title;
+            movie.MovieMetadata.Value.CleanTitle = title.CleanMovieTitle();
+            movie.MovieMetadata.Value.StudioForeignId = studioId;
+            movie.MovieMetadata.Value.StudioTitle = "DemoStudio";
+            movie.MovieMetadata.Value.ReleaseDate = releaseDate;
+
+            return movie;
         }
     }
 

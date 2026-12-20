@@ -1561,10 +1561,18 @@ namespace NzbDrone.Core.Movies
 
             if (fuzzyMatchMoviesWithScores.Any())
             {
-                // There can be only one
-                var highest = fuzzyMatchMoviesWithScores.OrderByDescending(m => m.Score).First();
-                _logger.Trace("{0}: Returning fuzzy matched movie [{1} - {2}]", methodName, highest.Movie.Title, highest.Movie.ForeignId);
-                return highest.Movie;
+                // There can be only one. A tie for the best score falls through to MatchMovies, which can tell the scenes
+                // apart by StashId and otherwise finds no unique match, rather than giving the file to whichever came first.
+                var bestScore = fuzzyMatchMoviesWithScores.Max(m => m.Score);
+                var best = fuzzyMatchMoviesWithScores.Where(m => m.Score == bestScore).ToList();
+
+                if (best.Count == 1)
+                {
+                    _logger.Trace("{0}: Returning fuzzy matched movie [{1} - {2}]", methodName, best[0].Movie.Title, best[0].Movie.ForeignId);
+                    return best[0].Movie;
+                }
+
+                _logger.Debug("{0}: {1} movies tie for the best fuzzy score of {2}%: {3}", methodName, best.Count, bestScore, string.Join(", ", best.Select(m => m.Movie.ForeignId)));
             }
 
             if (hasReleaseDate)
