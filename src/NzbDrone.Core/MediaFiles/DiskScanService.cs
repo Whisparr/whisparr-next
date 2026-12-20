@@ -12,6 +12,7 @@ using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Extras;
 using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
@@ -74,6 +75,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly ILostMovieFileService _lostMovieFileService;
         private readonly ISharedFolderSideFiles _sharedFolderSideFiles;
         private readonly IEventAggregator _eventAggregator;
+        private readonly ICommandResultReporter _commandResultReporter;
         private readonly Logger _logger;
 
         // Every dependency is a distinct collaborator resolved by DI
@@ -94,6 +96,7 @@ namespace NzbDrone.Core.MediaFiles
                                ILostMovieFileService lostMovieFileService,
                                ISharedFolderSideFiles sharedFolderSideFiles,
                                IEventAggregator eventAggregator,
+                               ICommandResultReporter commandResultReporter,
                                Logger logger)
         {
             _lostMovieFileService = lostMovieFileService;
@@ -112,6 +115,7 @@ namespace NzbDrone.Core.MediaFiles
             _updateMediaInfoService = updateMediaInfoService;
             _videoHashService = videoHashService;
             _eventAggregator = eventAggregator;
+            _commandResultReporter = commandResultReporter;
             _logger = logger;
         }
 
@@ -375,6 +379,9 @@ namespace NzbDrone.Core.MediaFiles
             catch (Exception ex)
             {
                 _logger.Error(ex, "Unable to scan {0}", what);
+
+                // The rest of the scan goes on, but it didn't scan everything (#212)
+                _commandResultReporter.Report(CommandResult.Indeterminate);
             }
         }
 
@@ -459,8 +466,11 @@ namespace NzbDrone.Core.MediaFiles
             RunInFolderLock(folder, () =>
             {
                 // Files any item tracks are never unowned: siblings, nested items and an item above the folder.
-                // IdentifyOwned(folder, ...) trusts this, so the filter runs once per pass.
-                var unowned = _mediaFileService.FilterFilesTrackedByAnyItem(folder, videoFiles);
+                // IdentifyOwned(folder, ...) trusts this, so the filter runs once per pass. A file renamed since the
+                // listing is no longer tracked under its old name, and isn't there to identify (#212).
+                var unowned = _mediaFileService.FilterFilesTrackedByAnyItem(folder, videoFiles)
+                                               .Where(_diskProvider.FileExists)
+                                               .ToList();
 
                 var decisions = _sharedFolderScanner.IdentifyOwned(folder, unowned);
                 _importApprovedMovies.Import(decisions, false);
@@ -547,10 +557,14 @@ namespace NzbDrone.Core.MediaFiles
             var fileInfoStopwatch = Stopwatch.StartNew();
             var filesToUpdate = new List<MovieFile>();
 
-            foreach (var file in movieFiles)
+            foreach (var row in movieFiles)
             {
-                var path = Path.Combine(movie.Path, file.RelativePath);
-                var fileSize = _diskProvider.GetFileSize(path);
+                var (file, path, fileSize) = ReadFileSize(movie, row);
+
+                if (file == null)
+                {
+                    continue;
+                }
 
                 var hashesChanged = UpdateHashes(file, path, fileSize);
 
@@ -580,6 +594,45 @@ namespace NzbDrone.Core.MediaFiles
 
             fileInfoStopwatch.Stop();
             _logger.Trace("Reprocessing existing files complete for: {0} [{1}]", movie, fileInfoStopwatch.Elapsed);
+        }
+
+        // A shared folder's rows are read at the start of its pass, and a rename can move a file before this step
+        // (#212): the row is re-read and followed once. A file that is gone has no size; the next scan finds it lost.
+        private (MovieFile File, string Path, long Size) ReadFileSize(Movie movie, MovieFile row)
+        {
+            var path = Path.Combine(movie.Path, row.RelativePath);
+
+            try
+            {
+                return (row, path, _diskProvider.GetFileSize(path));
+            }
+            catch (FileNotFoundException)
+            {
+                var current = FindCurrent(row.Id);
+                var currentPath = current == null ? null : Path.Combine(movie.Path, current.RelativePath);
+
+                if (current == null || current.MovieId != row.MovieId || currentPath.PathEquals(path) || !_diskProvider.FileExists(currentPath))
+                {
+                    _logger.Debug("{0} is no longer on disk, not updating it", path);
+                    return (null, path, 0);
+                }
+
+                _logger.Debug("{0} was renamed to {1} during the scan, reading it there", path, currentPath);
+
+                return (current, currentPath, _diskProvider.GetFileSize(currentPath));
+            }
+        }
+
+        private MovieFile FindCurrent(int id)
+        {
+            try
+            {
+                return _mediaFileService.GetMovie(id);
+            }
+            catch (ModelNotFoundException)
+            {
+                return null;
+            }
         }
 
         public void RunLocked(Movie movie, string folder, Action action)

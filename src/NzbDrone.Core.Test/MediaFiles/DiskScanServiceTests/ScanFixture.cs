@@ -89,9 +89,17 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
         private void GivenFiles(IEnumerable<string> files)
         {
+            var listed = files.ToArray();
+
             Mocker.GetMock<IDiskProvider>()
                   .Setup(s => s.GetFiles(It.IsAny<string>(), true))
-                  .Returns(files.ToArray());
+                  .Returns(listed);
+
+            // Listed files are on disk; a test that removes one says so after this
+            foreach (var file in listed)
+            {
+                Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(file)).Returns(true);
+            }
         }
 
         [Test]

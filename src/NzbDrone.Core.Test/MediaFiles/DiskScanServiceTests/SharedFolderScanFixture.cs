@@ -8,11 +8,14 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Extras;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.Fingerprints;
+using NzbDrone.Core.MediaFiles.MediaInfo;
 using NzbDrone.Core.MediaFiles.MovieImport;
+using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Organizer;
 using NzbDrone.Core.RootFolders;
@@ -41,6 +44,7 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
             Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderExists(It.IsAny<string>())).Returns(true);
             Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderEmpty(It.IsAny<string>())).Returns(false);
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(It.IsAny<string>())).Returns(true);
 
             Mocker.GetMock<IRootFolderService>()
                   .Setup(s => s.GetBestRootFolderPath(It.IsAny<string>(), null))
@@ -66,7 +70,8 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
             // Side files are covered by FolderPassFixture and SharedFolderSideFilesFixture
             Mocker.GetMock<ISharedFolderSideFiles>()
                   .Setup(s => s.Assign(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<List<string>>(), It.IsAny<List<MovieFile>>()))
-                  .Returns(new SideFileAssignment(new Dictionary<int, List<string>>(), new Dictionary<string, int>()));
+                  .Returns((string _, IReadOnlyCollection<int> ids, List<string> _, List<MovieFile> _) =>
+                      new SideFileAssignment(ids.ToDictionary(id => id, _ => new List<string>()), new Dictionary<string, int>()));
 
             Mocker.GetMock<IImportApprovedMovie>()
                   .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>()))
@@ -371,6 +376,154 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
             s1Missing.RelativePath.Should().Be("s1.mp4");
             Mocker.GetMock<IMediaFileService>().Verify(v => v.Update(s1Missing), Times.Never());
             Mocker.GetMock<IMediaFileService>().Verify(v => v.FilterFilesTrackedByAnyItem(_folder, It.IsAny<List<string>>()), Times.AtLeastOnce());
+        }
+
+        // What RenameFiles leaves behind (#212): the file is at its new name and the row, re-read, says so.
+        // The scan's own row object keeps the old name, as it was read before the rename.
+        private void GivenRenamed(MovieFile row, string newName)
+        {
+            var oldPath = InFolder(row.RelativePath);
+            var newPath = InFolder(newName);
+            var disk = Mocker.GetMock<IDiskProvider>();
+
+            disk.Setup(s => s.FileExists(oldPath)).Returns(false);
+            disk.Setup(s => s.GetFileSize(oldPath)).Throws(new FileNotFoundException("File doesn't exist: " + oldPath));
+            disk.Setup(s => s.FileExists(newPath)).Returns(true);
+            disk.Setup(s => s.GetFileSize(newPath)).Returns(1000);
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetMovie(row.Id))
+                  .Returns(new MovieFile { Id = row.Id, MovieId = row.MovieId, RelativePath = newName, Size = row.Size });
+        }
+
+        // The real scanner reads each file it is offered
+        private void GivenIdentifyReadsEachFile()
+        {
+            Mocker.GetMock<ISharedFolderScanner>()
+                  .Setup(s => s.IdentifyOwned(_folder, It.IsAny<List<string>>()))
+                  .Returns((string _, List<string> files) =>
+                  {
+                      var missing = files.FirstOrDefault(f => !Mocker.GetMock<IDiskProvider>().Object.FileExists(f));
+
+                      if (missing != null)
+                      {
+                          throw new FileNotFoundException("File doesn't exist: " + missing);
+                      }
+
+                      return new List<ImportDecision>();
+                  });
+        }
+
+        // Lands the change between identification and re-reading the existing files: the side-file step runs between them
+        private void GivenChangedBeforeExistingFilesAreRead(Action change)
+        {
+            Mocker.GetMock<ISharedFolderSideFiles>()
+                  .Setup(s => s.Assign(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<List<string>>(), It.IsAny<List<MovieFile>>()))
+                  .Callback(change)
+                  .Returns((string _, IReadOnlyCollection<int> ids, List<string> _, List<MovieFile> _) =>
+                      new SideFileAssignment(ids.ToDictionary(id => id, _ => new List<string>()), new Dictionary<string, int>()));
+        }
+
+        [Test]
+        public void identify_skips_a_file_renamed_after_the_folder_was_listed()
+        {
+            var row = new MovieFile { Id = 350, MovieId = _s1.Id, RelativePath = "Test 350 [theporndbid=].mkv" };
+
+            GivenFiles(InFolder(row.RelativePath));
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(_s1.Id)).Returns(new List<MovieFile> { row });
+
+            // RenameFiles lands after the listing, while the scene's own step runs
+            Mocker.GetMock<IMediaFileTableCleanupService>()
+                  .Setup(s => s.Clean(_s1, It.IsAny<HashSet<string>>(), It.IsAny<List<MovieFile>>()))
+                  .Callback(() => GivenRenamed(row, "Test 350 [theporndbid=900350].mkv"))
+                  .Returns(new List<MovieFile>());
+            GivenIdentifyReadsEachFile();
+
+            Subject.Scan(_s1);
+
+            // The old name is no longer tracked, but it's gone, so it isn't an unowned file to identify
+            Mocker.GetMock<ISharedFolderScanner>().Verify(v => v.IdentifyOwned(_folder, It.Is<List<string>>(l => l.Count == 0)), Times.Once());
+            Mocker.GetMock<ICommandResultReporter>()
+                  .Verify(v => v.Report(It.IsAny<CommandResult>()), Times.Never());
+        }
+
+        [Test]
+        public void update_follows_a_file_renamed_after_its_row_was_read()
+        {
+            var row = new MovieFile { Id = 349, MovieId = _s1.Id, RelativePath = "Test 349 [theporndbid=].mkv", Size = 1000 };
+            const string newName = "Test 349 [theporndbid=900349].mkv";
+
+            GivenFiles(InFolder(row.RelativePath));
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(_s1.Id)).Returns(new List<MovieFile> { row });
+
+            // RenameFiles lands after the per-scene step, before the existing files are re-read
+            GivenIdentifyReadsEachFile();
+            GivenChangedBeforeExistingFilesAreRead(() => GivenRenamed(row, newName));
+
+            Subject.Scan(_s1, manual: true);
+
+            Mocker.GetMock<IUpdateMediaInfo>().Verify(v => v.Update(It.Is<MovieFile>(f => f.Id == row.Id && f.RelativePath == newName), _s1), Times.Once());
+
+            // The stale row is never written back over the rename
+            Mocker.GetMock<IMediaFileService>().Verify(v => v.Update(It.Is<List<MovieFile>>(l => l.Contains(row))), Times.Never());
+            Mocker.GetMock<IMediaFileService>().Verify(v => v.Update(It.Is<List<MovieFile>>(l => l.Single().RelativePath == newName)), Times.Once());
+            Mocker.GetMock<ICommandResultReporter>()
+                  .Verify(v => v.Report(It.IsAny<CommandResult>()), Times.Never());
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void update_skips_a_file_deleted_after_its_row_was_read(bool rowDeletedToo)
+        {
+            var row = new MovieFile { Id = 349, MovieId = _s1.Id, RelativePath = "s1.mkv", Size = 1000 };
+            var path = InFolder(row.RelativePath);
+
+            GivenFiles(path);
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(_s1.Id)).Returns(new List<MovieFile> { row });
+
+            if (rowDeletedToo)
+            {
+                Mocker.GetMock<IMediaFileService>().Setup(s => s.GetMovie(row.Id)).Throws(new ModelNotFoundException(typeof(MovieFile), row.Id));
+            }
+            else
+            {
+                Mocker.GetMock<IMediaFileService>()
+                      .Setup(s => s.GetMovie(row.Id))
+                      .Returns(new MovieFile { Id = row.Id, MovieId = row.MovieId, RelativePath = row.RelativePath });
+            }
+
+            GivenIdentifyReadsEachFile();
+            GivenChangedBeforeExistingFilesAreRead(() =>
+            {
+                Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(path)).Returns(false);
+                Mocker.GetMock<IDiskProvider>().Setup(s => s.GetFileSize(path)).Throws(new FileNotFoundException("File doesn't exist: " + path));
+            });
+
+            Subject.Scan(_s1, manual: true);
+
+            // Not a scan failure: the next scan finds it gone and records it lost
+            ExceptionVerification.ExpectedErrors(0);
+            Mocker.GetMock<IUpdateMediaInfo>().Verify(v => v.Update(It.IsAny<MovieFile>(), It.IsAny<Movie>()), Times.Never());
+            Mocker.GetMock<IMediaFileService>().Verify(v => v.Update(It.IsAny<List<MovieFile>>()), Times.Never());
+            Mocker.GetMock<ICommandResultReporter>()
+                  .Verify(v => v.Report(It.IsAny<CommandResult>()), Times.Never());
+        }
+
+        [Test]
+        public void a_scene_that_fails_to_scan_makes_the_result_indeterminate()
+        {
+            var row = new MovieFile { Id = 1, MovieId = _s1.Id, RelativePath = "s1.mkv" };
+
+            GivenFiles(InFolder(row.RelativePath));
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(_s1.Id)).Returns(new List<MovieFile> { row });
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.GetFileSize(InFolder(row.RelativePath))).Throws(new UnauthorizedAccessException("denied"));
+            GivenIdentifyReadsEachFile();
+
+            Subject.Scan(_s1);
+
+            ExceptionVerification.ExpectedErrors(1);
+            Mocker.GetMock<ICommandResultReporter>()
+                  .Verify(v => v.Report(CommandResult.Indeterminate), Times.Once());
         }
 
         [Test]
