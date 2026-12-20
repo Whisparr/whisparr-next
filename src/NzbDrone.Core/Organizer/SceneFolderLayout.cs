@@ -179,7 +179,7 @@ namespace NzbDrone.Core.Organizer
 
         public void Handle(MovieEditedEvent message)
         {
-            ClearIfPathChanged(message.Movie);
+            UpdateCachedPath(message.Movie);
         }
 
         public void Handle(MoviesBulkEditedEvent message)
@@ -194,7 +194,7 @@ namespace NzbDrone.Core.Organizer
 
         public void Handle(MovieRenamedEvent message)
         {
-            ClearIfPathChanged(message.Movie);
+            UpdateCachedPath(message.Movie);
         }
 
         // An import can recompute Movie.Path while saving the new file without any edit event.
@@ -208,14 +208,18 @@ namespace NzbDrone.Core.Organizer
             _flatCache.Clear();
         }
 
-        // A rename saves the item once per file; reloading every item's path each time is quadratic in a bulk rename
-        private void ClearIfPathChanged(Movie movie)
+        // A rename saves the item once per file; update its cached path instead of reloading the whole index
+        private void UpdateCachedPath(Movie movie)
         {
             var entry = _pathCache.Find("all")?.FirstOrDefault(e => e.Id == movie?.Id);
 
-            if (entry == null || entry.Path != movie.Path)
+            if (entry == null)
             {
                 _pathCache.Clear();
+            }
+            else if (entry.Path != movie.Path)
+            {
+                entry.Path = movie.Path;
             }
         }
 
