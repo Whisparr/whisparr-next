@@ -32,6 +32,7 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
         private Movie _s1;
         private Movie _s2;
         private List<ImportDecision> _imported;
+        private HashSet<string> _gone;
 
         [SetUp]
         public void Setup()
@@ -41,6 +42,7 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
             _s1 = GivenScene(101, _folder);
             _s2 = GivenScene(102, _folder);
             _imported = new List<ImportDecision>();
+            _gone = new HashSet<string>();
 
             Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderExists(It.IsAny<string>())).Returns(true);
             Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderEmpty(It.IsAny<string>())).Returns(false);
@@ -378,52 +380,6 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
             Mocker.GetMock<IMediaFileService>().Verify(v => v.FilterFilesTrackedByAnyItem(_folder, It.IsAny<List<string>>()), Times.AtLeastOnce());
         }
 
-        // What RenameFiles leaves behind (#212): the file is at its new name and the row, re-read, says so.
-        // The scan's own row object keeps the old name, as it was read before the rename.
-        private void GivenRenamed(MovieFile row, string newName)
-        {
-            var oldPath = InFolder(row.RelativePath);
-            var newPath = InFolder(newName);
-            var disk = Mocker.GetMock<IDiskProvider>();
-
-            disk.Setup(s => s.FileExists(oldPath)).Returns(false);
-            disk.Setup(s => s.GetFileSize(oldPath)).Throws(new FileNotFoundException("File doesn't exist: " + oldPath));
-            disk.Setup(s => s.FileExists(newPath)).Returns(true);
-            disk.Setup(s => s.GetFileSize(newPath)).Returns(1000);
-
-            Mocker.GetMock<IMediaFileService>()
-                  .Setup(s => s.GetMovie(row.Id))
-                  .Returns(new MovieFile { Id = row.Id, MovieId = row.MovieId, RelativePath = newName, Size = row.Size });
-        }
-
-        // The real scanner reads each file it is offered
-        private void GivenIdentifyReadsEachFile()
-        {
-            Mocker.GetMock<ISharedFolderScanner>()
-                  .Setup(s => s.IdentifyOwned(_folder, It.IsAny<List<string>>()))
-                  .Returns((string _, List<string> files) =>
-                  {
-                      var missing = files.FirstOrDefault(f => !Mocker.GetMock<IDiskProvider>().Object.FileExists(f));
-
-                      if (missing != null)
-                      {
-                          throw new FileNotFoundException("File doesn't exist: " + missing);
-                      }
-
-                      return new List<ImportDecision>();
-                  });
-        }
-
-        // Lands the change between identification and re-reading the existing files: the side-file step runs between them
-        private void GivenChangedBeforeExistingFilesAreRead(Action change)
-        {
-            Mocker.GetMock<ISharedFolderSideFiles>()
-                  .Setup(s => s.Assign(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<List<string>>(), It.IsAny<List<MovieFile>>()))
-                  .Callback(change)
-                  .Returns((string _, IReadOnlyCollection<int> ids, List<string> _, List<MovieFile> _) =>
-                      new SideFileAssignment(ids.ToDictionary(id => id, _ => new List<string>()), new Dictionary<string, int>()));
-        }
-
         [Test]
         public void identify_skips_a_file_renamed_after_the_folder_was_listed()
         {
@@ -578,6 +534,53 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
             identifyCalls.Should().Be(2);
             imports.Should().Be(1);
+        }
+
+        // What RenameFiles leaves behind (#212): the file is at its new name and the row, re-read, says so.
+        // The scan's own row object keeps the old name, as it was read before the rename.
+        private void GivenRenamed(MovieFile row, string newName)
+        {
+            var oldPath = InFolder(row.RelativePath);
+            var newPath = InFolder(newName);
+            var disk = Mocker.GetMock<IDiskProvider>();
+
+            _gone.Add(oldPath);
+            disk.Setup(s => s.FileExists(oldPath)).Returns(false);
+            disk.Setup(s => s.GetFileSize(oldPath)).Throws(new FileNotFoundException("File doesn't exist: " + oldPath));
+            disk.Setup(s => s.FileExists(newPath, DiskProviderBase.PathStringComparison)).Returns(true);
+            disk.Setup(s => s.GetFileSize(newPath)).Returns(1000);
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetMovie(row.Id))
+                  .Returns(new MovieFile { Id = row.Id, MovieId = row.MovieId, RelativePath = newName, Size = row.Size });
+        }
+
+        // The real scanner reads each file it is offered, so one that is gone fails it
+        private void GivenIdentifyReadsEachFile()
+        {
+            Mocker.GetMock<ISharedFolderScanner>()
+                  .Setup(s => s.IdentifyOwned(_folder, It.IsAny<List<string>>()))
+                  .Returns((string _, List<string> files) =>
+                  {
+                      var missing = files.FirstOrDefault(_gone.Contains);
+
+                      if (missing != null)
+                      {
+                          throw new FileNotFoundException("File doesn't exist: " + missing);
+                      }
+
+                      return new List<ImportDecision>();
+                  });
+        }
+
+        // Lands the change between identification and re-reading the existing files: the side-file step runs between them
+        private void GivenChangedBeforeExistingFilesAreRead(Action change)
+        {
+            Mocker.GetMock<ISharedFolderSideFiles>()
+                  .Setup(s => s.Assign(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<List<string>>(), It.IsAny<List<MovieFile>>()))
+                  .Callback(change)
+                  .Returns((string _, IReadOnlyCollection<int> ids, List<string> _, List<MovieFile> _) =>
+                      new SideFileAssignment(ids.ToDictionary(id => id, _ => new List<string>()), new Dictionary<string, int>()));
         }
     }
 }

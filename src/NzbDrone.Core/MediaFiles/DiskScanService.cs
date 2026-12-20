@@ -606,14 +606,14 @@ namespace NzbDrone.Core.MediaFiles
             {
                 return (row, path, _diskProvider.GetFileSize(path));
             }
-            catch (FileNotFoundException)
+            catch (FileNotFoundException ex)
             {
                 var current = FindCurrent(row.Id);
                 var currentPath = current == null ? null : Path.Combine(movie.Path, current.RelativePath);
 
-                if (current == null || current.MovieId != row.MovieId || currentPath.PathEquals(path) || !_diskProvider.FileExists(currentPath))
+                if (current == null || current.MovieId != row.MovieId || currentPath.PathEquals(path) || !_diskProvider.FileExists(currentPath, DiskProviderBase.PathStringComparison))
                 {
-                    _logger.Debug("{0} is no longer on disk, not updating it", path);
+                    _logger.Debug(ex, "{0} is no longer on disk, not updating it", path);
                     return (null, path, 0);
                 }
 
