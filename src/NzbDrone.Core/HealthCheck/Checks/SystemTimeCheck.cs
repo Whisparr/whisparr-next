@@ -1,8 +1,8 @@
 using System;
 using NLog;
-using NzbDrone.Common.Cloud;
 using NzbDrone.Common.Http;
 using NzbDrone.Common.Serializer;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Localization;
 
 namespace NzbDrone.Core.HealthCheck.Checks
@@ -10,14 +10,20 @@ namespace NzbDrone.Core.HealthCheck.Checks
     public class SystemTimeCheck : HealthCheckBase
     {
         private readonly IHttpClient _client;
-        private readonly IHttpRequestBuilderFactory _cloudRequestBuilder;
+        private readonly IHttpRequestBuilderFactory _whisparrMetadata;
         private readonly Logger _logger;
 
-        public SystemTimeCheck(IHttpClient client, IWhisparrCloudRequestBuilder cloudRequestBuilder, Logger logger, ILocalizationService localizationService)
+        public SystemTimeCheck(IHttpClient client, IConfigFileProvider configFileProvider, Logger logger, ILocalizationService localizationService)
             : base(localizationService)
         {
             _client = client;
-            _cloudRequestBuilder = cloudRequestBuilder.Services;
+            var whisparrMetadata = configFileProvider.WhisparrMetadata;
+            if (string.IsNullOrWhiteSpace(whisparrMetadata))
+            {
+                whisparrMetadata = "https://api.whisparr.com/v5/{route}";
+            }
+
+            _whisparrMetadata = new HttpRequestBuilder(whisparrMetadata).CreateFactory();
             _logger = logger;
         }
 
@@ -25,8 +31,8 @@ namespace NzbDrone.Core.HealthCheck.Checks
         {
             try
             {
-                var request = _cloudRequestBuilder.Create()
-                    .Resource("/time")
+                var request = _whisparrMetadata.Create()
+                    .SetSegment("route", "time")
                     .Build();
 
                 var response = _client.Execute(request);

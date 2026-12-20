@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using NLog;
-using NzbDrone.Common.Cloud;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Configuration.Events;
@@ -18,16 +17,22 @@ namespace NzbDrone.Core.HealthCheck.Checks
         private readonly IConfigService _configService;
         private readonly IHttpClient _client;
 
-        private readonly IHttpRequestBuilderFactory _cloudRequestBuilder;
+        private readonly IHttpRequestBuilderFactory _whisparrMetadata;
 
-        public ProxyCheck(IWhisparrCloudRequestBuilder cloudRequestBuilder, IConfigService configService, IHttpClient client, ILocalizationService localizationService, Logger logger)
+        public ProxyCheck(IConfigFileProvider configFileProvider, IConfigService configService, IHttpClient client, ILocalizationService localizationService, Logger logger)
             : base(localizationService)
         {
             _configService = configService;
             _client = client;
             _logger = logger;
 
-            _cloudRequestBuilder = cloudRequestBuilder.Services;
+            var whisparrMetadata = configFileProvider.WhisparrMetadata;
+            if (string.IsNullOrWhiteSpace(whisparrMetadata))
+            {
+                whisparrMetadata = "https://api.whisparr.com/v5/{route}";
+            }
+
+            _whisparrMetadata = new HttpRequestBuilder(whisparrMetadata).CreateFactory();
         }
 
         public override HealthCheck Check()
@@ -51,9 +56,10 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     "#proxy-failed-resolve-ip");
             }
 
-            var request = _cloudRequestBuilder.Create()
-                .Resource("/ping")
+            var request = _whisparrMetadata.Create()
+                .SetSegment("route", "ping")
                 .Build();
+            request.SuppressHttpError = true;
 
             try
             {
