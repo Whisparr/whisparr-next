@@ -54,6 +54,21 @@ namespace NzbDrone.Core.Test.HealthCheck.Checks
             _request.Url.FullUri.Should().Be("http://localhost:5099/ping");
         }
 
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" ")]
+        public void should_use_default_metadata_endpoint_when_config_is_missing(string metadataUrl)
+        {
+            Mocker.GetMock<IConfigFileProvider>()
+                  .SetupGet(c => c.WhisparrMetadata)
+                  .Returns(metadataUrl);
+            GivenResponse(HttpStatusCode.OK);
+
+            Subject.Check().ShouldBeOk();
+
+            _request.Url.FullUri.Should().Be("https://api.whisparr.com/v5/ping");
+        }
+
         [Test]
         public void should_ignore_http_errors_other_than_bad_request()
         {

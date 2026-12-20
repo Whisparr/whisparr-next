@@ -56,6 +56,22 @@ namespace NzbDrone.Core.Test.HealthCheck.Checks
                   .Verify(c => c.Execute(It.Is<HttpRequest>(r => r.Url.FullUri == "http://localhost:5099/time")), Times.Once);
         }
 
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" ")]
+        public void should_use_default_metadata_endpoint_when_config_is_missing(string metadataUrl)
+        {
+            Mocker.GetMock<IConfigFileProvider>()
+                  .SetupGet(c => c.WhisparrMetadata)
+                  .Returns(metadataUrl);
+            GivenServerTime(DateTime.UtcNow);
+
+            Subject.Check().ShouldBeOk();
+
+            Mocker.GetMock<IHttpClient>()
+                  .Verify(c => c.Execute(It.Is<HttpRequest>(r => r.Url.FullUri == "https://api.whisparr.com/v5/time")), Times.Once);
+        }
+
         [Test]
         public void should_return_error_when_system_time_is_more_than_one_day_from_server_time()
         {
