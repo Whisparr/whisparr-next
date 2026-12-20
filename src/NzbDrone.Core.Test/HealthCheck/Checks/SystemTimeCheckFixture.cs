@@ -59,11 +59,11 @@ namespace NzbDrone.Core.Test.HealthCheck.Checks
         [TestCase(null)]
         [TestCase("")]
         [TestCase(" ")]
-        public void should_use_default_metadata_endpoint_when_config_is_missing(string metadataUrl)
+        public void should_use_default_metadata_endpoint_when_config_is_missing(string metadataConfigValue)
         {
             Mocker.GetMock<IConfigFileProvider>()
                   .SetupGet(c => c.WhisparrMetadata)
-                  .Returns(metadataUrl);
+                  .Returns(metadataConfigValue);
             GivenServerTime(DateTime.UtcNow);
 
             Subject.Check().ShouldBeOk();
