@@ -662,6 +662,30 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("WhisparrValidateRuntime", value); }
         }
 
+        // Movies get a wider default to cover credits; scenes and JAV are short and exact.
+        public int WhisparrValidateRuntimeMovieLimit
+        {
+            get { return GetValueInt("WhisparrValidateRuntimeMovieLimit", 10); }
+
+            set { SetValue("WhisparrValidateRuntimeMovieLimit", value); }
+        }
+
+        public int WhisparrValidateRuntimeSceneLimit
+        {
+            get { return GetValueInt("WhisparrValidateRuntimeSceneLimit", 1); }
+
+            set { SetValue("WhisparrValidateRuntimeSceneLimit", value); }
+        }
+
+        public int WhisparrValidateRuntimeJavLimit
+        {
+            get { return GetValueInt("WhisparrValidateRuntimeJavLimit", 1); }
+
+            set { SetValue("WhisparrValidateRuntimeJavLimit", value); }
+        }
+
+        // Legacy single limit, still exposed by the frozen V3 host config API.
+        // Imports use the per-type limits above.
         public int WhisparrValidateRuntimeLimit
         {
             get { return GetValueInt("WhisparrValidateRuntimeLimit", 1); }

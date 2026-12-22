@@ -74,6 +74,14 @@ namespace NzbDrone.Core.Test.Configuration
         }
 
         [Test]
+        public void should_default_runtime_limits_per_item_type()
+        {
+            Subject.WhisparrValidateRuntimeMovieLimit.Should().Be(10);
+            Subject.WhisparrValidateRuntimeSceneLimit.Should().Be(1);
+            Subject.WhisparrValidateRuntimeJavLimit.Should().Be(1);
+        }
+
+        [Test]
         public void should_not_save_source_keys_through_config_dictionary()
         {
             var dict = new Dictionary<string, object>

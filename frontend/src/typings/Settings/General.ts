@@ -63,5 +63,7 @@ export default interface General {
   whisparrMonitorNewItems: boolean;
   whisparrMovieMetadataSource: string;
   whisparrValidateRuntime: boolean;
-  whisparrValidateRuntimeLimit: number;
+  whisparrValidateRuntimeMovieLimit: number;
+  whisparrValidateRuntimeSceneLimit: number;
+  whisparrValidateRuntimeJavLimit: number;
 }

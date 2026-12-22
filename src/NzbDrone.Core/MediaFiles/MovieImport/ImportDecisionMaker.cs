@@ -522,7 +522,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                 if (localMovie.MediaInfo?.RunTime != null && localMovie.MediaInfo.RunTime.TotalMinutes != 0 && localMovie.Movie.MovieMetadata.Value.Runtime > 0)
                 {
                     var runtime = localMovie.MediaInfo.RunTime.TotalMinutes;
-                    var limit = _configService.WhisparrValidateRuntimeLimit;
+                    var limit = GetRuntimeLimit(localMovie.Movie.MovieMetadata.Value.ItemType);
 
                     if (runtime < localMovie.Movie.MovieMetadata.Value.Runtime - limit || runtime > localMovie.Movie.MovieMetadata.Value.Runtime + limit)
                     {
@@ -607,6 +607,18 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
 
                 return true;
             });
+        }
+
+        // The tolerance follows the item being imported: movies need room for credits,
+        // scenes and JAV are short and exact.
+        private int GetRuntimeLimit(ItemType itemType)
+        {
+            return itemType switch
+            {
+                ItemType.Scene => _configService.WhisparrValidateRuntimeSceneLimit,
+                ItemType.Jav => _configService.WhisparrValidateRuntimeJavLimit,
+                _ => _configService.WhisparrValidateRuntimeMovieLimit
+            };
         }
 
         // A per-file runtime check is meaningless for one part of a multi-file

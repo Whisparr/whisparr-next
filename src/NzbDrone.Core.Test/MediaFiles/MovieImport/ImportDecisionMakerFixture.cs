@@ -140,14 +140,20 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
                   });
         }
 
-        private void GivenRuntimeValidation(bool enabled, int limit = 60)
+        private void GivenRuntimeValidation(bool enabled, int movieLimit = 60, int sceneLimit = 60, int javLimit = 60)
         {
             Mocker.GetMock<IConfigService>()
                   .SetupGet(s => s.WhisparrValidateRuntime)
                   .Returns(enabled);
             Mocker.GetMock<IConfigService>()
-                  .SetupGet(s => s.WhisparrValidateRuntimeLimit)
-                  .Returns(limit);
+                  .SetupGet(s => s.WhisparrValidateRuntimeMovieLimit)
+                  .Returns(movieLimit);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.WhisparrValidateRuntimeSceneLimit)
+                  .Returns(sceneLimit);
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.WhisparrValidateRuntimeJavLimit)
+                  .Returns(javLimit);
         }
 
         private void GivenAllowMultiFileMovies(bool allowed)
@@ -241,6 +247,57 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             GivenAllowMultiFileMovies(true);
             GivenSpecifications(_pass1, _pass2, _pass3);
             GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic() });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            var decision = decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_use_the_movie_limit_for_movies()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Movie, 263);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(255));
+            GivenRuntimeValidation(true, movieLimit: 10, sceneLimit: 1, javLimit: 1);
+            GivenAllowMultiFileMovies(false);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic() });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            var decision = decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_use_the_scene_limit_for_scenes()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Scene, 263);
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.GetMovie(movie.Id))
+                  .Returns(movie);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(255));
+            GivenRuntimeValidation(true, movieLimit: 10, sceneLimit: 1, javLimit: 1);
+            GivenAllowMultiFileMovies(false);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic() });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            var decision = decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_use_the_jav_limit_for_jav()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Jav, 263);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(261));
+            GivenRuntimeValidation(true, movieLimit: 10, sceneLimit: 5, javLimit: 1);
+            GivenAllowMultiFileMovies(false);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\abp123.mkv".AsOsAgnostic() });
 
             var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
 
