@@ -71,7 +71,9 @@ namespace Whisparr.Api.V5.Config
         // Read-only once locked; nullable so a client that leaves it out isn't read as asking for a change.
         public MovieMetadataType? WhisparrMovieMetadataSource { get; set; }
         public bool WhisparrValidateRuntime { get; set; }
-        public int WhisparrValidateRuntimeLimit { get; set; }
+        public int WhisparrValidateRuntimeMovieLimit { get; set; }
+        public int WhisparrValidateRuntimeSceneLimit { get; set; }
+        public int WhisparrValidateRuntimeJavLimit { get; set; }
     }
 
     public static class HostConfigResourceMapper
@@ -140,7 +142,9 @@ namespace Whisparr.Api.V5.Config
                 WhisparrMonitorNewItems = configService.WhisparrMonitorNewItems,
                 WhisparrMovieMetadataSource = configService.WhisparrMovieMetadataSource,
                 WhisparrValidateRuntime = configService.WhisparrValidateRuntime,
-                WhisparrValidateRuntimeLimit = configService.WhisparrValidateRuntimeLimit
+                WhisparrValidateRuntimeMovieLimit = configService.WhisparrValidateRuntimeMovieLimit,
+                WhisparrValidateRuntimeSceneLimit = configService.WhisparrValidateRuntimeSceneLimit,
+                WhisparrValidateRuntimeJavLimit = configService.WhisparrValidateRuntimeJavLimit
             };
         }
     }

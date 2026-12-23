@@ -136,6 +136,12 @@ namespace NzbDrone.Core.Configuration
         bool MetadataSourcesLocked { get; }
         void LockMetadataSources(SceneMetadataType scene, MovieMetadataType movie);
         bool WhisparrValidateRuntime { get; }
+        int WhisparrValidateRuntimeMovieLimit { get; }
+        int WhisparrValidateRuntimeSceneLimit { get; }
+        int WhisparrValidateRuntimeJavLimit { get; }
+
+        // Legacy single limit, still exposed by the frozen V3 host config API.
+        // Imports use the per-type limits above.
         int WhisparrValidateRuntimeLimit { get; }
         int WhisparrFolderLimit { get; set; }
         CertificateValidationType CertificateValidation { get; }

@@ -662,6 +662,31 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("WhisparrValidateRuntime", value); }
         }
 
+        // Movies get a wider default to cover credits; scenes and JAV are short and exact.
+        // The legacy single limit seeds the defaults so an upgraded Eros/v5 install keeps its tolerance.
+        public int WhisparrValidateRuntimeMovieLimit
+        {
+            get { return GetValueInt("WhisparrValidateRuntimeMovieLimit", Math.Max(10, WhisparrValidateRuntimeLimit)); }
+
+            set { SetValue("WhisparrValidateRuntimeMovieLimit", value); }
+        }
+
+        public int WhisparrValidateRuntimeSceneLimit
+        {
+            get { return GetValueInt("WhisparrValidateRuntimeSceneLimit", WhisparrValidateRuntimeLimit); }
+
+            set { SetValue("WhisparrValidateRuntimeSceneLimit", value); }
+        }
+
+        public int WhisparrValidateRuntimeJavLimit
+        {
+            get { return GetValueInt("WhisparrValidateRuntimeJavLimit", WhisparrValidateRuntimeLimit); }
+
+            set { SetValue("WhisparrValidateRuntimeJavLimit", value); }
+        }
+
+        // Legacy single limit, still exposed by the frozen V3 host config API.
+        // Imports use the per-type limits above.
         public int WhisparrValidateRuntimeLimit
         {
             get { return GetValueInt("WhisparrValidateRuntimeLimit", 1); }

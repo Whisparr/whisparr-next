@@ -39,7 +39,9 @@ function WhisparrSettings({
     whisparrFuzzyTitleMatchingThreshold,
     whisparrMonitorNewItems,
     whisparrValidateRuntime,
-    whisparrValidateRuntimeLimit,
+    whisparrValidateRuntimeMovieLimit,
+    whisparrValidateRuntimeSceneLimit,
+    whisparrValidateRuntimeJavLimit,
   } = settings;
 
   // The sources are locked at first run, so they're shown, not edited. The
@@ -148,14 +150,41 @@ function WhisparrSettings({
       </FormGroup>
 
       <FormGroup advancedSettings={advancedSettings} isAdvanced={true}>
-        <FormLabel>{translate('WhisparrValidateRuntimeLimit')}</FormLabel>
+        <FormLabel>{translate('WhisparrValidateRuntimeMovieLimit')}</FormLabel>
 
         <FormInputGroup
           type={inputTypes.NUMBER}
-          name="whisparrValidateRuntimeLimit"
-          helpText={translate('WhisparrValidateRuntimeLimitHelpText')}
+          min={0}
+          name="whisparrValidateRuntimeMovieLimit"
+          helpText={translate('WhisparrValidateRuntimeMovieLimitHelpText')}
           onChange={onInputChange}
-          {...whisparrValidateRuntimeLimit}
+          {...whisparrValidateRuntimeMovieLimit}
+        />
+      </FormGroup>
+
+      <FormGroup advancedSettings={advancedSettings} isAdvanced={true}>
+        <FormLabel>{translate('WhisparrValidateRuntimeSceneLimit')}</FormLabel>
+
+        <FormInputGroup
+          type={inputTypes.NUMBER}
+          min={0}
+          name="whisparrValidateRuntimeSceneLimit"
+          helpText={translate('WhisparrValidateRuntimeSceneLimitHelpText')}
+          onChange={onInputChange}
+          {...whisparrValidateRuntimeSceneLimit}
+        />
+      </FormGroup>
+
+      <FormGroup advancedSettings={advancedSettings} isAdvanced={true}>
+        <FormLabel>{translate('WhisparrValidateRuntimeJavLimit')}</FormLabel>
+
+        <FormInputGroup
+          type={inputTypes.NUMBER}
+          min={0}
+          name="whisparrValidateRuntimeJavLimit"
+          helpText={translate('WhisparrValidateRuntimeJavLimitHelpText')}
+          onChange={onInputChange}
+          {...whisparrValidateRuntimeJavLimit}
         />
       </FormGroup>
 
