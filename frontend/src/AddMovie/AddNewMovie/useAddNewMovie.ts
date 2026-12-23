@@ -171,7 +171,7 @@ export function useAddNewMovieSearchResult() {
 // Hook for AddNewMovieModalContent (form + add mutation)
 export function useAddMovieMutation(
   item: MovieLookupResult,
-  onSuccess?: () => void
+  onAdded?: (movie: Movie) => void
 ) {
   const isSmallScreen = useAppDimension('isSmallScreen');
   const systemStatus = useSystemStatusData();
@@ -183,11 +183,11 @@ export function useAddMovieMutation(
     method: 'POST',
     path: '/movie',
     mutationOptions: {
-      onSuccess: () => {
+      onSuccess: (movie) => {
         queryClient.invalidateQueries({ queryKey: ['/movie/paged'] });
         queryClient.invalidateQueries({ queryKey: ['/movie/stats'] });
         queryClient.invalidateQueries({ queryKey: ['/movie/lookup'] });
-        onSuccess?.();
+        onAdded?.(movie);
       },
     },
   });
