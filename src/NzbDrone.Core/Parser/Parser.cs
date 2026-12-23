@@ -34,6 +34,16 @@ namespace NzbDrone.Core.Parser
         private const string StashIdConst = "stashid";
         private const string TitleYearConst = "titleyear";
         private const string TmdbIdConst = "tmdbid";
+
+        // A month written out in a release date, as a full name or a common abbreviation: "January", "Jan", "Sept".
+        private const string MonthNameAlternation = "Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?";
+
+        // A written-out release date after a studio / performer / title run: "(January 23, 2025)".
+        private const string WrittenMonthDatePattern = @"\(\s*(?<airmonthname>" + MonthNameAlternation + @")\s+(?<airday>[0-3]?\d),?\s+(?<airyear>(19|20)\d{2})\s*\)";
+
+        // Any release date in a name: the written form above, or a numeric yyyy-mm-dd / dd-mm-yyyy block.
+        private const string SceneDatePattern = @"(?:" + MonthNameAlternation + @")\s+[0-3]?\d,?\s+(?:19|20)\d{2}|(?:19|20)\d{2}[-_.][0-1]\d[-_.][0-3]\d|[0-3]\d[-_.][0-1]\d[-_.](?:19|20)\d{2}";
+
         private static readonly Logger Logger = NzbDroneLogger.GetLogger(typeof(Parser));
 
         private static readonly Regex EditionRegex = new Regex(@"\(?\b(?<edition>(((Recut.|Extended.|Ultimate.)?(Director.?s|Collector.?s|Theatrical|Ultimate|Extended|Despecialized|(Special|Rouge|Final|Assembly|Imperial|Diamond|Signature|Hunter|Rekall)(?=(.(Cut|Edition|Version)))|\d{2,3}(th)?.Anniversary)(?:.(Cut|Edition|Version))?(.(Extended|Uncensored|Remastered|Unrated|Uncut|Open.?Matte|IMAX|Fan.?Edit))?|((Uncensored|Remastered|Unrated|Uncut|Open?.Matte|IMAX|Fan.?Edit|Restored|((2|3|4)in1))))))\b\)?", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
@@ -43,6 +53,11 @@ namespace NzbDrone.Core.Parser
         private static readonly Regex HardcodedSubsRegex = new Regex(@"\b((?<hcsub>(\w+(?<!SOFT|MULTI|HORRIBLE)SUBS?))|(?<hc>(HC|SUBBED)))\b",
                                                         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace,
                                                         RegexDefaults.Timeout);
+
+        // A scene release can lead with the studio's domain: "Blacked.com - Performer - Title (July 22, 2025)".
+        // Only a bare domain (no "www." and no brackets) in front of a dated scene is a studio; a plain
+        // "test.net - Movie.Title.2023" prefix is still a website tag and handled by WebsitePrefixRegex.
+        private static readonly Regex StudioDomainPrefixRegex = new Regex(@"^(?<studio>[-a-z0-9]+)\.[a-z]{2,6}\s+-\s+(?=.*(?:" + SceneDatePattern + @"))", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
 
         // Scene release names without a date, as used by some torrent trackers.
         // The studio is the text before the first " - " (or en/em dash) separator and may be at most 4 words,
@@ -60,9 +75,16 @@ namespace NzbDrone.Core.Parser
 
         private static readonly Regex[] ReportTitleRegex = new[]
         {
+            // [Site] Title - Performers (Month DD, YYYY) [Quality]
+            // [Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]
+            new Regex(@"^[\[(](?<studiotitle>[^\]\)]+)[\]\)]\s*(?<releasetoken>.+?)\s*" + WrittenMonthDatePattern,
+                RegexOptions.IgnoreCase | RegexOptions.Compiled,
+                RegexDefaults.Timeout),
+
             // Site - Performers - Title (Month DD, YYYY) [Quality]
             // Pure Taboo - Sarah Arabic, Lily LaBeau - A Costly Divorce (June 24, 2025) [1080p HEVC x265]
-            new Regex(@"^(?<studiotitle>[^-]+?)(?<releasetoken>\s*-\s*.+?)\s*\(\s*(?<airmonthname>January|February|March|April|May|June|July|August|September|October|November|December)\s+(?<airday>[0-3]?\d),?\s+(?<airyear>(19|20)\d{2})\s*\)",
+            // Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Jan 23, 2025) [2160p]
+            new Regex(@"^(?<studiotitle>[^-]+?)(?<releasetoken>\s*-\s*.+?)\s*" + WrittenMonthDatePattern,
                 RegexOptions.IgnoreCase | RegexOptions.Compiled,
                 RegexDefaults.Timeout),
 
@@ -378,6 +400,11 @@ namespace NzbDrone.Core.Parser
                 }
 
                 var simpleTitle = SimpleTitleRegex.Replace(releaseTitle);
+
+                // A scene can lead with the studio's domain: "Blacked.com - Performer - Title (date)".
+                // Bracket it so the studio patterns read the studio; WebsitePrefixRegex would otherwise
+                // drop it as a website tag and leave the performer as the studio.
+                simpleTitle = StudioDomainPrefixRegex.Replace(simpleTitle, "[${studio}] ");
 
                 simpleTitle = ParserCommon.WebsitePrefixRegex.Replace(simpleTitle);
                 simpleTitle = ParserCommon.WebsitePostfixRegex.Replace(simpleTitle);
@@ -1031,9 +1058,10 @@ namespace NzbDrone.Core.Parser
                     int airmonth;
                     if (matchCollection[0].Groups["airmonthname"].Success)
                     {
-                        // Convert month name to number
+                        // Convert month name to number. Written names may be abbreviated ("Jan", "Sept");
+                        // the first three letters are the invariant short form for every month.
                         var monthName = matchCollection[0].Groups["airmonthname"].Value;
-                        airmonth = DateTime.ParseExact(monthName, "MMMM", CultureInfo.InvariantCulture).Month;
+                        airmonth = DateTime.ParseExact(monthName.Substring(0, 3), "MMM", CultureInfo.InvariantCulture).Month;
                     }
                     else
                     {

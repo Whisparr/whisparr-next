@@ -44,6 +44,11 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[Studio.com] (E09) Perfomer(aka Alias) [2015 г., All Sex, BJ, IR, 720p]", true)]
         [TestCase("[Deeper] Key Mistress - Jessi Rae - 2025-12-18 - 1440p", true)]
         [TestCase("[PureTaboo] 18.02.01 - Piper Perri - Fall Down Dad [1080p]", true)]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Jan 23, 2025) [2160p]", true)]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Sept 23, 2025) [2160p]", true)]
+        [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", true)]
+        [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (July 22, 2025) [1080p]", true)]
+        [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (2025-07-22) [1080p]", true)]
 
         public void should_parse_as_scene(string title, bool expected)
         {
@@ -79,6 +84,11 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[Studio.com] (E09) Perfomer(aka Alias) [2015 г., All Sex, BJ, IR, 720p]", "Studio")]
         [TestCase("[EvilAngel.com / Gonzo.com] Some Performer - Multi Brand Test (2024-01-15)", "EvilAngel")]
         [TestCase("[EvilAngel.com | Gonzo.com] Some Performer - Multi Brand Test (2024-01-15)", "EvilAngel")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Jan 23, 2025) [2160p]", "Blacked")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Sept 23, 2025) [2160p]", "Blacked")]
+        [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "Blacked")]
+        [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (July 22, 2025) [1080p]", "Blacked")]
+        [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (2025-07-22) [1080p]", "Blacked")]
         public void should_correctly_parse_studio_names(string title, string result)
         {
             Parser.Parser.ParseMovieTitle(title).StudioTitle.Should().Be(result);
@@ -108,6 +118,11 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[Studio] 19-07-2023 - Loli - Beautiful Episode 2160p", "2023-07-19")]
         [TestCase("[Vixen] Matthew Meie, Erica Mori & Era Queen - Bratty College Girls Have Naughty Threesome (2025-12-03) [2160p]", "2025-12-03")]
         [TestCase("[Vixen] Matthew Meie, Erica Mori & Era Queen - Bratty College Girls Have Naughty Threesome (2025-12-03) [2160p].mp4", "2025-12-03")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Jan 23, 2025) [2160p]", "2025-01-23")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Sept 23, 2025) [2160p]", "2025-09-23")]
+        [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "2025-09-25")]
+        [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (July 22, 2025) [1080p]", "2025-07-22")]
+        [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (2025-07-22) [1080p]", "2025-07-22")]
         public void should_correctly_parse_release_date(string title, string result)
         {
             Parser.Parser.ParseMovieTitle(title).ReleaseDate.Should().Be(result);
