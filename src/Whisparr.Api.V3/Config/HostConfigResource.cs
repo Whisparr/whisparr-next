@@ -64,6 +64,9 @@ namespace Whisparr.Api.V3.Config
         public bool WhisparrMonitorNewItems { get; set; }
         public MovieMetadataType WhisparrMovieMetadataSource { get; set; }
         public bool WhisparrValidateRuntime { get; set; }
+
+        // Legacy single limit for the frozen V3 API. The V5 per-type limits fall back to it
+        // when they are unset, so a value saved here still seeds an upgraded install's defaults.
         public int WhisparrValidateRuntimeLimit { get; set; }
     }
 

@@ -2678,7 +2678,7 @@
   "WhisparrSupportsCustomConditionsAgainstTheReleasePropertiesBelow": "{appName} supports custom conditions against the release properties below.",
   "WhisparrTags": "{appName} Tags",
   "WhisparrValidateRuntime": "Validate the runtime",
-  "WhisparrValidateRuntimeHelpText": "This will extract the runtime from the file and validate against the scene duration",
+  "WhisparrValidateRuntimeHelpText": "Extracts the runtime from the file and validates it against the runtime of the matched movie, scene or JAV",
   "WhisparrValidateRuntimeJavLimit": "Validate the runtime minutes for JAV",
   "WhisparrValidateRuntimeJavLimitHelpText": "Maximum difference in minutes between the file and the JAV runtime",
   "WhisparrValidateRuntimeMovieLimit": "Validate the runtime minutes for movies",

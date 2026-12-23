@@ -262,7 +262,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             GivenRuntimeValidation(true, movieLimit: 10, sceneLimit: 1, javLimit: 1);
             GivenAllowMultiFileMovies(false);
             GivenSpecifications(_pass1, _pass2, _pass3);
-            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.part1.mkv".AsOsAgnostic() });
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.mkv".AsOsAgnostic() });
 
             var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
 
@@ -287,6 +287,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
 
             var decision = decisions.Should().ContainSingle().Subject;
             decision.Approved.Should().BeFalse();
+            decision.Rejections.Should().Contain(r => r.Message.Contains("Runtime of"));
         }
 
         [Test]
@@ -303,6 +304,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
 
             var decision = decisions.Should().ContainSingle().Subject;
             decision.Approved.Should().BeFalse();
+            decision.Rejections.Should().Contain(r => r.Message.Contains("Runtime of"));
         }
 
         [Test]

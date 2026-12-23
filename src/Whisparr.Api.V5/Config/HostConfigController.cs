@@ -125,6 +125,11 @@ namespace Whisparr.Api.V5.Config
 
             SharedValidator.RuleFor(c => c.LogSizeLimit).InclusiveBetween(1, 10);
 
+            // A negative tolerance would reject every import once runtime validation is on.
+            SharedValidator.RuleFor(c => c.WhisparrValidateRuntimeMovieLimit).GreaterThanOrEqualTo(0);
+            SharedValidator.RuleFor(c => c.WhisparrValidateRuntimeSceneLimit).GreaterThanOrEqualTo(0);
+            SharedValidator.RuleFor(c => c.WhisparrValidateRuntimeJavLimit).GreaterThanOrEqualTo(0);
+
             SharedValidator.RuleFor(c => c.Branch).NotEmpty().WithMessage("Branch name is required, 'master' is the default");
             SharedValidator.RuleFor(c => c.UpdateScriptPath).IsValidPath().When(c => c.UpdateMechanism == UpdateMechanism.Script);
 
