@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import Alert from 'Components/Alert';
 import CheckInput from 'Components/Form/CheckInput';
 import Form from 'Components/Form/Form';
@@ -11,6 +11,7 @@ import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes, kinds } from 'Helpers/Props';
+import Movie from 'Movie/Movie';
 import MoviePoster from 'Movie/MoviePoster';
 import ScenePoster from 'Scene/ScenePoster';
 import translate from 'Utilities/String/translate';
@@ -19,14 +20,24 @@ import styles from './AddNewMovieModalContent.module.css';
 
 interface AddNewMovieModalContentProps {
   item: MovieLookupResult;
+  onAdded?: (movie: Movie) => void;
   onModalClose: () => void;
 }
 
 function AddNewMovieModalContent({
   item,
+  onAdded,
   onModalClose,
 }: AddNewMovieModalContentProps) {
   const { title, year, overview, images } = item;
+
+  const handleAdded = useCallback(
+    (movie: Movie) => {
+      onAdded?.(movie);
+      onModalClose();
+    },
+    [onAdded, onModalClose]
+  );
 
   const {
     settings,
@@ -39,7 +50,7 @@ function AddNewMovieModalContent({
     isWindows,
     onInputChange,
     onAddMoviePress,
-  } = useAddMovieMutation(item, onModalClose);
+  } = useAddMovieMutation(item, handleAdded);
 
   const { rootFolderPath, monitored, qualityProfileId, searchForMovie, tags } =
     settings;

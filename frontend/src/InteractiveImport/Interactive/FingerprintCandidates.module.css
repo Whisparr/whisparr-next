@@ -35,3 +35,12 @@
 
   font-size: 12px;
 }
+
+.actions {
+  display: flex;
+  align-items: flex-end;
+
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
