@@ -334,6 +334,11 @@ namespace NzbDrone.Core.MediaCover
                     return;
                 }
 
+                if (!message.Movie.KeepsArtwork)
+                {
+                    return;
+                }
+
                 if (_movieCoverHighWaterSequences.TryGetValue(message.Movie.Id, out var highWaterSequence) && sequence <= highWaterSequence)
                 {
                     return;

@@ -447,7 +447,10 @@ namespace NzbDrone.Core.Movies
                     {
                         var movie = RefreshMovieInfo(scene.Id, publishUpdated: false);
                         ScanNewScene(movie, scanIds, rescan);
-                        coverIds.Add(scene.Id);
+                        if (movie.KeepsArtwork)
+                        {
+                            coverIds.Add(scene.Id);
+                        }
                     }
                     catch (MovieNotFoundException e)
                     {
@@ -459,8 +462,12 @@ namespace NzbDrone.Core.Movies
 
                         // Same as Execute: a failed refresh still gets its rescan, so search on add
                         // and clearing AddOptions happen.
-                        ScanNewScene(_movieService.GetMovie(scene.Id), scanIds, rescan);
-                        coverIds.Add(scene.Id);
+                        var fallbackMovie = _movieService.GetMovie(scene.Id);
+                        ScanNewScene(fallbackMovie, scanIds, rescan);
+                        if (fallbackMovie.KeepsArtwork)
+                        {
+                            coverIds.Add(scene.Id);
+                        }
                     }
                 }
             }
