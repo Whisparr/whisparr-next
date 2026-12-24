@@ -49,6 +49,13 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", true)]
         [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (July 22, 2025) [1080p]", true)]
         [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (2025-07-22) [1080p]", true)]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Sep 23, 2025) [2160p]", true)]
+        [TestCase("(Blacked) Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", true)]
+        [TestCase("[Blacked.com] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", true)]
+        [TestCase("tracker.org - Blacked - Audrey Reid - Some Title (July 22, 2025) [1080p]", true)]
+        [TestCase("tracker.org - [Blacked] Audrey Reid - Some Title (2025-07-22) [1080p]", true)]
+        [TestCase("[FHD] Blacked - Azul Hermosa - Some Title (January 23, 2025)", true)]
+        [TestCase("(movieawake.com) Blacked - Audrey Reid - Some Title (July 22, 2025)", true)]
 
         public void should_parse_as_scene(string title, bool expected)
         {
@@ -89,6 +96,17 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "Blacked")]
         [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (July 22, 2025) [1080p]", "Blacked")]
         [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (2025-07-22) [1080p]", "Blacked")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Sep 23, 2025) [2160p]", "Blacked")]
+        [TestCase("(Blacked) Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "Blacked")]
+        [TestCase("[Blacked.com] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "Blacked")]
+        [TestCase("tracker.org - Blacked - Audrey Reid - Some Title (July 22, 2025) [1080p]", "Blacked")]
+        [TestCase("tracker.org - [Blacked] Audrey Reid - Some Title (2025-07-22) [1080p]", "Blacked")]
+        [TestCase("[FHD] Blacked - Azul Hermosa - Some Title (January 23, 2025)", "Blacked")]
+        [TestCase("[Request] Blacked - Azul Hermosa - Some Title (January 23, 2025)", "Blacked")]
+        [TestCase("(movieawake.com) Blacked - Audrey Reid - Some Title (July 22, 2025)", "Blacked")]
+        [TestCase("[tracker.org] Blacked - Audrey Reid - Some Title (July 22, 2025)", "Blacked")]
+        [TestCase("[www.tracker.org] - Blacked - Audrey Reid - Some Title (July 22, 2025)", "Blacked")]
+        [TestCase("www.tracker.org - Blacked - Audrey Reid - Some Title (July 22, 2025)", "Blacked")]
         public void should_correctly_parse_studio_names(string title, string result)
         {
             Parser.Parser.ParseMovieTitle(title).StudioTitle.Should().Be(result);
@@ -123,9 +141,35 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "2025-09-25")]
         [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (July 22, 2025) [1080p]", "2025-07-22")]
         [TestCase("Blacked.com - Audrey Reid - New Hotwife Gets Tag-Teamed (2025-07-22) [1080p]", "2025-07-22")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Sep 23, 2025) [2160p]", "2025-09-23")]
+        [TestCase("(Blacked) Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "2025-09-25")]
+        [TestCase("[Blacked.com] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]", "2025-09-25")]
+        [TestCase("tracker.org - Blacked - Audrey Reid - Some Title (July 22, 2025) [1080p]", "2025-07-22")]
+        [TestCase("tracker.org - [Blacked] Audrey Reid - Some Title (2025-07-22) [1080p]", "2025-07-22")]
+        [TestCase("[FHD] Blacked - Azul Hermosa - Some Title (January 23, 2025)", "2025-01-23")]
+        [TestCase("(movieawake.com) Blacked - Audrey Reid - Some Title (July 22, 2025)", "2025-07-22")]
+        [TestCase("[tracker.org] Blacked - Audrey Reid - Some Title (July 22, 2025)", "2025-07-22")]
+        [TestCase("[www.tracker.org] - Blacked - Audrey Reid - Some Title (July 22, 2025)", "2025-07-22")]
+        [TestCase("www.tracker.org - Blacked - Audrey Reid - Some Title (July 22, 2025)", "2025-07-22")]
         public void should_correctly_parse_release_date(string title, string result)
         {
             Parser.Parser.ParseMovieTitle(title).ReleaseDate.Should().Be(result);
+        }
+
+        [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (Feb 30, 2025) [1080p]")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Feb 30, 2025) [2160p]")]
+        public void should_not_parse_an_invalid_written_date(string title)
+        {
+            Parser.Parser.ParseMovieTitle(title).Should().BeNull();
+        }
+
+        [TestCase("[Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (Septe 23, 2025) [1080p]")]
+        [TestCase("Blacked - Azul Hermosa - Bombshell Azul Epic 6 BBC Gangbang (Septe 23, 2025) [2160p]")]
+        public void should_not_parse_a_non_month_word_as_a_written_date(string title)
+        {
+            var result = Parser.Parser.ParseMovieTitle(title);
+
+            result?.ReleaseDate.Should().BeNullOrEmpty();
         }
 
         // A release can be posted ahead of the date in its name.

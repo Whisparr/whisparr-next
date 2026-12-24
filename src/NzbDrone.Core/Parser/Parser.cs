@@ -54,10 +54,16 @@ namespace NzbDrone.Core.Parser
                                                         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace,
                                                         RegexDefaults.Timeout);
 
+        // A leading " - " between scene title fields.
+        private static readonly Regex SceneFieldSeparatorRegex = new Regex(@"\s+-\s+", RegexOptions.Compiled, RegexDefaults.Timeout);
+
+        // Locates the release date in a scene title so the fields before it can be counted.
+        private static readonly Regex SceneDateRegex = new Regex(SceneDatePattern, RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
+
         // A scene release can lead with the studio's domain: "Blacked.com - Performer - Title (July 22, 2025)".
-        // Only a bare domain (no "www." and no brackets) in front of a dated scene is a studio; a plain
-        // "test.net - Movie.Title.2023" prefix is still a website tag and handled by WebsitePrefixRegex.
-        private static readonly Regex StudioDomainPrefixRegex = new Regex(@"^(?<studio>[-a-z0-9]+)\.[a-z]{2,6}\s+-\s+(?=.*(?:" + SceneDatePattern + @"))", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
+        // It is only a studio prefix when the remainder is one "Performer - Title" pair; a tracker tag in
+        // front of "Studio - Performer - Title" or a bracketed studio is left to WebsitePrefixRegex.
+        private static readonly Regex StudioDomainPrefixRegex = new Regex(@"^(?<studio>[-a-z0-9]+)\.[a-z]{2,6}\s+-\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
 
         // Scene release names without a date, as used by some torrent trackers.
         // The studio is the text before the first " - " (or en/em dash) separator and may be at most 4 words,
@@ -77,7 +83,9 @@ namespace NzbDrone.Core.Parser
         {
             // [Site] Title - Performers (Month DD, YYYY) [Quality]
             // [Blacked] Sawyer Cassidy - BBC-Loving Brunette Gets Spit-Roasted (September 25, 2025) [1080p]
-            new Regex(@"^[\[(](?<studiotitle>[^\]\)]+)[\]\)]\s*(?<releasetoken>.+?)\s*" + WrittenMonthDatePattern,
+            // A bracketed tag in front of a "Studio - Performer - Title" release is a website / tracker tag,
+            // not the studio, so leave that shape (two " - " separators before the date) to the next pattern.
+            new Regex(@"^[\[(](?<studiotitle>[^\]\)]+)[\]\)]\s*(?<releasetoken>(?:(?!\s+-\s+).)+?\s+-\s+(?:(?!\s+-\s+).)+?)\s*" + WrittenMonthDatePattern,
                 RegexOptions.IgnoreCase | RegexOptions.Compiled,
                 RegexDefaults.Timeout),
 
@@ -404,7 +412,7 @@ namespace NzbDrone.Core.Parser
                 // A scene can lead with the studio's domain: "Blacked.com - Performer - Title (date)".
                 // Bracket it so the studio patterns read the studio; WebsitePrefixRegex would otherwise
                 // drop it as a website tag and leave the performer as the studio.
-                simpleTitle = StudioDomainPrefixRegex.Replace(simpleTitle, "[${studio}] ");
+                simpleTitle = ReplaceStudioDomainPrefix(simpleTitle);
 
                 simpleTitle = ParserCommon.WebsitePrefixRegex.Replace(simpleTitle);
                 simpleTitle = ParserCommon.WebsitePostfixRegex.Replace(simpleTitle);
@@ -578,6 +586,39 @@ namespace NzbDrone.Core.Parser
 
             Logger.Debug("Unable to parse {0}", title);
             return null;
+        }
+
+        private static string ReplaceStudioDomainPrefix(string simpleTitle)
+        {
+            var match = StudioDomainPrefixRegex.Match(simpleTitle);
+            if (!match.Success)
+            {
+                return simpleTitle;
+            }
+
+            var rest = simpleTitle.Substring(match.Length);
+
+            // A bracketed studio after the domain means the domain itself is a tracker / website tag.
+            if (rest.StartsWith('[') || rest.StartsWith('('))
+            {
+                return simpleTitle;
+            }
+
+            var date = SceneDateRegex.Match(rest);
+            if (!date.Success)
+            {
+                return simpleTitle;
+            }
+
+            // One " - " left is "Performer - Title", so the domain is the studio. Two or more is
+            // "Studio - Performer - Title", so the domain is a website tag that WebsitePrefixRegex strips.
+            var titleFields = rest.Substring(0, date.Index);
+            if (SceneFieldSeparatorRegex.Matches(titleFields).Count != 1)
+            {
+                return simpleTitle;
+            }
+
+            return $"[{match.Groups["studio"].Value}] {rest}";
         }
 
         public static string ParseImdbId(string title)
