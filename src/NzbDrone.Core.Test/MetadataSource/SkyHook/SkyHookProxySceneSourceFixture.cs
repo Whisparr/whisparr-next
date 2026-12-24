@@ -23,6 +23,10 @@ namespace NzbDrone.Core.Test.MetadataSource.SkyHook
     public class SkyHookProxySceneSourceFixture : CoreTest<SkyHookProxy>
     {
         private const string SceneTpdbId = "d534a2e3-b77a-4aac-95f6-e5671faf7165";
+
+        // The parser reads this UUID as a movie title; a direct id lookup must not let it.
+        private const string MisparsedSceneTpdbId = "b448ca6e-1932-4737-a0e7-798d4efa1f8c";
+        private const string MovieTpdbId = "227a7b4b-04be-4b5d-a3e0-6f5b39ed9b88";
         private const string SceneStashId = "3f8a2c1e-5b7d-4e9a-8c6f-1d2e3f4a5b6c";
         private const string StudioTpdbId = "7a1e0c55-2f3b-4d8e-9b6a-0c4d5e6f7a8b";
         private const string OtherStudioTpdbId = "5b1a7f0c-2a3e-4d7a-9e1b-6c0d8f4a2b3c";
@@ -166,6 +170,88 @@ namespace NzbDrone.Core.Test.MetadataSource.SkyHook
             Subject.SearchForNewEntity("tpdb:12345", ItemType.Scene).Should().BeEmpty();
 
             Mocker.GetMock<IHttpClient>().VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void should_resolve_a_tpdb_scene_id_without_an_item_type()
+        {
+            GivenSceneGet(Scene(MisparsedSceneTpdbId));
+
+            var results = Subject.SearchForNewEntity($"tpdb:{MisparsedSceneTpdbId}").Cast<Movie>().ToList();
+
+            _request.Url.Path.Should().EndWith($"tpdb/scene/{MisparsedSceneTpdbId}");
+            results.Select(m => m.MovieMetadata.Value.ForeignId).Should().Equal(MisparsedSceneTpdbId);
+            Mocker.GetMock<IHttpClient>().Verify(v => v.Get<List<MovieResource>>(It.IsAny<HttpRequest>()), Times.Never());
+        }
+
+        [Test]
+        public void should_resolve_a_stash_scene_id_without_an_item_type()
+        {
+            GivenSceneSource(SceneMetadataType.StashDb);
+            GivenSceneGet(Scene(SceneStashId));
+
+            var results = Subject.SearchForNewEntity($"stash:{SceneStashId}").Cast<Movie>().ToList();
+
+            _request.Url.Path.Should().EndWith($"scene/{SceneStashId}");
+            results.Select(m => m.MovieMetadata.Value.ForeignId).Should().Equal(SceneStashId);
+        }
+
+        [Test]
+        public void should_resolve_a_tmdb_id_without_an_item_type()
+        {
+            Mocker.GetMock<IConfigService>()
+                .SetupGet(s => s.WhisparrMovieMetadataSource)
+                .Returns(MovieMetadataType.TMDB);
+            GivenGet(TmdbMovie(699665));
+
+            var results = Subject.SearchForNewEntity("tmdb:699665").Cast<Movie>().ToList();
+
+            _request.Url.Path.Should().EndWith("movie/699665");
+            results.Select(m => m.MovieMetadata.Value.TmdbId).Should().Equal(699665);
+        }
+
+        [Test]
+        public void should_return_nothing_for_a_tpdb_id_when_the_movie_source_is_not_tpdb()
+        {
+            Mocker.GetMock<IConfigService>()
+                .SetupGet(s => s.WhisparrMovieMetadataSource)
+                .Returns(MovieMetadataType.TMDB);
+            GivenGet(new MovieResource(), HttpStatusCode.NotFound);
+
+            Subject.SearchForNewEntity($"tpdb:{MovieTpdbId}").Should().BeEmpty();
+
+            _request.Url.Path.Should().EndWith($"tpdb/scene/{MovieTpdbId}");
+        }
+
+        [Test]
+        public void should_fall_back_to_a_tpdb_movie_when_no_item_type_is_given()
+        {
+            Mocker.GetMock<IConfigService>()
+                .SetupGet(s => s.WhisparrMovieMetadataSource)
+                .Returns(MovieMetadataType.TPDB);
+
+            var paths = new List<string>();
+
+            Mocker.GetMock<IHttpClient>()
+                .Setup(v => v.Get<MovieResource>(It.IsAny<HttpRequest>()))
+                .Returns((HttpRequest request) =>
+                {
+                    paths.Add(request.Url.Path);
+
+                    if (request.Url.Path.EndsWith($"tpdb/scene/{MovieTpdbId}"))
+                    {
+                        return new HttpResponse<MovieResource>(new HttpResponse(request, new HttpHeader(), "", HttpStatusCode.NotFound));
+                    }
+
+                    return new HttpResponse<MovieResource>(new HttpResponse(request, new HttpHeader(), TpdbMovie(MovieTpdbId).ToJson(), HttpStatusCode.OK));
+                });
+
+            var results = Subject.SearchForNewEntity($"tpdb:{MovieTpdbId}").Cast<Movie>().ToList();
+
+            paths.Should().HaveCount(2);
+            paths[0].Should().EndWith($"tpdb/scene/{MovieTpdbId}");
+            paths[1].Should().EndWith($"tpdb/movie/{MovieTpdbId}");
+            results.Should().ContainSingle().Which.MovieMetadata.Value.ItemType.Should().Be(ItemType.Movie);
         }
 
         [TestCase("stash: 99999999999999999999")]
@@ -491,6 +577,44 @@ namespace NzbDrone.Core.Test.MetadataSource.SkyHook
                 {
                     Title = "Brazzers Exxtra",
                     ForeignIds = new ExternalIdResource { TpdbId = studioTpdbId, StashId = $"stash-{studioTpdbId}" }
+                },
+                Credits = new List<CastResource>()
+            };
+        }
+
+        private static MovieResource TpdbMovie(string tpdbId)
+        {
+            return new MovieResource
+            {
+                ItemType = ItemType.Movie,
+                ForeignIds = new ExternalIdResource { TpdbId = tpdbId },
+                Title = "Grandpas Revenge",
+                ReleaseDate = "2016-03-28",
+                Images = new List<ImageResource>(),
+                Genres = new List<string>(),
+                Studio = new StudioResource
+                {
+                    Title = "Video Art Holland",
+                    ForeignIds = new ExternalIdResource { TpdbId = OtherStudioTpdbId }
+                },
+                Credits = new List<CastResource>()
+            };
+        }
+
+        private static MovieResource TmdbMovie(int tmdbId)
+        {
+            return new MovieResource
+            {
+                ItemType = ItemType.Movie,
+                ForeignIds = new ExternalIdResource { TmdbId = tmdbId },
+                Title = "Consumed by Desire",
+                ReleaseDate = "2025-01-01",
+                Images = new List<ImageResource>(),
+                Genres = new List<string>(),
+                Studio = new StudioResource
+                {
+                    Title = "Studio",
+                    ForeignIds = new ExternalIdResource { TmdbId = tmdbId }
                 },
                 Credits = new List<CastResource>()
             };

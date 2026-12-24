@@ -1180,6 +1180,18 @@ namespace NzbDrone.Core.MetadataSource.SkyHook
                 return SearchForNewJav(title).Cast<object>().ToList();
             }
 
+            // A prefixed id names its own type; the parser can mis-read a TPDB UUID as a
+            // title with a date or code, so direct ids resolve without going through it.
+            if (itemType == null)
+            {
+                var directIdResults = SearchByDirectId(title);
+
+                if (directIdResults != null)
+                {
+                    return directIdResults;
+                }
+            }
+
             var result = new List<object>();
             var movieInfo = Parser.Parser.ParseMoviePath(title);
 
@@ -1235,6 +1247,46 @@ namespace NzbDrone.Core.MetadataSource.SkyHook
             }
 
             return result;
+        }
+
+        // Null when the term is not a prefixed id and the regular search should decide the type.
+        // A TPDB id may name either a scene or a movie, so try the scene source first and fall
+        // back to the movie source when it is a movie.
+        private List<object> SearchByDirectId(string title)
+        {
+            var lowerTitle = title.ToLowerInvariant().Trim();
+
+            if (lowerTitle.StartsWith(TmdbPrefix, StringComparison.Ordinal) || lowerTitle.StartsWith(TmdbIdPrefix, StringComparison.Ordinal))
+            {
+                return SearchForNewMovie(title).Cast<object>().ToList();
+            }
+
+            if (lowerTitle.StartsWith(StashPrefixConst, StringComparison.Ordinal) || lowerTitle.StartsWith(StashIdPrefixConst, StringComparison.Ordinal))
+            {
+                return SearchForNewScene(title).Cast<object>().ToList();
+            }
+
+            if (lowerTitle.StartsWith(TpdbPrefix, StringComparison.Ordinal) || lowerTitle.StartsWith(TpdbIdPrefix, StringComparison.Ordinal))
+            {
+                if (_configService.WhisparrSceneMetadataSource == SceneMetadataType.Tpdb)
+                {
+                    var scenes = SearchForNewScene(title);
+
+                    if (scenes.Count > 0)
+                    {
+                        return scenes.Cast<object>().ToList();
+                    }
+                }
+
+                if (_configService.WhisparrMovieMetadataSource == MovieMetadataType.TPDB)
+                {
+                    return SearchForNewMovie(title).Cast<object>().ToList();
+                }
+
+                return new List<object>();
+            }
+
+            return null;
         }
 
         public List<Movie> SearchForNewMovie(string title)
