@@ -87,6 +87,7 @@ namespace NzbDrone.Core.MediaCover
         private readonly IDiskProvider _diskProvider;
         private readonly ICoverExistsSpecification _coverExistsSpecification;
         private readonly IConfigFileProvider _configFileProvider;
+        private readonly IConfigService _configService;
         private readonly IEventAggregator _eventAggregator;
         private readonly IMovieService _movieService;
         private readonly ILegacyMigrationGate _migrationGate;
@@ -130,6 +131,7 @@ namespace NzbDrone.Core.MediaCover
                                  IAppFolderInfo appFolderInfo,
                                  ICoverExistsSpecification coverExistsSpecification,
                                  IConfigFileProvider configFileProvider,
+                                 IConfigService configService,
                                  IEventAggregator eventAggregator,
                                  IMovieService movieService,
                                  ILegacyMigrationGate migrationGate,
@@ -144,6 +146,7 @@ namespace NzbDrone.Core.MediaCover
             _diskProvider = diskProvider;
             _coverExistsSpecification = coverExistsSpecification;
             _configFileProvider = configFileProvider;
+            _configService = configService;
             _eventAggregator = eventAggregator;
             _logger = logger;
 
@@ -330,6 +333,11 @@ namespace NzbDrone.Core.MediaCover
                 }
 
                 if (_deletedMovieCoversWithActiveWork.Contains(message.Movie.Id))
+                {
+                    return;
+                }
+
+                if (!message.Movie.KeepsArtwork)
                 {
                     return;
                 }
@@ -1285,6 +1293,11 @@ namespace NzbDrone.Core.MediaCover
             catch (ModelNotFoundException)
             {
                 _logger.Debug("Skipping covers for movie {0} because it no longer exists", movieId);
+                return;
+            }
+
+            if (movie.MovieMetadata.Value.ItemType == ItemType.Scene && !_configService.DefaultDownloadSceneCovers)
+            {
                 return;
             }
 
