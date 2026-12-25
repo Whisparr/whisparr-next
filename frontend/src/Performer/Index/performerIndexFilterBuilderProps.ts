@@ -26,6 +26,12 @@ export const PERFORMER_INDEX_FILTER_BUILDER_PROPS: FilterBuilderProp<Performer>[
       valueType: filterBuilderValueTypes.BOOL,
     },
     {
+      name: 'downloadCovers',
+      label: () => translate('DownloadCovers'),
+      type: filterBuilderTypes.EXACT,
+      valueType: filterBuilderValueTypes.BOOL,
+    },
+    {
       name: 'moviesMonitored',
       label: () => translate('MonitoredMovie'),
       type: filterBuilderTypes.EXACT,

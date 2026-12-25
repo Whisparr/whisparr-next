@@ -15,6 +15,12 @@ export const SCENE_INDEX_FILTER_BUILDER_PROPS: FilterBuilderProp<Movie>[] = [
     valueType: filterBuilderValueTypes.BOOL,
   },
   {
+    name: 'downloadCovers',
+    label: () => translate('DownloadCovers'),
+    type: filterBuilderTypes.EXACT,
+    valueType: filterBuilderValueTypes.BOOL,
+  },
+  {
     name: 'isAvailable',
     label: () => translate('ConsideredAvailable'),
     type: filterBuilderTypes.EXACT,

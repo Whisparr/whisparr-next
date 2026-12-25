@@ -15,6 +15,7 @@ import styles from './EditScenesModalContent.module.css';
 
 interface SavePayload {
   monitored?: boolean;
+  downloadCovers?: boolean;
   qualityProfileId?: number;
   rootFolderPath?: string;
   moveFiles?: boolean;
@@ -50,10 +51,35 @@ const monitoredOptions = [
   },
 ];
 
+const downloadCoversOptions = [
+  {
+    key: NO_CHANGE,
+    get value() {
+      return translate('NoChange');
+    },
+    disabled: true,
+  },
+  {
+    key: 'true',
+    get value() {
+      return translate('Yes');
+    },
+  },
+  {
+    key: 'false',
+    get value() {
+      return translate('No');
+    },
+  },
+];
+
 function EditScenesModalContent(props: EditScenesModalContentProps) {
   const { sceneIds, onSavePress, onModalClose } = props;
 
   const [monitored, setMonitored] = useState<string | number>(NO_CHANGE);
+  const [downloadCovers, setDownloadCovers] = useState<string | number>(
+    NO_CHANGE
+  );
   const [qualityProfileId, setQualityProfileId] = useState<string | number>(
     NO_CHANGE
   );
@@ -70,6 +96,11 @@ function EditScenesModalContent(props: EditScenesModalContentProps) {
       if (monitored !== NO_CHANGE) {
         hasChanges = true;
         payload.monitored = monitored === 'monitored';
+      }
+
+      if (downloadCovers !== NO_CHANGE) {
+        hasChanges = true;
+        payload.downloadCovers = downloadCovers === 'true';
       }
 
       if (qualityProfileId !== NO_CHANGE) {
@@ -89,7 +120,14 @@ function EditScenesModalContent(props: EditScenesModalContentProps) {
 
       onModalClose();
     },
-    [monitored, qualityProfileId, rootFolderPath, onSavePress, onModalClose]
+    [
+      monitored,
+      downloadCovers,
+      qualityProfileId,
+      rootFolderPath,
+      onSavePress,
+      onModalClose,
+    ]
   );
 
   const onInputChange = useCallback(
@@ -97,6 +135,9 @@ function EditScenesModalContent(props: EditScenesModalContentProps) {
       switch (name) {
         case 'monitored':
           setMonitored(value);
+          break;
+        case 'downloadCovers':
+          setDownloadCovers(value);
           break;
         case 'qualityProfileId':
           setQualityProfileId(value);
@@ -149,6 +190,19 @@ function EditScenesModalContent(props: EditScenesModalContentProps) {
             helpText={translate('MonitoredMovieHelpText')}
             value={monitored}
             values={monitoredOptions}
+            onChange={onInputChange}
+          />
+        </FormGroup>
+
+        <FormGroup>
+          <FormLabel>{translate('DownloadCovers')}</FormLabel>
+
+          <FormInputGroup
+            type={inputTypes.SELECT}
+            name="downloadCovers"
+            helpText={translate('DownloadCoversHelpText')}
+            value={downloadCovers}
+            values={downloadCoversOptions}
             onChange={onInputChange}
           />
         </FormGroup>

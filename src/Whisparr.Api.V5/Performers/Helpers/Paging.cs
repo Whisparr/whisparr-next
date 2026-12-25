@@ -69,6 +69,9 @@ namespace Whisparr.Api.V5.Performers.Helpers
                     case "monitored":
                         BooleanFilter.Apply(pageSpec, jsonElement, op, p => p.Monitored);
                         break;
+                    case "downloadcovers":
+                        BooleanFilter.Apply(pageSpec, jsonElement, op, p => p.DownloadCovers);
+                        break;
                     case "qualityprofileid":
                         NumericFilterInt.Apply(pageSpec, jsonElement, op, p => p.QualityProfileId);
                         break;

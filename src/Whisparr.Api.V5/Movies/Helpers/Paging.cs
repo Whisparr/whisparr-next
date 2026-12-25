@@ -45,6 +45,10 @@ namespace Whisparr.Api.V5.Movies.Helpers
                         BooleanFilter.Apply<Movie>(pageSpec, jsonElement, op, p => p.Monitored);
                         break;
 
+                    case "downloadcovers":
+                        BooleanFilter.Apply<Movie>(pageSpec, jsonElement, op, p => p.DownloadCovers);
+                        break;
+
                     case "path":
                         StringFilter.Apply(pageSpec, jsonElement, op, p => p.Path);
                         break;

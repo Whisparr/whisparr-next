@@ -5,6 +5,7 @@ import Movie from 'Movie/Movie';
 interface SceneEditorPayload {
   movieIds: number[];
   monitored?: boolean;
+  downloadCovers?: boolean;
   qualityProfileId?: number;
   rootFolderPath?: string;
   searchOnAdd?: boolean;
