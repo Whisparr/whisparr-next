@@ -776,17 +776,17 @@
   resolved "https://registry.yarnpkg.com/@rtsao/scc/-/scc-1.1.0.tgz#927dd2fae9bc3361403ac2c7a00c32ddce9ad7e8"
   integrity sha512-zt6OdqaDoOnJ1ZYsCYGt9YmWzDXl4vQdKTyJev62gFhRGKdx7mcT54V9KIjg+d2wi9EXsPvAPKe7i7WjfVWB8g==
 
-"@tanstack/query-core@5.108.7":
-  version "5.108.7"
-  resolved "https://registry.yarnpkg.com/@tanstack/query-core/-/query-core-5.108.7.tgz#f9befacaf83c5f12a49032cf323ba93d9762d29b"
-  integrity sha512-xtKF9iDnfshAv9PCytGLAjt7CmZASPhDLa+7CacrrvvAo4ZEMyIlYxM0hcXHsWjoMzbLuPlqcgungQibpaDsyA==
+"@tanstack/query-core@5.108.9":
+  version "5.108.9"
+  resolved "https://registry.yarnpkg.com/@tanstack/query-core/-/query-core-5.108.9.tgz#52e7004e32025bfd2419d5e4c48cff9066c5ee5f"
+  integrity sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==
 
-"@tanstack/react-query@5.108.7":
-  version "5.108.7"
-  resolved "https://registry.yarnpkg.com/@tanstack/react-query/-/react-query-5.108.7.tgz#c1beb20b40147412b8bf77b5e3109330c199768e"
-  integrity sha512-vM3UWn7Q+0GYWrYl3ijwJMr6M77tbZfxNZjnsgT2yYAbr3D5jL7JqfLS/yWCICeAc3TWLCIvshTxH0i3+vqL5A==
+"@tanstack/react-query@5.108.9":
+  version "5.108.9"
+  resolved "https://registry.yarnpkg.com/@tanstack/react-query/-/react-query-5.108.9.tgz#e2e3faca8349382cac921dd5516269d8bdb41b6b"
+  integrity sha512-YXyY8FDAJhBCoHvvHjbNCHsjIOgUMNMMmzrV+SMGzkMrLtxFOgPP7C0bvtEOQhYFmNqWVQa07xf93IbaX8aiww==
   dependencies:
-    "@tanstack/query-core" "5.108.7"
+    "@tanstack/query-core" "5.108.9"
 
 "@types/debug@^4.0.0":
   version "4.1.12"
@@ -2406,10 +2406,10 @@ fetch-cookie@^2.0.3:
   dependencies:
     flat-cache "^6.1.23"
 
-filesize@11.0.36:
-  version "11.0.36"
-  resolved "https://registry.yarnpkg.com/filesize/-/filesize-11.0.36.tgz#10cc9606cb42fc174229f8166caa5bd9615166d2"
-  integrity sha512-Vz9v7EIcWoGpx2DSSeioLAuoh55BcjJ1LuP/LcfcskVyTUpMew3jRxtqWk55zdCoqvReh3hKWHH6FLjtlzoO0g==
+filesize@11.0.39:
+  version "11.0.39"
+  resolved "https://registry.yarnpkg.com/filesize/-/filesize-11.0.39.tgz#fc5ce9966bf13f7552aedb6140366f3c7244784a"
+  integrity sha512-3r7OGxsXFNaD/AZl/oSdmXwm4Umst/3H9TNP/9sE/S/m4BvrJLgoDixJ4ic4a4h1pFZGqyv5CkXQXKRKb/LELg==
 
 fill-range@^7.1.1:
   version "7.1.1"
@@ -5867,10 +5867,10 @@ yocto-queue@^0.1.0:
   resolved "https://registry.yarnpkg.com/zod/-/zod-4.3.6.tgz#89c56e0aa7d2b05107d894412227087885ab112a"
   integrity sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg==
 
-zustand@5.1.0:
-  version "5.1.0"
-  resolved "https://registry.yarnpkg.com/zustand/-/zustand-5.1.0.tgz#739f981fa5427f3d3704705726e9c821671b307f"
-  integrity sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA==
+zustand@5.1.1:
+  version "5.1.1"
+  resolved "https://registry.yarnpkg.com/zustand/-/zustand-5.1.1.tgz#c1fee6b063db9f1793d5fb70e293f2e7cf1704ef"
+  integrity sha512-gFaQOZA92bF7cdh3zdiL66Xu3tXPqiSTzCmQBUYqGwwOaEUX+khKyJfY4mSauIOuZ2fJ7f02roWTGBFwa5a0cg==
 
 zwitch@^2.0.0:
   version "2.0.4"
