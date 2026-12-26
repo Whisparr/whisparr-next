@@ -17,6 +17,7 @@ namespace Whisparr.Api.V5.Performers.Helpers
                 case "status": return performer.Status;
                 case "gender": return performer.Gender;
                 case "haircolor": return performer.HairColor;
+                case "sceneprogress": return performer.SceneProgress;
                 default: return performer.SortName;
             }
         }

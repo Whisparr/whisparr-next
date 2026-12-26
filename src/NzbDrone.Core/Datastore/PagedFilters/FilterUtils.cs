@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json;
 
 namespace NzbDrone.Core.Datastore.PagedFilters
@@ -24,6 +25,30 @@ namespace NzbDrone.Core.Datastore.PagedFilters
                 else if (item.ValueKind == JsonValueKind.String && int.TryParse(item.GetString(), out var strIntValue))
                 {
                     list.Add(strIntValue);
+                }
+            }
+
+            return list;
+        }
+
+        /// <summary>Helper to parse double arrays from JsonElement</summary>
+        internal static List<double> ParseDoubleArray(JsonElement element)
+        {
+            var list = new List<double>();
+            if (element.ValueKind != JsonValueKind.Array)
+            {
+                return list;
+            }
+
+            foreach (var item in element.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetDouble(out var doubleValue))
+                {
+                    list.Add(doubleValue);
+                }
+                else if (item.ValueKind == JsonValueKind.String && double.TryParse(item.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var strDoubleValue))
+                {
+                    list.Add(strDoubleValue);
                 }
             }
 

@@ -54,6 +54,7 @@ namespace NzbDrone.Core.Movies.Studios
         public bool KeepsArtwork => DownloadCovers && Visibility != StudioVisibility.Hidden;
         public int MovieCount { get; set; }
         public int SceneCount { get; set; }
+        public double SceneProgress { get; set; }
         public int TotalMovieCount { get; set; }
         public int TotalSceneCount { get; set; }
         public int JavCount { get; set; }

@@ -169,6 +169,9 @@ namespace Whisparr.Api.V5.Performers
         /// <summary>Number of scenes (on disk) from this performer</summary>
         public int SceneCount { get; set; }
 
+        /// <summary>Percentage of this performer's scenes that have a file on disk</summary>
+        public double SceneProgress { get; set; }
+
         /// <summary>Indicates if the performer has any associated JAV</summary>
         public bool HasJav { get; set; }
 
@@ -247,6 +250,7 @@ namespace Whisparr.Api.V5.Performers
                 SearchOnAdd = model.SearchOnAdd,
                 Tags = model.Tags,
                 SceneCount = model.SceneCount,
+                SceneProgress = model.SceneProgress,
                 TotalSceneCount = model.TotalSceneCount,
                 MovieCount = model.MovieCount,
                 TotalMovieCount = model.TotalMovieCount,

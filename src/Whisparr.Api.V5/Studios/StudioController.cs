@@ -42,6 +42,7 @@ namespace Whisparr.Api.V5.Studios
                 "qualityprofileid",
                 "rootfolderpath",
                 "scenecount",
+                "sceneprogress",
                 "sizeondisk",
                 "sorttitle",
                 "status",
@@ -405,7 +406,7 @@ namespace Whisparr.Api.V5.Studios
 
         private void LinkMovies(StudioResource resource, List<Movie> movies)
         {
-            var scenes = movies.Where(x => x.MovieMetadata.Value.ItemType == ItemType.Scene);
+            var scenes = movies.Where(x => x.MovieMetadata.Value.ItemType == ItemType.Scene).ToList();
             resource.HasScenes = scenes.Any();
             resource.HasMovies = movies.Where(x => x.MovieMetadata.Value.ItemType == ItemType.Movie).Any();
 
@@ -413,8 +414,9 @@ namespace Whisparr.Api.V5.Studios
 
             resource.MovieCount = movies.Where(x => x.HasFile && x.MovieMetadata.Value.ItemType == ItemType.Movie).Count();
             resource.TotalMovieCount = movies.Where(x => x.MovieMetadata.Value.ItemType == ItemType.Movie).Count();
-            resource.SceneCount = movies.Where(x => x.HasFile && x.MovieMetadata.Value.ItemType == ItemType.Scene).Count();
-            resource.TotalSceneCount = movies.Where(x => x.MovieMetadata.Value.ItemType == ItemType.Scene).Count();
+            resource.SceneCount = scenes.Count(x => x.HasFile);
+            resource.TotalSceneCount = scenes.Count;
+            resource.SceneProgress = SceneProgressCalculator.Calculate(resource.SceneCount, scenes.Count(x => x.Monitored || x.HasFile));
             resource.JavCount = movies.Count(x => x.HasFile && x.MovieMetadata.Value.ItemType == ItemType.Jav);
             resource.TotalJavCount = movies.Count(x => x.MovieMetadata.Value.ItemType == ItemType.Jav);
 

@@ -48,6 +48,7 @@ namespace Whisparr.Api.V5.Studios
         public int TotalSceneCount { get; set; }
         public int MovieCount { get; set; }
         public int SceneCount { get; set; }
+        public double SceneProgress { get; set; }
         public bool HasJav { get; set; }
         public int TotalJavCount { get; set; }
         public int JavCount { get; set; }
@@ -94,6 +95,7 @@ namespace Whisparr.Api.V5.Studios
                 Tags = model.Tags,
                 MovieCount = model.MovieCount,
                 SceneCount = model.SceneCount,
+                SceneProgress = model.SceneProgress,
                 TotalMovieCount = model.TotalMovieCount,
                 TotalSceneCount = model.TotalSceneCount,
                 SizeOnDisk = model.SizeOnDisk,

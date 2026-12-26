@@ -81,6 +81,9 @@ namespace Whisparr.Api.V5.Performers.Helpers
                     case "scenecount":
                         NumericFilterInt.Apply(pageSpec, jsonElement, op, p => p.SceneCount);
                         break;
+                    case "sceneprogress":
+                        NumericFilterDouble.Apply(pageSpec, jsonElement, op, p => p.SceneProgress);
+                        break;
                     case "totalscenecount":
                         NumericFilterInt.Apply(pageSpec, jsonElement, op, p => p.TotalSceneCount);
                         break;

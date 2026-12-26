@@ -70,6 +70,12 @@ export const STUDIO_INDEX_FILTER_BUILDER_PROPS: FilterBuilderProp<Studio>[] = [
     valueType: filterBuilderValueTypes.DEFAULT,
   },
   {
+    name: 'sceneProgress',
+    label: () => translate('SceneProgress'),
+    type: filterBuilderTypes.NUMBER,
+    valueType: filterBuilderValueTypes.DEFAULT,
+  },
+  {
     name: 'totalSceneCount',
     label: () => translate('TotalSceneCount'),
     type: filterBuilderTypes.NUMBER,
