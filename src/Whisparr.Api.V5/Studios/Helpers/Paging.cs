@@ -36,6 +36,9 @@ namespace Whisparr.Api.V5.Studios.Helpers
                     case "monitored":
                         BooleanFilter.Apply(pageSpec, jsonElement, op, s => s.Monitored);
                         break;
+                    case "downloadcovers":
+                        BooleanFilter.Apply(pageSpec, jsonElement, op, s => s.DownloadCovers);
+                        break;
                     case "moviesmonitored":
                         BooleanFilter.Apply(pageSpec, jsonElement, op, s => s.MoviesMonitored);
                         break;

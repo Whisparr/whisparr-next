@@ -17,6 +17,12 @@ export const STUDIO_INDEX_FILTER_BUILDER_PROPS: FilterBuilderProp<Studio>[] = [
     valueType: filterBuilderValueTypes.BOOL,
   },
   {
+    name: 'downloadCovers',
+    label: () => translate('DownloadCovers'),
+    type: filterBuilderTypes.EXACT,
+    valueType: filterBuilderValueTypes.BOOL,
+  },
+  {
     name: 'moviesMonitored',
     label: () => translate('MonitoredMovie'),
     type: filterBuilderTypes.EXACT,
