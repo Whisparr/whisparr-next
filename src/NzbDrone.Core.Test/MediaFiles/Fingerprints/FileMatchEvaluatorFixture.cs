@@ -5,6 +5,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.MetadataSource;
@@ -434,6 +435,47 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
             candidate.Title.Should().BeNull();
             candidate.StudioTitle.Should().BeNull();
             candidate.ReleaseDate.Should().BeNull();
+        }
+
+        [TestCase("Grandpas Revenge", "Video Art Holland", "2016-03-28")]
+        [TestCase("Teen Tales", "Pandemonium", "2008-10-13")]
+        public void scene_not_found_falls_back_to_tpdb_movie_info(string title, string studioTitle, string releaseDate)
+        {
+            Mocker.GetMock<IConfigService>()
+                .SetupGet(s => s.WhisparrSceneMetadataSource)
+                .Returns(SceneMetadataType.Tpdb);
+            Mocker.GetMock<IProvideMovieInfo>()
+                .Setup(s => s.GetSceneInfo(SceneA))
+                .Throws(new MovieNotFoundException(SceneA));
+            Mocker.GetMock<IProvideMovieInfo>()
+                .Setup(s => s.GetTpdbMovieInfo(SceneA))
+                .Returns(Tuple.Create(
+                    new MovieMetadata { ForeignId = "tpdbid:" + SceneA, Title = title, StudioTitle = studioTitle, ReleaseDate = releaseDate },
+                    (Studio)null,
+                    new List<Performer>(),
+                    new List<Credit>()));
+
+            var candidate = Subject.BuildCandidates(Lookup(Cand(SceneA))).Single();
+
+            candidate.Title.Should().Be(title);
+            candidate.StudioTitle.Should().Be(studioTitle);
+            candidate.ReleaseDate.Should().Be(releaseDate);
+        }
+
+        [Test]
+        public void scene_not_found_under_stashdb_does_not_fall_back_to_tpdb_movie_info()
+        {
+            Mocker.GetMock<IConfigService>()
+                .SetupGet(s => s.WhisparrSceneMetadataSource)
+                .Returns(SceneMetadataType.StashDb);
+            Mocker.GetMock<IProvideMovieInfo>()
+                .Setup(s => s.GetSceneInfo(SceneA))
+                .Throws(new MovieNotFoundException(SceneA));
+
+            var candidate = Subject.BuildCandidates(Lookup(Cand(SceneA))).Single();
+
+            candidate.Title.Should().BeNull();
+            Mocker.GetMock<IProvideMovieInfo>().Verify(s => s.GetTpdbMovieInfo(It.IsAny<string>()), Times.Never());
         }
 
         [Test]

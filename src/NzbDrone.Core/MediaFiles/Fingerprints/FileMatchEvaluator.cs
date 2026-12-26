@@ -3,9 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using NLog;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.MetadataSource;
 using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
 using NzbDrone.Core.Movies;
+using NzbDrone.Core.Movies.Credits;
+using NzbDrone.Core.Movies.Performers;
+using NzbDrone.Core.Movies.Studios;
 
 namespace NzbDrone.Core.MediaFiles.Fingerprints
 {
@@ -267,7 +271,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
         {
             try
             {
-                var info = _movieInfo.GetSceneInfo(candidate.SceneId);
+                var info = GetCandidateInfo(candidate.SceneId);
                 var metadata = info?.Item1;
 
                 if (metadata == null)
@@ -282,6 +286,19 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
             catch (Exception ex)
             {
                 _logger.Debug(ex, "Could not fetch scene info for fingerprint candidate {0}", candidate.SceneId);
+            }
+        }
+
+        private Tuple<MovieMetadata, Studio, List<Performer>, List<Credit>> GetCandidateInfo(string sceneId)
+        {
+            try
+            {
+                return _movieInfo.GetSceneInfo(sceneId);
+            }
+            catch (MovieNotFoundException) when (_configService.WhisparrSceneMetadataSource == SceneMetadataType.Tpdb)
+            {
+                // A TPDB fingerprint id may name a movie rather than a scene.
+                return _movieInfo.GetTpdbMovieInfo(sceneId);
             }
         }
     }
