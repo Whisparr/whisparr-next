@@ -174,9 +174,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                 return new FileMatchOutcome { Tier = MatchTier.Name, Target = parserMatch, Candidates = candidates };
             }
 
-            var parserId = parserMatch.ForeignId;
-
-            if (usable.Any(c => string.Equals(c.SceneId, parserId, StringComparison.OrdinalIgnoreCase)))
+            if (usable.Any(c => IsFingerprintOf(parserMatch, c.SceneId)))
             {
                 return new FileMatchOutcome { Tier = MatchTier.Confirmed, Target = parserMatch, Candidates = candidates };
             }
@@ -188,6 +186,13 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                 Conflict = true,
                 Candidates = candidates
             };
+        }
+
+        // The fingerprint id is a scene's ForeignId, or the TpdbId of a TPDB movie (whose ForeignId is "tpdbid:<id>")
+        private static bool IsFingerprintOf(Movie movie, string sceneId)
+        {
+            return string.Equals(sceneId, movie.ForeignId, StringComparison.OrdinalIgnoreCase) ||
+                   (!string.IsNullOrEmpty(movie.TpdbId) && string.Equals(sceneId, movie.TpdbId, StringComparison.OrdinalIgnoreCase));
         }
 
         private static List<FingerprintCandidateResult> UsableCandidates(FingerprintLookupResult lookup)
@@ -255,16 +260,22 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
 
         private Movie FindInLibrary(string sceneId)
         {
-            var movie = _movieService.FindByForeignId(sceneId);
+            var movie = FindByFingerprintId(sceneId);
 
             var lower = sceneId.ToLowerInvariant();
 
             if (movie == null && lower != sceneId)
             {
-                movie = _movieService.FindByForeignId(lower);
+                movie = FindByFingerprintId(lower);
             }
 
             return movie;
+        }
+
+        // A scene's ForeignId is the fingerprint's bare id; a TPDB movie's is "tpdbid:<id>", with the bare id as its TpdbId
+        private Movie FindByFingerprintId(string id)
+        {
+            return _movieService.FindByForeignId(id) ?? _movieService.FindByTpdbId(id);
         }
 
         private void Enrich(FingerprintCandidate candidate)

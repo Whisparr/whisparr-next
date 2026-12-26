@@ -26,15 +26,21 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
         private const string SceneC = "cccccccc-0000-0000-0000-000000000003";
 
         private Dictionary<string, Movie> _library;
+        private Dictionary<string, Movie> _tpdbLibrary;
 
         [SetUp]
         public void Setup()
         {
             _library = new Dictionary<string, Movie>(StringComparer.Ordinal);
+            _tpdbLibrary = new Dictionary<string, Movie>(StringComparer.Ordinal);
 
             Mocker.GetMock<IMovieService>()
                 .Setup(s => s.FindByForeignId(It.IsAny<string>()))
                 .Returns((string id) => _library.TryGetValue(id, out var movie) ? movie : null);
+
+            Mocker.GetMock<IMovieService>()
+                .Setup(s => s.FindByTpdbId(It.IsAny<string>()))
+                .Returns((string id) => _tpdbLibrary.TryGetValue(id, out var movie) ? movie : null);
         }
 
         private Movie AddToLibrary(int id, string sceneId)
@@ -52,6 +58,29 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
             };
 
             _library[sceneId] = movie;
+            return movie;
+        }
+
+        // A TPDB movie keeps "tpdbid:<uuid>" as its ForeignId and the bare uuid, which fingerprints carry, as its TpdbId
+        private Movie AddTpdbMovieToLibrary(int id, string uuid)
+        {
+            var movie = new Movie
+            {
+                Id = id,
+                MovieMetadata = new MovieMetadata
+                {
+                    ForeignId = "tpdbid:" + uuid,
+                    TpdbId = uuid,
+                    MetadataSource = Movies.MetadataSource.TpdbMovie,
+                    ItemType = ItemType.Movie,
+                    Title = "Movie " + id,
+                    StudioTitle = "Studio " + id,
+                    ReleaseDate = "2026-02-0" + id
+                }
+            };
+
+            _library[movie.ForeignId] = movie;
+            _tpdbLibrary[uuid] = movie;
             return movie;
         }
 
@@ -120,6 +149,32 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
             var outcome = Subject.Evaluate(a, Lookup(Cand(SceneA.ToUpperInvariant())), null);
 
             outcome.Tier.Should().Be(MatchTier.Confirmed);
+        }
+
+        [Test]
+        public void parser_tpdb_movie_and_candidate_for_its_tpdb_id_is_confirmed()
+        {
+            var movie = AddTpdbMovieToLibrary(3, SceneC);
+
+            var outcome = Subject.Evaluate(movie, Lookup(Cand(SceneC.ToUpperInvariant())), 944);
+
+            outcome.Tier.Should().Be(MatchTier.Confirmed);
+            outcome.Target.Should().BeSameAs(movie);
+            outcome.NeedsReview.Should().BeFalse();
+            outcome.Conflict.Should().BeFalse();
+        }
+
+        [Test]
+        public void parser_tpdb_movie_with_candidate_for_another_scene_is_conflict()
+        {
+            var movie = AddTpdbMovieToLibrary(3, SceneC);
+            AddToLibrary(2, SceneB);
+
+            var outcome = Subject.Evaluate(movie, Lookup(Cand(SceneB)), 944);
+
+            outcome.Tier.Should().Be(MatchTier.Conflict);
+            outcome.Conflict.Should().BeTrue();
+            outcome.Target.Should().BeNull();
         }
 
         [TestCase(FingerprintLookupStatus.NotFound)]
@@ -302,6 +357,51 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
             candidate.ReleaseDate.Should().Be("2026-01-01");
 
             Mocker.GetMock<IProvideMovieInfo>().Verify(s => s.GetSceneInfo(It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void library_tpdb_movie_candidate_takes_display_info_from_library_without_fetch()
+        {
+            AddTpdbMovieToLibrary(3, SceneC);
+
+            var outcome = Subject.Evaluate(null, Lookup(Cand(SceneC, "PHASH", 2)), 944);
+
+            var candidate = outcome.Candidates.Single();
+            candidate.MovieId.Should().Be(3);
+            candidate.Title.Should().Be("Movie 3");
+            candidate.StudioTitle.Should().Be("Studio 3");
+            candidate.ReleaseDate.Should().Be("2026-02-03");
+
+            Mocker.GetMock<IProvideMovieInfo>().Verify(s => s.GetSceneInfo(It.IsAny<string>()), Times.Never());
+            Mocker.GetMock<IProvideMovieInfo>().Verify(s => s.GetTpdbMovieInfo(It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void single_library_tpdb_movie_oshash_candidate_within_duration_is_hash()
+        {
+            var movie = AddTpdbMovieToLibrary(3, SceneC);
+
+            var outcome = Subject.Evaluate(null, Lookup(Cand(SceneC.ToUpperInvariant(), duration: 944)), 944.4);
+
+            outcome.Tier.Should().Be(MatchTier.Hash);
+            outcome.Target.Should().BeSameAs(movie);
+            outcome.NeedsReview.Should().BeFalse();
+        }
+
+        [Test]
+        public void candidate_for_another_tpdb_id_is_not_matched_to_a_library_tpdb_movie()
+        {
+            AddTpdbMovieToLibrary(3, SceneC);
+            GivenSceneInfo(SceneB, "Remote B");
+
+            var outcome = Subject.Evaluate(null, Lookup(Cand(SceneB)), 944);
+
+            outcome.Tier.Should().Be(MatchTier.Unknown);
+            outcome.Target.Should().BeNull();
+
+            var candidate = outcome.Candidates.Single();
+            candidate.MovieId.Should().BeNull();
+            candidate.Title.Should().Be("Remote B");
         }
 
         [Test]
