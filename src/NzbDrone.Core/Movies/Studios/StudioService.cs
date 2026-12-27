@@ -234,15 +234,20 @@ namespace NzbDrone.Core.Movies.Studios
             var movies = _movieRepository.GetByStudioForeignId(message.Studio.ForeignId);
             var ids = movies.Select(x => x.Id).ToList();
             var movieStats = _movieStatisticsService.MovieStatistics(ids);
+            var sceneMovies = movies.Where(x => x.MovieMetadata.Value.ItemType == ItemType.Scene).ToList();
+            var sceneIds = sceneMovies.Select(x => x.Id).ToHashSet();
 
             message.Studio.MovieCount = movieStats
                 .Where(stat => movies.Any(m => m.Id == stat.MovieId && m.MovieMetadata.Value.ItemType == ItemType.Movie))
                 .Sum(stat => stat.MovieFileCount);
             message.Studio.SceneCount = movieStats
-                .Where(stat => movies.Any(m => m.Id == stat.MovieId && m.MovieMetadata.Value.ItemType == ItemType.Scene))
+                .Where(stat => sceneIds.Contains(stat.MovieId))
                 .Sum(stat => stat.MovieFileCount);
             message.Studio.TotalMovieCount = movies.Count(x => x.MovieMetadata.Value.ItemType == ItemType.Movie);
-            message.Studio.TotalSceneCount = movies.Count(x => x.MovieMetadata.Value.ItemType == ItemType.Scene);
+            message.Studio.TotalSceneCount = sceneMovies.Count;
+            message.Studio.SceneProgress = SceneProgressCalculator.Calculate(
+                message.Studio.SceneCount,
+                sceneMovies.Count(x => x.Monitored || x.HasFile));
             message.Studio.JavCount = movieStats
                 .Where(stat => movies.Any(m => m.Id == stat.MovieId && m.MovieMetadata.Value.ItemType == ItemType.Jav))
                 .Sum(stat => stat.MovieFileCount);

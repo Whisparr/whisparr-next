@@ -85,6 +85,9 @@ namespace NzbDrone.Core.Movies.Performers
         /// <remarks> This is not the same as TotalSceneCount, which is the total number of scenes that have this performer in them. </remarks>
         public int SceneCount { get; set; }
 
+        /// <summary>Percentage of this performer's scenes that have a file on disk.</summary>
+        public double SceneProgress { get; set; }
+
         /// <summary>Number of movies have a file on disk that has this performer in them. </summary>
         /// <remarks> This is not the same as TotalMovieCount, which is the total number of movies that have this performer in them. </remarks>
         public int MovieCount { get; set; }

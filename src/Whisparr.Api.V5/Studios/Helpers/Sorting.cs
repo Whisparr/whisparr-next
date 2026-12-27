@@ -14,6 +14,7 @@ namespace Whisparr.Api.V5.Studios.Helpers
                 case "network": return studio.Network;
                 case "moviecount": return studio.MovieCount;
                 case "scenecount": return studio.SceneCount;
+                case "sceneprogress": return studio.SceneProgress;
                 case "totalmoviecount": return studio.TotalMovieCount;
                 case "totalscenecount": return studio.TotalSceneCount;
                 default: return studio.SortTitle;

@@ -34,6 +34,7 @@ interface Performer extends ModelBase {
   qualityProfileId: number;
   rootFolderPath: string;
   sceneCount: number;
+  sceneProgress: number;
   searchOnAdd: boolean;
   sizeOnDisk: number;
   sortTitle: string;

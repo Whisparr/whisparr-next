@@ -84,6 +84,14 @@ function PerformerIndexSortMenu(props: PerformerIndexSortMenuProps) {
           {translate('TotalSceneCount')}
         </SortMenuItem>
         <SortMenuItem
+          name="sceneProgress"
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onPress={onSortSelect}
+        >
+          {translate('SceneProgress')}
+        </SortMenuItem>
+        <SortMenuItem
           name="totalMovieCount"
           sortKey={sortKey}
           sortDirection={sortDirection}

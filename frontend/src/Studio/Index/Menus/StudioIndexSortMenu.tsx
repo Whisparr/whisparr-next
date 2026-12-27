@@ -68,6 +68,14 @@ function StudioIndexSortMenu(props: StudioIndexSortMenuProps) {
           {translate('TotalSceneCount')}
         </SortMenuItem>
         <SortMenuItem
+          name="sceneProgress"
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onPress={onSortSelect}
+        >
+          {translate('SceneProgress')}
+        </SortMenuItem>
+        <SortMenuItem
           name="sizeOnDisk"
           sortKey={sortKey}
           sortDirection={sortDirection}

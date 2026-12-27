@@ -51,6 +51,7 @@ namespace Whisparr.Api.V5.Performers
                 "rootFolderPath",
                 "totalMovieCount",
                 "totalSceneCount",
+                "sceneprogress",
                 "sizeOnDisk"
             };
         private readonly IPerformerService _performerService;
@@ -421,15 +422,18 @@ namespace Whisparr.Api.V5.Performers
         {
             var movies = _moviesService.GetByPerformerForeignId(resource.ForeignId);
             var movieStats = _movieStatisticsService.MovieStatistics(movies.Select(x => x.Id).ToList());
+            var sceneMovies = movies.Where(x => x.MovieMetadata.Value.ItemType == ItemType.Scene).ToList();
+            var sceneIds = sceneMovies.Select(x => x.Id).ToHashSet();
 
             resource.MovieCount = movieStats
                 .Where(stat => movies.Any(m => m.Id == stat.MovieId && m.MovieMetadata.Value.ItemType == ItemType.Movie))
                 .Sum(stat => stat.MovieFileCount);
             resource.SceneCount = movieStats
-                .Where(stat => movies.Any(m => m.Id == stat.MovieId && m.MovieMetadata.Value.ItemType == ItemType.Scene))
+                .Where(stat => sceneIds.Contains(stat.MovieId))
                 .Sum(stat => stat.MovieFileCount);
             resource.TotalMovieCount = movies.Count(x => x.MovieMetadata.Value.ItemType == ItemType.Movie);
-            resource.TotalSceneCount = movies.Count(x => x.MovieMetadata.Value.ItemType == ItemType.Scene);
+            resource.TotalSceneCount = sceneMovies.Count;
+            resource.SceneProgress = SceneProgressCalculator.Calculate(resource.SceneCount, sceneMovies.Count(x => x.Monitored || x.HasFile));
             resource.JavCount = movieStats
                 .Where(stat => movies.Any(m => m.Id == stat.MovieId && m.MovieMetadata.Value.ItemType == ItemType.Jav))
                 .Sum(stat => stat.MovieFileCount);

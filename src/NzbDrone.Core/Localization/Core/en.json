@@ -2138,6 +2138,7 @@
   "SceneImportStep3": "3. Any that cannot be automatically matched will be shown here",
   "SceneImportStep4": "4. You can manually import these",
   "SceneMetadataSource": "Scene metadata source",
+  "SceneProgress": "Scene Progress",
   "Scenes": "Scenes",
   "ScenesSelectedInterp": "{count} Scene(s) Selected",
   "SceneTitle": "Scene Title",

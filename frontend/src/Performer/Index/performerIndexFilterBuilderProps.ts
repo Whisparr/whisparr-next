@@ -50,6 +50,12 @@ export const PERFORMER_INDEX_FILTER_BUILDER_PROPS: FilterBuilderProp<Performer>[
       valueType: filterBuilderValueTypes.DEFAULT,
     },
     {
+      name: 'sceneProgress',
+      label: () => translate('SceneProgress'),
+      type: filterBuilderTypes.NUMBER,
+      valueType: filterBuilderValueTypes.DEFAULT,
+    },
+    {
       name: 'totalMovieCount',
       label: () => translate('TotalMovieCount'),
       type: filterBuilderTypes.NUMBER,

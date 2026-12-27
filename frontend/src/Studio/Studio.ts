@@ -34,6 +34,7 @@ interface Studio extends ModelBase {
   qualityProfileId: number;
   rootFolderPath: string;
   sceneCount: number;
+  sceneProgress: number;
   searchOnAdd: boolean;
   searchTitle?: string;
   sizeOnDisk: number;
