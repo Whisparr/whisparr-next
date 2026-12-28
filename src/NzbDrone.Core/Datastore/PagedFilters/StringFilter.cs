@@ -3,11 +3,33 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Text.Json;
+using NzbDrone.Core.Exceptions;
 
 namespace NzbDrone.Core.Datastore.PagedFilters
 {
     public static class StringFilter
     {
+        public static string ResolveOperation(string[] operations, string defaultOperation = "contains")
+        {
+            if (operations == null || operations.Length == 0)
+            {
+                return defaultOperation;
+            }
+
+            var distinct = operations
+                .Where(o => !string.IsNullOrWhiteSpace(o))
+                .Select(o => o.ToLowerInvariant())
+                .Distinct()
+                .ToList();
+
+            if (distinct.Count > 1)
+            {
+                throw new BadRequestException("All filters for the same key must use the same operator.");
+            }
+
+            return distinct.Count == 1 ? distinct[0] : defaultOperation;
+        }
+
         public static void Apply<T>(
             PagingSpec<T> pageSpec,
             JsonElement element,

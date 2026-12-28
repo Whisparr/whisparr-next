@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using Dapper;
 using FizzWare.NBuilder;
 using FluentAssertions;
 using NUnit.Framework;
@@ -118,6 +119,55 @@ namespace NzbDrone.Core.Test.Datastore.PagedFilters
 
             notContains.TotalRecords.Should().Be(1);
             notContains.Records.Should().ContainSingle().Which.Id.Should().NotBe(tagged.Id);
+        }
+
+        [Test]
+        public void null_tags_stored_as_json_null_do_not_break_sql_tag_filters()
+        {
+            var profileId = GivenProfile();
+            var movie = GivenMovie(profileId, new HashSet<int>());
+            var performer = Db.Insert(Builder<Performer>.CreateNew()
+                .With(p => p.Id = 0)
+                .With(p => p.ForeignId = System.Guid.NewGuid().ToString())
+                .With(p => p.Aliases = new List<string>())
+                .With(p => p.Tattoos = new List<string>())
+                .With(p => p.Piercings = new List<string>())
+                .With(p => p.Tags = new HashSet<int>())
+                .BuildNew());
+            var studio = Db.Insert(Builder<Studio>.CreateNew()
+                .With(s => s.Id = 0)
+                .With(s => s.ForeignId = System.Guid.NewGuid().ToString())
+                .With(s => s.Tags = new HashSet<int>())
+                .BuildNew());
+
+            // EmbeddedDocumentConverter writes a null HashSet as the JSON text "null";
+            // single rows with that value must not break tag-filtered paging.
+            using (var connection = Db.OpenConnection())
+            {
+                connection.Execute("UPDATE \"Movies\" SET \"Tags\" = 'null' WHERE \"Id\" = @id", new { id = movie.Id });
+                connection.Execute("UPDATE \"Performers\" SET \"Tags\" = 'null' WHERE \"Id\" = @id", new { id = performer.Id });
+                connection.Execute("UPDATE \"Studios\" SET \"Tags\" = 'null' WHERE \"Id\" = @id", new { id = studio.Id });
+            }
+
+            var movieContains = new PagingSpec<Movie> { Page = 1, PageSize = 10 };
+            TagsFilter.Apply(movieContains, JsonDocument.Parse("[2]").RootElement, "contains");
+            Subject.GetPaged(movieContains);
+            movieContains.Records.Should().BeEmpty();
+
+            var movieNotContains = new PagingSpec<Movie> { Page = 1, PageSize = 10 };
+            TagsFilter.Apply(movieNotContains, JsonDocument.Parse("[2]").RootElement, "notcontains");
+            Subject.GetPaged(movieNotContains);
+            movieNotContains.Records.Should().ContainSingle().Which.Id.Should().Be(movie.Id);
+
+            var performerSpec = new PagingSpec<Performer> { Page = 1, PageSize = 10 };
+            TagsFilter.Apply(performerSpec, JsonDocument.Parse("[2]").RootElement, "notcontains");
+            Mocker.Resolve<PerformerRepository>().GetPaged(performerSpec);
+            performerSpec.Records.Should().ContainSingle().Which.Id.Should().Be(performer.Id);
+
+            var studioSpec = new PagingSpec<Studio> { Page = 1, PageSize = 10 };
+            TagsFilter.Apply(studioSpec, JsonDocument.Parse("[2]").RootElement, "notcontains");
+            Mocker.Resolve<StudioRepository>().GetPaged(studioSpec);
+            studioSpec.Records.Should().ContainSingle().Which.Id.Should().Be(studio.Id);
         }
 
         private int GivenProfile()

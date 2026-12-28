@@ -3,7 +3,7 @@ import { filterBuilderTypes, filterBuilderValueTypes } from 'Helpers/Props';
 import Movie from 'Movie/Movie';
 import translate from 'Utilities/String/translate';
 
-// Shared by both wanted pages. The names are the query parameters the V3
+// Shared by both wanted pages. The names are the query parameters the V5
 // wanted controllers bind, not Movie properties: filtering happens in SQL
 // rather than client-side, so `movieTags` is the tag filter even though the
 // property on Movie is `tags`.
@@ -15,10 +15,9 @@ const WANTED_FILTER_BUILDER_PROPS: FilterBuilderProp<Movie>[] = [
     valueType: filterBuilderValueTypes.BOOL,
   },
   {
-    name: 'movieIds',
+    name: 'movieTitle',
     label: () => translate('Movies'),
-    type: filterBuilderTypes.EXACT,
-    valueType: filterBuilderValueTypes.MOVIE,
+    type: filterBuilderTypes.STRING,
   },
   {
     name: 'qualityProfileIds',

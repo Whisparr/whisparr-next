@@ -333,9 +333,11 @@ namespace NzbDrone.Core.Datastore
 
         private void ParseJsonIntListContains(MethodCallExpression body)
         {
-            _sb.Append("EXISTS (SELECT 1 FROM json_each(COALESCE(");
+            // EmbeddedDocumentConverter can store a null HashSet as the JSON text "null",
+            // which COALESCE alone does not replace.
+            _sb.Append("EXISTS (SELECT 1 FROM json_each(COALESCE(NULLIF(");
             Visit(body.Object);
-            _sb.Append(", '[]')) WHERE json_each.value = ");
+            _sb.Append(", 'null'), '[]')) WHERE json_each.value = ");
             Visit(body.Arguments[0]);
             _sb.Append(')');
         }

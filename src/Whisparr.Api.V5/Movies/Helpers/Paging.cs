@@ -73,7 +73,7 @@ namespace Whisparr.Api.V5.Movies.Helpers
                         SizeOnDiskFilter.Apply(pageSpec, jsonElement, op);
                         break;
 
-                    case "tags": // In-memory filtering for tags, with special handling for contains and notcontains operations
+                    case "tags": // Translated to dialect-specific JSON membership in the SQL WHERE clause
                         TagsFilter.Apply(pageSpec, jsonElement, op);
                         break;
 

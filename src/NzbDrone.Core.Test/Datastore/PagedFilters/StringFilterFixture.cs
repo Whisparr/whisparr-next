@@ -4,6 +4,7 @@ using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Datastore.PagedFilters;
+using NzbDrone.Core.Exceptions;
 
 namespace NzbDrone.Core.Test.Datastore.PagedFilters
 {
@@ -248,6 +249,25 @@ namespace NzbDrone.Core.Test.Datastore.PagedFilters
             var spec = new PagingSpec<TestModel>();
             StringFilter.Apply(spec, "Taboo", operation, m => m.Title);
             Evaluate(spec, new TestModel { Title = title }).Should().Be(expected);
+        }
+
+        [Test]
+        public void resolve_operation_rejects_conflicting_operators()
+        {
+            Assert.Throws<BadRequestException>(() =>
+                StringFilter.ResolveOperation(new[] { "contains", "notContains" }));
+        }
+
+        [Test]
+        public void resolve_operation_accepts_repeated_identical_operators()
+        {
+            StringFilter.ResolveOperation(new[] { "contains", "CONTAINS" }).Should().Be("contains");
+        }
+
+        [Test]
+        public void resolve_operation_defaults_to_contains()
+        {
+            StringFilter.ResolveOperation(null).Should().Be("contains");
         }
     }
 }

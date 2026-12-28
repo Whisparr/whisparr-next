@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.Datastore;
+using NzbDrone.Core.Datastore.PagedFilters;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.MediaCover;
 using NzbDrone.Core.Movies;
@@ -39,7 +40,7 @@ namespace Whisparr.Api.V5.Wanted
 
         [HttpGet]
         [Produces("application/json")]
-        public PagingResource<MovieResource> GetMissingMovies([FromQuery] PagingRequestResource paging, bool monitored = true, [FromQuery] List<int> movieIds = null, [FromQuery] List<int> qualityProfileIds = null, [FromQuery] List<int> movieTags = null)
+        public PagingResource<MovieResource> GetMissingMovies([FromQuery] PagingRequestResource paging, bool monitored = true, [FromQuery] string[] movieTitle = null, [FromQuery] string[] movieTitleOp = null, [FromQuery] List<int> qualityProfileIds = null, [FromQuery] List<int> movieTags = null)
         {
             var pagingResource = new PagingResource<MovieResource>(paging);
             var pagingSpec = pagingResource.MapToPagingSpec<MovieResource, Movie>(
@@ -55,9 +56,9 @@ namespace Whisparr.Api.V5.Wanted
 
             pagingSpec.FilterExpressions.Add(v => v.Monitored == monitored);
 
-            if (movieIds?.Any() == true)
+            if (movieTitle is { Length: > 0 })
             {
-                pagingSpec.FilterExpressions.Add(m => movieIds.Contains(m.Id));
+                StringFilter.Apply(pagingSpec, movieTitle, StringFilter.ResolveOperation(movieTitleOp), m => m.MovieMetadata.Value.Title);
             }
 
             if (qualityProfileIds?.Any() == true)

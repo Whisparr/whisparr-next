@@ -255,7 +255,7 @@ namespace NzbDrone.Core.Test.Datastore
             var tagId = 5;
             _subject = Where(x => x.Tags.Contains(tagId));
 
-            _subject.ToString().Should().Be("EXISTS (SELECT 1 FROM json_each(COALESCE(\"Movies\".\"Tags\", '[]')) WHERE json_each.value = @Clause1_P1)");
+            _subject.ToString().Should().Be("EXISTS (SELECT 1 FROM json_each(COALESCE(NULLIF(\"Movies\".\"Tags\", 'null'), '[]')) WHERE json_each.value = @Clause1_P1)");
             _subject.Parameters.Get<int>("Clause1_P1").Should().Be(tagId);
         }
     }

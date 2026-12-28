@@ -40,7 +40,7 @@ namespace Whisparr.Api.V5.History
 
         [HttpGet]
         [Produces("application/json")]
-        public PagingResource<HistoryResource> GetHistory([FromQuery] PagingRequestResource paging, bool includeMovie, [FromQuery(Name = "eventType")] int[] eventTypes, string downloadId, [FromQuery] string[] movieTitle = null, string movieTitleOp = "contains", [FromQuery] int[] languages = null, [FromQuery] int[] quality = null)
+        public PagingResource<HistoryResource> GetHistory([FromQuery] PagingRequestResource paging, bool includeMovie, [FromQuery(Name = "eventType")] int[] eventTypes, string downloadId, [FromQuery] string[] movieTitle = null, [FromQuery] string[] movieTitleOp = null, [FromQuery] int[] languages = null, [FromQuery] int[] quality = null)
         {
             var pagingResource = new PagingResource<HistoryResource>(paging);
             var pagingSpec = pagingResource.MapToPagingSpec<HistoryResource, MovieHistory>(
@@ -66,7 +66,7 @@ namespace Whisparr.Api.V5.History
 
             if (movieTitle is { Length: > 0 })
             {
-                NzbDrone.Core.Datastore.PagedFilters.StringFilter.Apply(pagingSpec, movieTitle, movieTitleOp, h => h.Movie.MovieMetadata.Value.Title);
+                NzbDrone.Core.Datastore.PagedFilters.StringFilter.Apply(pagingSpec, movieTitle, NzbDrone.Core.Datastore.PagedFilters.StringFilter.ResolveOperation(movieTitleOp), h => h.Movie.MovieMetadata.Value.Title);
             }
 
             return pagingSpec.ApplyToPage(h => _historyService.Paged(pagingSpec, languages, quality), h => MapToResource(h, includeMovie));

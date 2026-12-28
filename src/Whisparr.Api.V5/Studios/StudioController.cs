@@ -234,7 +234,6 @@ namespace Whisparr.Api.V5.Studios
                 "sortTitle",
                 SortDirection.Ascending);
 
-            // Standard filtering without tags is optimized for performance
             return GetPagedStudiosStandard(request, pageSpec);
         }
 

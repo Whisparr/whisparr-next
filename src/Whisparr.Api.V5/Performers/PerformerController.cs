@@ -572,7 +572,6 @@ namespace Whisparr.Api.V5.Performers
                 "sortName",
                 SortDirection.Ascending);
 
-            // Standard filtering without tags is optimized for performance
             return GetPagedPerformersStandard(request, pageSpec);
         }
 

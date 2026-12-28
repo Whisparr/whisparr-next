@@ -8,9 +8,9 @@ namespace NzbDrone.Core.Datastore.Migration
     {
         protected override void MainDbUpgrade()
         {
-            // movieIds filter on history/blocklist/queue was replaced by a movieTitle string filter.
+            // movieIds filter on history/blocklist/queue/wanted was replaced by a movieTitle string filter.
             // Existing saved custom filters containing movieIds clauses can no longer be applied.
-            Execute.Sql("DELETE FROM \"CustomFilters\" WHERE \"Type\" IN ('history', 'blocklist', 'queue') AND \"Filters\" LIKE '%movieIds%'");
+            Execute.Sql("DELETE FROM \"CustomFilters\" WHERE \"Type\" IN ('history', 'blocklist', 'queue', 'wanted.missing', 'wanted.cutoffUnmet') AND \"Filters\" LIKE '%movieIds%'");
         }
     }
 }

@@ -48,7 +48,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             var result = Subject.GetQueue(
                 new PagingRequestResource { Page = 1, PageSize = 10 },
                 movieTitle: titles,
-                movieTitleOp: op);
+                movieTitleOp: new[] { op });
 
             result.Records.Select(r => r.MovieId).Should().BeEquivalentTo(expectedIds);
             result.TotalRecords.Should().Be(expectedIds.Length);
