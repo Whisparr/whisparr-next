@@ -241,6 +241,9 @@ namespace NzbDrone.Core.Movies
 
             movie.ApplyChanges(newMovie);
 
+            // Scenes added by one refresh share the tag list of their studio or performer, and tags are added per scene below.
+            movie.Tags = movie.Tags == null ? new HashSet<int>() : new HashSet<int>(movie.Tags);
+
             // Global defaults only ever turn covers off: an explicit false from the caller always wins.
             var defaultDownloadCovers = movie.MovieMetadata.Value.ItemType switch
             {
