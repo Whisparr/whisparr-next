@@ -32,6 +32,7 @@ namespace Whisparr.Api.V5.ManualImport
         public int IndexerFlags { get; set; }
         public IEnumerable<ImportRejectionResource> Rejections { get; set; }
         public List<FingerprintCandidate> FingerprintCandidates { get; set; }
+        public List<MovieResource> PossibleMovies { get; set; }
         public int? FingerprintConflictMovieId { get; set; }
     }
 
@@ -68,6 +69,7 @@ namespace Whisparr.Api.V5.ManualImport
                 IndexerFlags = model.IndexerFlags,
                 Rejections = model.Rejections.Select(r => r.ToResource()),
                 FingerprintCandidates = model.FingerprintCandidates,
+                PossibleMovies = model.PossibleMovies?.Select(m => m.ToResource(0)).ToList() ?? new List<MovieResource>(),
                 FingerprintConflictMovieId = model.FingerprintConflictMovieId
             };
         }

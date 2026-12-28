@@ -19,6 +19,7 @@ using NzbDrone.Core.MediaFiles.MovieImport.Manual;
 using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Organizer;
+using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Test.Framework;
@@ -725,6 +726,190 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             });
 
             calls.Should().HaveCount(2);
+        }
+
+        [Test]
+        public void should_return_possible_movies_when_multiple_movies_match_file()
+        {
+            var path = @"C:\Test\Unsorted\Movie.2020.mkv".AsOsAgnostic();
+            var possibleMovies = new List<Movie>
+            {
+                new Movie { Id = 1, Title = "Movie", Year = 2020 },
+                new Movie { Id = 2, Title = "Movie 2", Year = 2020 }
+            };
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderExists(path))
+                  .Returns(false);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FileExists(path))
+                  .Returns(true);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFileSize(path))
+                  .Returns(100);
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie(It.IsAny<string>()))
+                  .Throws(new MultipleMoviesFoundException(possibleMovies, "multiple"));
+
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+
+            Mocker.GetMock<ILocalizationService>()
+                  .Setup(s => s.GetLocalizedString("ManualImportMultiplePossibleMatches", It.IsAny<Dictionary<string, object>>()))
+                  .Returns("Multiple possible items found matching: Movie.2020.mkv");
+
+            Mocker.GetMock<ISceneFolderLayout>()
+                  .Setup(s => s.GetItemsInFolder(It.IsAny<string>()))
+                  .Returns(new List<MoviePathEntry>());
+            Mocker.GetMock<ISceneFolderLayout>()
+                  .Setup(s => s.IsFlat(It.IsAny<ItemType>()))
+                  .Returns(false);
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByPath(It.IsAny<string>()))
+                  .Returns((Movie)null);
+
+            var result = Subject.GetMediaFiles(path, null, null, true);
+
+            result.Should().HaveCount(1);
+            result.Single().Movie.Should().BeNull();
+            result.Single().PossibleMovies.Select(m => m.Id).Should().BeEquivalentTo(new[] { 1, 2 });
+            result.Single().Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie);
+        }
+
+        [Test]
+        public void should_prefer_folder_movie_over_ambiguous_title_match()
+        {
+            var rootFolder = @"C:\Test\Movies\Movie (2020)".AsOsAgnostic();
+            var path = Path.Combine(rootFolder, "Movie.2020.mkv");
+            var possibleMovies = new List<Movie>
+            {
+                new Movie { Id = 1, Title = "Movie", Year = 2020 },
+                new Movie { Id = 2, Title = "Movie", Year = 2020 }
+            };
+            var folderMovie = new Movie { Id = 1, Title = "Movie", Year = 2020, Path = rootFolder };
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderExists(path))
+                  .Returns(false);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FileExists(path))
+                  .Returns(true);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFileSize(path))
+                  .Returns(100);
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie(It.IsAny<string>()))
+                  .Throws(new MultipleMoviesFoundException(possibleMovies, "multiple"));
+
+            Mocker.GetMock<ISceneFolderLayout>()
+                  .Setup(s => s.GetItemsInFolder(rootFolder))
+                  .Returns(new List<MoviePathEntry>());
+            Mocker.GetMock<ISceneFolderLayout>()
+                  .Setup(s => s.IsFlat(It.IsAny<ItemType>()))
+                  .Returns(false);
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByPath(rootFolder))
+                  .Returns(folderMovie);
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), folderMovie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Returns(new List<ImportDecision>
+                  {
+                      new ImportDecision(new LocalMovie
+                      {
+                          Path = path,
+                          Movie = folderMovie,
+                          Quality = new QualityModel(Quality.Unknown),
+                          Languages = new List<Language> { Language.Unknown }
+                      })
+                  });
+
+            var result = Subject.GetMediaFiles(path, null, null, true);
+
+            result.Should().HaveCount(1);
+            result.Single().Movie.Should().NotBeNull();
+            result.Single().Movie.Id.Should().Be(folderMovie.Id);
+            result.Single().PossibleMovies.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_copy_folder_level_possible_movies_to_unresolved_files()
+        {
+            var rootFolder = @"C:\Test\Unsorted".AsOsAgnostic();
+            var folder = Path.Combine(rootFolder, "Movie.2020");
+            var file = Path.Combine(folder, "Movie.2020.mkv");
+            var possibleMovies = new List<Movie>
+            {
+                new Movie { Id = 1, Title = "Movie", Year = 2020 },
+                new Movie { Id = 2, Title = "Movie 2", Year = 2020 }
+            };
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderExists(folder))
+                  .Returns(true);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FileExists(file))
+                  .Returns(false);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFileSize(file))
+                  .Returns(100);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetDirectories(folder))
+                  .Returns(Array.Empty<string>());
+
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.FilterPaths(It.IsAny<string>(), It.IsAny<IEnumerable<string>>(), It.IsAny<bool>()))
+                  .Returns<string, IEnumerable<string>, bool>((_, paths, __) => paths?.ToList() ?? new List<string>());
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.GetVideoFiles(folder, false))
+                  .Returns(new[] { file });
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie("Movie.2020"))
+                  .Throws(new MultipleMoviesFoundException(possibleMovies, "multiple"));
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie("Movie.2020\\Movie.2020.mkv".Replace("\\", Path.DirectorySeparatorChar.ToString())))
+                  .Returns((Movie)null);
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie("Movie.2020/Movie.2020.mkv"))
+                  .Returns((Movie)null);
+
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+
+            Mocker.GetMock<ISceneFolderLayout>()
+                  .Setup(s => s.GetItemsInFolder(It.IsAny<string>()))
+                  .Returns(new List<MoviePathEntry>());
+            Mocker.GetMock<ISceneFolderLayout>()
+                  .Setup(s => s.IsFlat(It.IsAny<ItemType>()))
+                  .Returns(false);
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByPath(It.IsAny<string>()))
+                  .Returns((Movie)null);
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByTitle(It.IsAny<string>(), It.IsAny<int>()))
+                  .Returns((Movie)null);
+
+            Mocker.GetMock<ILocalizationService>()
+                  .Setup(s => s.GetLocalizedString("ManualImportMultiplePossibleMatches", It.IsAny<Dictionary<string, object>>()))
+                  .Returns("Multiple possible items found matching: Movie.2020.mkv");
+
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.WhisparrFolderLimit)
+                  .Returns(100);
+
+            var result = Subject.GetMediaFiles(folder, null, null, true);
+
+            result.Should().HaveCount(1);
+            result.Single().Movie.Should().BeNull();
+            result.Single().PossibleMovies.Select(m => m.Id).Should().BeEquivalentTo(new[] { 1, 2 });
         }
     }
 }

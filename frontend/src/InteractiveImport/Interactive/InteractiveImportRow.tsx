@@ -29,6 +29,7 @@ import formatCustomFormatScore from 'Utilities/Number/formatCustomFormatScore';
 import translate from 'Utilities/String/translate';
 import FingerprintCandidates from './FingerprintCandidates';
 import InteractiveImportRowCellPlaceholder from './InteractiveImportRowCellPlaceholder';
+import PossibleMovieMatches from './PossibleMovieMatches';
 import styles from './InteractiveImportRow.module.css';
 
 type SelectType =
@@ -52,6 +53,7 @@ interface InteractiveImportRowProps {
   indexerFlags: number;
   rejections: Rejection[];
   fingerprintCandidates?: FingerprintCandidate[];
+  possibleMovies?: Movie[];
   columns: Column[];
   movieFileId?: number;
   isSelected?: boolean;
@@ -76,6 +78,7 @@ function InteractiveImportRow(props: Readonly<InteractiveImportRowProps>) {
     indexerFlags,
     rejections,
     fingerprintCandidates,
+    possibleMovies,
     isSelected,
     modalTitle,
     movieFileId,
@@ -243,13 +246,22 @@ function InteractiveImportRow(props: Readonly<InteractiveImportRowProps>) {
           isDisabled={!allowMovieChange}
           title={allowMovieChange ? translate('ClickToChangeMovie') : undefined}
           after={
-            fingerprintCandidates?.length ? (
-              <FingerprintCandidates
-                candidates={fingerprintCandidates}
-                isUseDisabled={!allowMovieChange}
-                onMovieSelect={onMovieSelect}
-              />
-            ) : null
+            <>
+              {fingerprintCandidates?.length ? (
+                <FingerprintCandidates
+                  candidates={fingerprintCandidates}
+                  isUseDisabled={!allowMovieChange}
+                  onMovieSelect={onMovieSelect}
+                />
+              ) : null}
+              {possibleMovies?.length ? (
+                <PossibleMovieMatches
+                  movies={possibleMovies}
+                  isDisabled={!allowMovieChange}
+                  onMovieSelect={onMovieSelect}
+                />
+              ) : null}
+            </>
           }
           onPress={onSelectMoviePress}
         >

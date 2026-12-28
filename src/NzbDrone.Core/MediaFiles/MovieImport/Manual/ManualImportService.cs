@@ -363,6 +363,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         {
             DownloadClientItem downloadClientItem = null;
             Movie movie = null;
+            List<Movie> possibleMovies = null;
 
             var directoryInfo = new DirectoryInfo(baseFolder);
 
@@ -394,6 +395,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 }
                 catch (MultipleMoviesFoundException e)
                 {
+                    possibleMovies = e.Movies;
                     _logger.Warn(e, "Unable to match movie by title");
                 }
             }
@@ -429,7 +431,17 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 var processedFiles = files.Select(file => ProcessFile(rootFolder, baseFolder, file, downloadId));
                 var processedFolders = subfolders.SelectMany(subfolder => ProcessFolder(rootFolder, subfolder, downloadId, null, filterExistingFiles));
 
-                return processedFiles.Concat(processedFolders).Where(i => i != null).ToList();
+                var items = processedFiles.Concat(processedFolders).Where(i => i != null).ToList();
+
+                if (possibleMovies?.Count > 0)
+                {
+                    foreach (var item in items.Where(i => i.Movie == null && (i.PossibleMovies == null || i.PossibleMovies.Count == 0)))
+                    {
+                        item.PossibleMovies = possibleMovies.DistinctBy(m => m.Id).Take(25).ToList();
+                    }
+                }
+
+                return items;
             }
 
             var folderInfo = Parser.Parser.ParseMovieTitle(directoryInfo.Name);
@@ -441,6 +453,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
         private ManualImportItem ProcessFile(string rootFolder, string baseFolder, string file, string downloadId, Movie movie = null)
         {
+            List<Movie> possibleMovies = null;
+
             try
             {
                 var trackedDownload = GetTrackedDownload(downloadId);
@@ -448,12 +462,26 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
                 if (movie == null)
                 {
-                    movie = _parsingService.GetMovie(relativeFile.Split('\\', '/')[0]);
+                    try
+                    {
+                        movie = _parsingService.GetMovie(relativeFile.Split('\\', '/')[0]);
+                    }
+                    catch (MultipleMoviesFoundException ex)
+                    {
+                        possibleMovies = ex.Movies;
+                    }
                 }
 
-                if (movie == null)
+                if (movie == null && possibleMovies == null)
                 {
-                    movie = _parsingService.GetMovie(relativeFile);
+                    try
+                    {
+                        movie = _parsingService.GetMovie(relativeFile);
+                    }
+                    catch (MultipleMoviesFoundException ex)
+                    {
+                        possibleMovies = ex.Movies;
+                    }
                 }
 
                 if (trackedDownload != null && movie == null)
@@ -461,13 +489,20 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     movie = trackedDownload?.RemoteMovie?.Movie;
                 }
 
-                if (movie == null)
+                if (movie == null && possibleMovies == null)
                 {
                     var relativeParseInfo = Parser.Parser.ParseMoviePath(relativeFile);
 
                     if (relativeParseInfo != null)
                     {
-                        movie = _movieService.FindByTitle(relativeParseInfo.PrimaryMovieTitle, relativeParseInfo.Year);
+                        try
+                        {
+                            movie = _movieService.FindByTitle(relativeParseInfo.PrimaryMovieTitle, relativeParseInfo.Year);
+                        }
+                        catch (MultipleMoviesFoundException ex)
+                        {
+                            possibleMovies = ex.Movies;
+                        }
                     }
                 }
 
@@ -491,11 +526,19 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     // Augment movie file so imported files have all additional information an automatic import would
                     localMovie = _aggregationService.Augment(localMovie, null);
 
-                    return MapItem(new ImportDecision(localMovie,
-                        new ImportRejection(ImportRejectionReason.UnknownMovie, "Unknown Movie")),
+                    var rejectionMessage = possibleMovies?.Count > 0
+                        ? _localizationService.GetLocalizedString("ManualImportMultiplePossibleMatches", new Dictionary<string, object> { { "fileName", Path.GetFileName(file) } })
+                        : "Unknown Movie";
+
+                    var item = MapItem(new ImportDecision(localMovie,
+                        new ImportRejection(ImportRejectionReason.UnknownMovie, rejectionMessage)),
                         rootFolder,
                         downloadId,
                         null);
+
+                    item.PossibleMovies = possibleMovies?.DistinctBy(m => m.Id).Take(25).ToList() ?? new List<Movie>();
+
+                    return item;
                 }
 
                 var importDecisions = _importDecisionMaker.GetImportDecisions(new List<string> { file }, movie, trackedDownload?.DownloadItem, null, SceneSource(movie, baseFolder), false);
@@ -517,7 +560,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 RelativePath = rootFolder.GetRelativePath(file),
                 Name = Path.GetFileNameWithoutExtension(file),
                 Size = _diskProvider.GetFileSize(file),
-                Rejections = new List<ImportRejection>()
+                Rejections = new List<ImportRejection>(),
+                PossibleMovies = possibleMovies?.DistinctBy(m => m.Id).Take(25).ToList() ?? new List<Movie>()
             };
         }
 
