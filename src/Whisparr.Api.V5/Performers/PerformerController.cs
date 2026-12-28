@@ -572,18 +572,7 @@ namespace Whisparr.Api.V5.Performers
                 "sortName",
                 SortDirection.Ascending);
 
-            var hasTagFilter = request.Filters != null && request.Filters.Any(f => f.Key?.ToLowerInvariant() == "tags" && f.Value != null);
-
-            // Dapper doesn't support filtering on arrays like [1,2,3] so we do it in memory.
-            if (hasTagFilter)
-            {
-                return GetPagedPerformersWithTags(request, pageSpec);
-            }
-            else
-            {
-                // Standard filtering without tags is optimized for performance
-                return GetPagedPerformersStandard(request, pageSpec);
-            }
+            return GetPagedPerformersStandard(request, pageSpec);
         }
 
         private ActionResult<PagingResource<PerformerResource>> GetPagedPerformersStandard(PerformerPagingRequestResource request, PagingSpec<Performer> pageSpec)
@@ -596,45 +585,6 @@ namespace Whisparr.Api.V5.Performers
                 _coverMapper.ConvertToLocalPerformerUrls(performerResource.Id, performerResource.Images, performerResource.Added);
                 return performerResource;
             });
-        }
-
-        private ActionResult<PagingResource<PerformerResource>> GetPagedPerformersWithTags(PerformerPagingRequestResource request, PagingSpec<Performer> pageSpec)
-        {
-            var allPerformers = _performerService.GetAllPerformers();
-            Paging.ApplyPerformerFiltersToPagingSpec(request.Filters, pageSpec);
-            var filteredPerformers = allPerformers.AsQueryable();
-            foreach (var expr in pageSpec.FilterExpressions)
-            {
-                filteredPerformers = filteredPerformers.Where(expr);
-            }
-
-            var sortKey = pageSpec.SortKey ?? "sortName";
-            var pageSize = pageSpec.PageSize > 0 && pageSpec.PageSize < 1000 ? pageSpec.PageSize : 10;
-            var sortDir = pageSpec.SortDirection;
-            filteredPerformers = sortDir == SortDirection.Descending
-                ? filteredPerformers.OrderByDescending(p => Sorting.GetSortValue(p, sortKey))
-                : filteredPerformers.OrderBy(p => Sorting.GetSortValue(p, sortKey));
-
-            var offset = ((pageSpec.Page > 0 ? pageSpec.Page : 1) - 1) * pageSize;
-            var totalCount = filteredPerformers.Count();
-            var page = filteredPerformers
-                .Skip(offset)
-                .Take(pageSize)
-                .ToList();
-
-            var resources = page.Select(p => p.ToResource()).ToList();
-
-            foreach (var performerResource in resources)
-            {
-                _coverMapper.ConvertToLocalPerformerUrls(performerResource.Id, performerResource.Images, performerResource.Added);
-            }
-
-            var result = new PagingResource<PerformerResource>(request)
-            {
-                Records = resources,
-                TotalRecords = totalCount
-            };
-            return Ok(result);
         }
     }
 }

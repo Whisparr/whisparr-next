@@ -2,12 +2,35 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Net;
 using System.Text.Json;
+using NzbDrone.Core.Exceptions;
 
 namespace NzbDrone.Core.Datastore.PagedFilters
 {
     public static class StringFilter
     {
+        public static string ResolveOperation(string[] operations, string defaultOperation = "contains")
+        {
+            if (operations == null || operations.Length == 0)
+            {
+                return defaultOperation;
+            }
+
+            var distinct = operations
+                .Where(o => !string.IsNullOrWhiteSpace(o))
+                .Select(o => o.ToLowerInvariant())
+                .Distinct()
+                .ToList();
+
+            if (distinct.Count > 1)
+            {
+                throw new NzbDroneClientException(HttpStatusCode.BadRequest, "All filters for the same key must use the same operator.");
+            }
+
+            return distinct.Count == 1 ? distinct[0] : defaultOperation;
+        }
+
         public static void Apply<T>(
             PagingSpec<T> pageSpec,
             JsonElement element,
@@ -44,6 +67,50 @@ namespace NzbDrone.Core.Datastore.PagedFilters
                 return;
             }
 
+            ApplyValues(pageSpec, values, operation, propertySelector);
+        }
+
+        public static void Apply<T>(
+            PagingSpec<T> pageSpec,
+            string value,
+            string operation,
+            Expression<Func<T, string>> propertySelector)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            ApplyValues(pageSpec, new List<string> { value }, operation, propertySelector);
+        }
+
+        public static void Apply<T>(
+            PagingSpec<T> pageSpec,
+            string[] values,
+            string operation,
+            Expression<Func<T, string>> propertySelector)
+        {
+            if (values == null)
+            {
+                return;
+            }
+
+            var nonEmpty = values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+
+            if (!nonEmpty.Any())
+            {
+                return;
+            }
+
+            ApplyValues(pageSpec, nonEmpty, operation, propertySelector);
+        }
+
+        private static void ApplyValues<T>(
+            PagingSpec<T> pageSpec,
+            List<string> values,
+            string operation,
+            Expression<Func<T, string>> propertySelector)
+        {
             var param = propertySelector.Parameters[0];
             var property = propertySelector.Body;
 
@@ -64,7 +131,7 @@ namespace NzbDrone.Core.Datastore.PagedFilters
                 var notNull = Expression.NotEqual(property, nullConst);
                 Expression perValue;
 
-                switch (operation)
+                switch (operation?.ToLowerInvariant())
                 {
                     case "contains":
                         var containsCall = Expression.Call(property, containsMethod, valueConst);

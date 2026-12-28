@@ -23,14 +23,11 @@ export const FILTERS: Filter[] = [
   },
 ];
 
-// `movieIds` shares the MOVIE filter-builder value type with the queue, so it
-// lists scenes and movies together; see the roadmap's open threads.
 export const FILTER_BUILDER: FilterBuilderProp<Blocklist>[] = [
   {
-    name: 'movieIds',
+    name: 'movieTitle',
     label: () => translate('Movie'),
-    type: filterBuilderTypes.EQUAL,
-    valueType: filterBuilderValueTypes.MOVIE,
+    type: filterBuilderTypes.STRING,
   },
   {
     name: 'protocols',

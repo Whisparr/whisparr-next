@@ -18,8 +18,8 @@ interface Resource {
 }
 
 // A promise with the array helpers bolted on, so a console session can write
-// `WhisparrApi.movie.all().filter(...).forEach(...)` without awaiting between
-// the steps. Every helper returns another one of these. The element type is
+// `WhisparrApi.resource('/some/endpoint').all().filter(...).forEach(...)` without
+// awaiting between the steps. Every helper returns another one of these. The element type is
 // `unknown` and the callbacks are declared as methods, which are bivariant --
 // a console user writes `(movie: Movie) => ...` and it is accepted.
 interface ChainablePromise<T> extends Promise<T> {
@@ -100,12 +100,6 @@ class ResourceApi {
 }
 
 class ConsoleApi {
-  movie: ResourceApi;
-
-  constructor() {
-    this.movie = new ResourceApi(this, '/movie');
-  }
-
   resource(url: string) {
     return new ResourceApi(this, url);
   }

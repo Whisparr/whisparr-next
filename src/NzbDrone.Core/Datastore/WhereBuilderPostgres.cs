@@ -305,6 +305,14 @@ namespace NzbDrone.Core.Datastore
                 return;
             }
 
+            // HashSet<int>/List<int> DB column stores JSON (e.g. Tags: [1,2,3]) — use jsonb_array_elements for membership test.
+            // Only applies when the object is a DB column (not resolvable as a concrete value).
+            if (list != null && (list.Type == typeof(HashSet<int>) || list.Type == typeof(List<int>)) && !TryGetRightValue(list, out _))
+            {
+                ParseJsonIntListContains(expression);
+                return;
+            }
+
             ParseEnumerableContains(expression);
         }
 
@@ -321,6 +329,19 @@ namespace NzbDrone.Core.Datastore
             Visit(body.Arguments[0]);
 
             _sb.Append(" || '\"%')");
+        }
+
+        private void ParseJsonIntListContains(MethodCallExpression body)
+        {
+            // Uses jsonb containment rather than a correlated jsonb_array_elements subquery:
+            // PostgreSQL can parallel-scan it, and a GIN expression index on the normalized
+            // Tags column can serve it directly. EmbeddedDocumentConverter can store a null
+            // HashSet as the JSON text "null", which has to be normalized first.
+            _sb.Append("COALESCE(NULLIF(");
+            Visit(body.Object);
+            _sb.Append(", 'null'), '[]')::jsonb @> ('[' || ");
+            Visit(body.Arguments[0]);
+            _sb.Append("::text || ']')::jsonb");
         }
 
         private void ParseEnumerableContains(MethodCallExpression body)
@@ -372,17 +393,41 @@ namespace NzbDrone.Core.Datastore
             _sb.Append("))");
         }
 
+        // Pass the whole wildcard pattern as one parameter when the search term is a
+        // concrete value. PostgreSQL can only use a pg_trgm GIN index when the ILIKE
+        // pattern is a parameter/literal, not a concatenation expression.
+        private void AppendLikePattern(Expression valueExpression, string prefix, string suffix)
+        {
+            if (TryGetRightValue(valueExpression, out var value) && value != null)
+            {
+                Visit(Expression.Constant(prefix + value + suffix));
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(prefix))
+            {
+                _sb.Append('\'').Append(prefix).Append("' || ");
+            }
+
+            Visit(valueExpression);
+
+            if (!string.IsNullOrEmpty(suffix))
+            {
+                _sb.Append(" || '").Append(suffix).Append('\'');
+            }
+        }
+
         private void ParseStringContains(MethodCallExpression body)
         {
             _sb.Append('(');
 
             Visit(body.Object);
 
-            _sb.Append(" ILIKE '%' || ");
+            _sb.Append(" ILIKE ");
 
-            Visit(body.Arguments[0]);
+            AppendLikePattern(body.Arguments[0], "%", "%");
 
-            _sb.Append(" || '%')");
+            _sb.Append(')');
         }
 
         private void ParseStartsWith(MethodCallExpression body)
@@ -393,9 +438,9 @@ namespace NzbDrone.Core.Datastore
 
             _sb.Append(" ILIKE ");
 
-            Visit(body.Arguments[0]);
+            AppendLikePattern(body.Arguments[0], string.Empty, "%");
 
-            _sb.Append(" || '%')");
+            _sb.Append(')');
         }
 
         private void ParseEndsWith(MethodCallExpression body)
@@ -404,9 +449,9 @@ namespace NzbDrone.Core.Datastore
 
             Visit(body.Object);
 
-            _sb.Append(" ILIKE '%' || ");
+            _sb.Append(" ILIKE ");
 
-            Visit(body.Arguments[0]);
+            AppendLikePattern(body.Arguments[0], "%", string.Empty);
 
             _sb.Append(')');
         }

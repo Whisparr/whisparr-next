@@ -52,15 +52,11 @@ export const FILTERS: Filter[] = [
   },
 ];
 
-// `movieIds` uses the MOVIE value type, whose picker lists every record in the
-// movie table by title -- scenes and movies together, with no `itemType`
-// distinction. Carried over as-is; see the roadmap's open threads.
 export const FILTER_BUILDER: FilterBuilderProp<Queue>[] = [
   {
-    name: 'movieIds',
+    name: 'movieTitle',
     label: () => translate('Movie'),
-    type: filterBuilderTypes.EQUAL,
-    valueType: filterBuilderValueTypes.MOVIE,
+    type: filterBuilderTypes.STRING,
   },
   {
     name: 'quality',

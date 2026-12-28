@@ -119,8 +119,8 @@ namespace NzbDrone.Core.Test.Datastore
             var test = "small";
             _subject = WhereMeta(x => x.CleanTitle.Contains(test));
 
-            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE '%' || @Clause1_P1 || '%')");
-            _subject.Parameters.Get<string>("Clause1_P1").Should().Be(test);
+            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1)");
+            _subject.Parameters.Get<string>("Clause1_P1").Should().Be($"%{test}%");
         }
 
         [Test]
@@ -139,8 +139,8 @@ namespace NzbDrone.Core.Test.Datastore
             var test = "small";
             _subject = WhereMeta(x => x.CleanTitle.StartsWith(test));
 
-            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1 || '%')");
-            _subject.Parameters.Get<string>("Clause1_P1").Should().Be(test);
+            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1)");
+            _subject.Parameters.Get<string>("Clause1_P1").Should().Be($"{test}%");
         }
 
         [Test]
@@ -149,8 +149,8 @@ namespace NzbDrone.Core.Test.Datastore
             var test = "small";
             _subject = WhereMeta(x => x.CleanTitle.EndsWith(test));
 
-            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE '%' || @Clause1_P1)");
-            _subject.Parameters.Get<string>("Clause1_P1").Should().Be(test);
+            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1)");
+            _subject.Parameters.Get<string>("Clause1_P1").Should().Be($"%{test}");
         }
 
         [Test]
@@ -243,6 +243,16 @@ namespace NzbDrone.Core.Test.Datastore
 
             _subject.ToString().Should().Be($"NOT (\"MovieMetadata\".\"Genres\" ILIKE '%\"' || @Clause1_P1 || '\"%')");
             _subject.Parameters.Get<string>("Clause1_P1").Should().Be(genre);
+        }
+
+        [Test]
+        public void postgres_where_json_int_list_column_contains_value()
+        {
+            var tagId = 5;
+            _subject = Where(x => x.Tags.Contains(tagId));
+
+            _subject.ToString().Should().Be("COALESCE(NULLIF(\"Movies\".\"Tags\", 'null'), '[]')::jsonb @> ('[' || @Clause1_P1::text || ']')::jsonb");
+            _subject.Parameters.Get<int>("Clause1_P1").Should().Be(tagId);
         }
     }
 }

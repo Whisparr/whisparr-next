@@ -234,18 +234,7 @@ namespace Whisparr.Api.V5.Studios
                 "sortTitle",
                 SortDirection.Ascending);
 
-            var hasTagFilter = request.Filters != null && request.Filters.Any(f => f.Key?.ToLowerInvariant() == "tags" && f.Value != null);
-
-            // Dapper doesn't support filtering on arrays like [1,2,3] so we do it in memory.
-            if (hasTagFilter)
-            {
-                return GetPagedStudiosWithTags(request, pageSpec);
-            }
-            else
-            {
-                // Standard filtering without tags is optimized for performance
-                return GetPagedStudiosStandard(request, pageSpec);
-            }
+            return GetPagedStudiosStandard(request, pageSpec);
         }
 
         [HttpGet]
@@ -567,46 +556,6 @@ namespace Whisparr.Api.V5.Studios
             }
 
             return studioResources;
-        }
-
-        private ActionResult<PagingResource<StudioResource>> GetPagedStudiosWithTags(StudioPagingRequestResource request, PagingSpec<Studio> pageSpec)
-        {
-            var allStudios = _studioService.GetAllStudios();
-            Paging.ApplyStudioFiltersToPagingSpec(request.Filters, pageSpec);
-            var filteredStudios = allStudios.AsQueryable();
-            foreach (var expr in pageSpec.FilterExpressions)
-            {
-                filteredStudios = filteredStudios.Where(expr);
-            }
-
-            var sortKey = pageSpec.SortKey ?? "sortTitle";
-            var pageSize = pageSpec.PageSize > 0 && pageSpec.PageSize < 1000 ? pageSpec.PageSize : 10;
-            var sortDir = pageSpec.SortDirection;
-            filteredStudios = sortDir == SortDirection.Descending
-                ? filteredStudios.OrderByDescending(s => Sorting.GetSortValue(s, sortKey))
-                : filteredStudios.OrderBy(s => Sorting.GetSortValue(s, sortKey));
-
-            var offset = ((pageSpec.Page > 0 ? pageSpec.Page : 1) - 1) * pageSize;
-            var totalCount = filteredStudios.Count();
-            var page = filteredStudios
-                .Skip(offset)
-                .Take(pageSize)
-                .ToList();
-
-            var resources = page.Select(s => s.ToResource()).ToList();
-
-            // Bulk load file info once for all studios on page
-            foreach (var studioResource in resources)
-            {
-                _coverMapper.ConvertToLocalStudioUrls(studioResource.Id, studioResource.Images);
-            }
-
-            var result = new PagingResource<StudioResource>(request)
-            {
-                Records = resources,
-                TotalRecords = totalCount
-            };
-            return Ok(result);
         }
 
         private ActionResult<PagingResource<StudioResource>> GetPagedStudiosStandard(StudioPagingRequestResource request, PagingSpec<Studio> pageSpec)

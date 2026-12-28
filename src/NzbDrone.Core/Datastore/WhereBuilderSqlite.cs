@@ -305,6 +305,14 @@ namespace NzbDrone.Core.Datastore
                 return;
             }
 
+            // HashSet<int>/List<int> DB column stores JSON (e.g. Tags: [1,2,3]) — use json_each for membership test.
+            // Only applies when the object is a DB column (not resolvable as a concrete value).
+            if (list != null && (list.Type == typeof(HashSet<int>) || list.Type == typeof(List<int>)) && !TryGetRightValue(list, out _))
+            {
+                ParseJsonIntListContains(expression);
+                return;
+            }
+
             ParseEnumerableContains(expression);
         }
 
@@ -321,6 +329,17 @@ namespace NzbDrone.Core.Datastore
             Visit(body.Arguments[0]);
 
             _sb.Append(" || '\"%')");
+        }
+
+        private void ParseJsonIntListContains(MethodCallExpression body)
+        {
+            // EmbeddedDocumentConverter can store a null HashSet as the JSON text "null",
+            // which COALESCE alone does not replace.
+            _sb.Append("EXISTS (SELECT 1 FROM json_each(COALESCE(NULLIF(");
+            Visit(body.Object);
+            _sb.Append(", 'null'), '[]')) WHERE json_each.value = ");
+            Visit(body.Arguments[0]);
+            _sb.Append(')');
         }
 
         private void ParseEnumerableContains(MethodCallExpression body)

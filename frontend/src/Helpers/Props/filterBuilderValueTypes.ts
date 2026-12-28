@@ -10,7 +10,6 @@ export const PROTOCOL = 'protocol';
 export const QUALITY = 'quality';
 export const QUALITY_PROFILE = 'qualityProfile';
 export const QUEUE_STATUS = 'queueStatus';
-export const MOVIE = 'movie';
 export const RELEASE_STATUS = 'releaseStatus';
 export const TAG = 'tag';
 export const IMPORTLIST = 'importList';
@@ -28,7 +27,6 @@ export type FilterBuilderValueType =
   | 'quality'
   | 'qualityProfile'
   | 'queueStatus'
-  | 'movie'
   | 'releaseStatus'
   | 'tag'
   | 'importList';

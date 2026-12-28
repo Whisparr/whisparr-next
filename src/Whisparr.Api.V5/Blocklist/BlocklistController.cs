@@ -28,7 +28,7 @@ namespace Whisparr.Api.V5.Blocklist
 
         [HttpGet]
         [Produces("application/json")]
-        public PagingResource<BlocklistResource> GetBlocklist([FromQuery] PagingRequestResource paging, [FromQuery] int[] movieIds = null, [FromQuery] DownloadProtocol[] protocols = null)
+        public PagingResource<BlocklistResource> GetBlocklist([FromQuery] PagingRequestResource paging, [FromQuery] string[] movieTitle = null, [FromQuery] string[] movieTitleOp = null, [FromQuery] DownloadProtocol[] protocols = null)
         {
             var pagingResource = new PagingResource<BlocklistResource>(paging);
             var pagingSpec = pagingResource.MapToPagingSpec<BlocklistResource, NzbDrone.Core.Blocklisting.Blocklist>(
@@ -44,9 +44,9 @@ namespace Whisparr.Api.V5.Blocklist
                 "date",
                 SortDirection.Descending);
 
-            if (movieIds?.Any() == true)
+            if (movieTitle is { Length: > 0 })
             {
-                pagingSpec.FilterExpressions.Add(b => movieIds.Contains(b.MovieId));
+                NzbDrone.Core.Datastore.PagedFilters.StringFilter.Apply(pagingSpec, movieTitle, NzbDrone.Core.Datastore.PagedFilters.StringFilter.ResolveOperation(movieTitleOp), b => b.Movie.MovieMetadata.Value.Title);
             }
 
             if (protocols?.Any() == true)
