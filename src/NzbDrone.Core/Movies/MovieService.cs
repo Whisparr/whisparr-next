@@ -94,6 +94,9 @@ namespace NzbDrone.Core.Movies
     {
         private const int FuzzyMovieMatchMargin = 5;
 
+        // The number in a scene title such as "Episode 262 - Performer" or "Episode #262 Performer"
+        private static readonly Regex TitleEpisodeRegex = new Regex(@"\bepisode[ .]*#?[ .]*(?<number>\d{1,6})\b", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
+
         // A trailing number is the difference between a movie and its sequel, so it has to survive title cleaning intact.
         private static readonly Regex SequelTokenRegex = new Regex(@"\b(?<token>\d{1,4}|[ivx]{1,5})\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
 
@@ -898,29 +901,23 @@ namespace NzbDrone.Core.Movies
                 }
 
                 var code = movie.MovieMetadata.Value.Code;
-                if (code.IsNotNullOrWhiteSpace())
+                if (episode.IsNotNullOrWhiteSpace())
                 {
-                    if (episode.IsNotNullOrWhiteSpace())
+                    if (IsEpisode(movie, episode))
                     {
-                        if (episode.Equals(code, StringComparison.OrdinalIgnoreCase) ||
-                            (int.TryParse(code, out var codeNumber) &&
-                             int.TryParse(Regex.Match(episode, @"\d+", RegexOptions.None, RegexDefaults.Timeout).Value, out var episodeNumber) &&
-                             codeNumber == episodeNumber))
-                        {
-                            _logger.Debug("Match {0} against {1} [Code]", episode, code);
-                            matches.Add(movie, MovieParseMatchType.Episode);
-                            continue;
-                        }
+                        _logger.Debug("Match {0} against {1} [Episode]", episode, movie);
+                        matches.Add(movie, MovieParseMatchType.Episode);
+                        continue;
                     }
-                    else
+                }
+                else if (code.IsNotNullOrWhiteSpace())
+                {
+                    if (parsedMovieTitle.Contains(code, StringComparison.InvariantCultureIgnoreCase)
+                        && parsedMovieTitle.Contains(cleanTitle, StringComparison.InvariantCultureIgnoreCase))
                     {
-                        if (parsedMovieTitle.Contains(code, StringComparison.InvariantCultureIgnoreCase)
-                            && parsedMovieTitle.Contains(cleanTitle, StringComparison.InvariantCultureIgnoreCase))
-                        {
-                            _logger.Debug("Match {0} against {1} [Code]", parsedMovieTitle, code);
-                            matches.Add(movie, MovieParseMatchType.Episode);
-                            continue;
-                        }
+                        _logger.Debug("Match {0} against {1} [Code]", parsedMovieTitle, code);
+                        matches.Add(movie, MovieParseMatchType.Episode);
+                        continue;
                     }
                 }
 
@@ -1075,36 +1072,35 @@ namespace NzbDrone.Core.Movies
                     }
                 }
 
-                if (verifyEpisode)
+                // add a non-match if we can't verify the episode
+                if (verifyEpisode && !IsEpisode(match.Key, episode))
                 {
-                    if (match.Key?.MovieMetadata?.Value?.Code != null && episode.IsNotNullOrWhiteSpace())
-                    {
-                        var code = match.Key.MovieMetadata.Value.Code;
-                        if (!episode.Equals(code, StringComparison.InvariantCultureIgnoreCase))
-                        {
-                            if (int.TryParse(code, out var codeNumber) && int.TryParse(Regex.Match(episode, @"\d+", RegexOptions.None, RegexDefaults.Timeout).Value, out var episodeNumber))
-                            {
-                                if (codeNumber != episodeNumber)
-                                {
-                                    matches = new Dictionary<Movie, MovieParseMatchType>();
-                                }
-                            }
-                            else
-                            {
-                                // add a non-match if we can't verify the date
-                                matches = new Dictionary<Movie, MovieParseMatchType>();
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // add a non-match if we can't verify the date
-                        matches = new Dictionary<Movie, MovieParseMatchType>();
-                    }
+                    matches = new Dictionary<Movie, MovieParseMatchType>();
                 }
             }
 
             return matches;
+        }
+
+        // Whether a scene is the episode a release names ("E262"): by its code, or by the number in its title when it has no code
+        private static bool IsEpisode(Movie movie, string episode)
+        {
+            if (episode.IsNullOrWhiteSpace())
+            {
+                return false;
+            }
+
+            var code = movie.MovieMetadata.Value.Code;
+
+            if (code.IsNullOrWhiteSpace())
+            {
+                code = TitleEpisodeRegex.Match(movie.Title ?? string.Empty).Groups["number"].Value;
+            }
+
+            return episode.Equals(code, StringComparison.OrdinalIgnoreCase) ||
+                   (int.TryParse(code, out var codeNumber) &&
+                    int.TryParse(Regex.Match(episode, @"\d+", RegexOptions.None, RegexDefaults.Timeout).Value, out var episodeNumber) &&
+                    codeNumber == episodeNumber);
         }
 
         /// <summary> Sets the file IDs for the given movies. </summary>
