@@ -254,7 +254,7 @@ namespace NzbDrone.Core.Test.Datastore.PagedFilters
         [Test]
         public void resolve_operation_rejects_conflicting_operators()
         {
-            Assert.Throws<BadRequestException>(() =>
+            Assert.Throws<NzbDroneClientException>(() =>
                 StringFilter.ResolveOperation(new[] { "contains", "notContains" }));
         }
 

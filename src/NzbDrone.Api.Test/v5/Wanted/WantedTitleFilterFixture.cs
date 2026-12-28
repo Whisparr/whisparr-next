@@ -72,7 +72,7 @@ namespace NzbDrone.Api.Test.v5.Wanted
         [Test]
         public void conflicting_title_operators_are_rejected()
         {
-            Assert.Throws<BadRequestException>(() => Subject.GetMissingMovies(
+            Assert.Throws<NzbDroneClientException>(() => Subject.GetMissingMovies(
                 new PagingRequestResource { Page = 1, PageSize = 10 },
                 movieTitle: new[] { "Taboo", "Affair" },
                 movieTitleOp: new[] { "contains", "notContains" }));

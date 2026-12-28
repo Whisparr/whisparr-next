@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Net;
 using System.Text.Json;
 using NzbDrone.Core.Exceptions;
 
@@ -24,7 +25,7 @@ namespace NzbDrone.Core.Datastore.PagedFilters
 
             if (distinct.Count > 1)
             {
-                throw new BadRequestException("All filters for the same key must use the same operator.");
+                throw new NzbDroneClientException(HttpStatusCode.BadRequest, "All filters for the same key must use the same operator.");
             }
 
             return distinct.Count == 1 ? distinct[0] : defaultOperation;
