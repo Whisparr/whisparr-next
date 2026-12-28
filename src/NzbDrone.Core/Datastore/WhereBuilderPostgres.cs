@@ -333,13 +333,15 @@ namespace NzbDrone.Core.Datastore
 
         private void ParseJsonIntListContains(MethodCallExpression body)
         {
-            // EmbeddedDocumentConverter can store a null HashSet as the JSON text "null",
-            // which jsonb_array_elements would reject as a scalar.
-            _sb.Append("EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(NULLIF(");
+            // Uses jsonb containment rather than a correlated jsonb_array_elements subquery:
+            // PostgreSQL can parallel-scan it, and a GIN expression index on the normalized
+            // Tags column can serve it directly. EmbeddedDocumentConverter can store a null
+            // HashSet as the JSON text "null", which has to be normalized first.
+            _sb.Append("COALESCE(NULLIF(");
             Visit(body.Object);
-            _sb.Append(", 'null')::jsonb, '[]'::jsonb)) AS e WHERE e.value::int = ");
+            _sb.Append(", 'null'), '[]')::jsonb @> ('[' || ");
             Visit(body.Arguments[0]);
-            _sb.Append(')');
+            _sb.Append("::text || ']')::jsonb");
         }
 
         private void ParseEnumerableContains(MethodCallExpression body)
