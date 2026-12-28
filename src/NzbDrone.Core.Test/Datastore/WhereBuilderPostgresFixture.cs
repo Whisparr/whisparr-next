@@ -119,8 +119,8 @@ namespace NzbDrone.Core.Test.Datastore
             var test = "small";
             _subject = WhereMeta(x => x.CleanTitle.Contains(test));
 
-            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE '%' || @Clause1_P1 || '%')");
-            _subject.Parameters.Get<string>("Clause1_P1").Should().Be(test);
+            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1)");
+            _subject.Parameters.Get<string>("Clause1_P1").Should().Be($"%{test}%");
         }
 
         [Test]
@@ -139,8 +139,8 @@ namespace NzbDrone.Core.Test.Datastore
             var test = "small";
             _subject = WhereMeta(x => x.CleanTitle.StartsWith(test));
 
-            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1 || '%')");
-            _subject.Parameters.Get<string>("Clause1_P1").Should().Be(test);
+            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1)");
+            _subject.Parameters.Get<string>("Clause1_P1").Should().Be($"{test}%");
         }
 
         [Test]
@@ -149,8 +149,8 @@ namespace NzbDrone.Core.Test.Datastore
             var test = "small";
             _subject = WhereMeta(x => x.CleanTitle.EndsWith(test));
 
-            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE '%' || @Clause1_P1)");
-            _subject.Parameters.Get<string>("Clause1_P1").Should().Be(test);
+            _subject.ToString().Should().Be($"(\"MovieMetadata\".\"CleanTitle\" ILIKE @Clause1_P1)");
+            _subject.Parameters.Get<string>("Clause1_P1").Should().Be($"%{test}");
         }
 
         [Test]
