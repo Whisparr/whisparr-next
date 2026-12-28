@@ -73,6 +73,29 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         }
 
         [Test]
+        public void should_reject_a_lower_quality_bluray_release_over_an_existing_webdl_release()
+        {
+            _movie.QualityProfile.Items = Quality.DefaultQualityDefinitions
+                .OrderBy(d => d.Weight)
+                .Select(d => new QualityProfileQualityItem { Quality = d.Quality, Allowed = true })
+                .ToList();
+
+            _localMovie.Movie.MovieFileId = 1;
+            _localMovie.Movie.MovieFile =
+                new MovieFile
+                {
+                    Quality = new QualityModel(Quality.WEBDL1080p, new Revision(version: 1))
+                };
+            _localMovie.Quality = new QualityModel(Quality.Bluray576p, new Revision(version: 1));
+
+            var result = Subject.IsSatisfiedBy(_localMovie, null);
+
+            result.Accepted.Should().BeFalse();
+            result.Reason.Should().Be(ImportRejectionReason.NotQualityUpgrade);
+            result.Message.Should().Contain("WEBDL-1080p").And.Contain("Bluray-576p");
+        }
+
+        [Test]
         public void should_return_false_if_not_a_revision_upgrade_and_prefers_propers()
         {
             Mocker.GetMock<IConfigService>()

@@ -27,3 +27,9 @@
 .customFormatTooltip {
   max-width: 250px;
 }
+
+.rejection {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}

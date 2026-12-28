@@ -3,8 +3,38 @@ export enum RejectionType {
   Temporary = 'temporary',
 }
 
+export enum RejectionReason {
+  Unknown = 'unknown',
+  FileLocked = 'fileLocked',
+  UnknownMovie = 'unknownMovie',
+  DangerousFile = 'dangerousFile',
+  ExecutableFile = 'executableFile',
+  ArchiveFile = 'archiveFile',
+  MovieFolder = 'movieFolder',
+  InvalidFilePath = 'invalidFilePath',
+  UnsupportedExtension = 'unsupportedExtension',
+  InvalidMovie = 'invalidMovie',
+  UnableToParse = 'unableToParse',
+  Error = 'error',
+  DecisionError = 'decisionError',
+  MovieAlreadyImported = 'movieAlreadyImported',
+  MinimumFreeSpace = 'minimumFreeSpace',
+  NoAudio = 'noAudio',
+  MovieNotFoundInRelease = 'movieNotFoundInRelease',
+  Sample = 'sample',
+  SampleIndeterminate = 'sampleIndeterminate',
+  Unpacking = 'unpacking',
+  MultiPartMovie = 'multiPartMovie',
+  NotQualityUpgrade = 'notQualityUpgrade',
+  NotRevisionUpgrade = 'notRevisionUpgrade',
+  NotCustomFormatUpgrade = 'notCustomFormatUpgrade',
+  NotCustomFormatUpgradeAfterRename = 'notCustomFormatUpgradeAfterRename',
+  FingerprintConflict = 'fingerprintConflict',
+}
+
 interface Rejection {
   reason: string;
+  reasonType?: RejectionReason;
   type: RejectionType;
 }
 
