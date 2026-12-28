@@ -53,7 +53,7 @@ interface InteractiveImportRowProps {
   indexerFlags: number;
   rejections: Rejection[];
   fingerprintCandidates?: FingerprintCandidate[];
-  possibleMovies?: Movie[];
+  possibleMovieIds?: number[];
   columns: Column[];
   movieFileId?: number;
   isSelected?: boolean;
@@ -78,7 +78,7 @@ function InteractiveImportRow(props: Readonly<InteractiveImportRowProps>) {
     indexerFlags,
     rejections,
     fingerprintCandidates,
-    possibleMovies,
+    possibleMovieIds,
     isSelected,
     modalTitle,
     movieFileId,
@@ -254,9 +254,9 @@ function InteractiveImportRow(props: Readonly<InteractiveImportRowProps>) {
                   onMovieSelect={onMovieSelect}
                 />
               ) : null}
-              {possibleMovies?.length ? (
+              {possibleMovieIds?.length ? (
                 <PossibleMovieMatches
-                  movies={possibleMovies}
+                  movieIds={possibleMovieIds}
                   isDisabled={!allowMovieChange}
                   onMovieSelect={onMovieSelect}
                 />

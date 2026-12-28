@@ -5,6 +5,7 @@ import Button from 'Components/Link/Button';
 import Popover from 'Components/Tooltip/Popover';
 import { icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
 import Movie from 'Movie/Movie';
+import { useMoviesByIds } from 'Movie/useMovie';
 import translate from 'Utilities/String/translate';
 import styles from './FingerprintCandidates.module.css';
 
@@ -59,13 +60,50 @@ function PossibleMovieMatchItem({
 }
 
 interface PossibleMovieMatchesProps {
-  movies: Movie[];
+  movieIds: number[];
   isDisabled: boolean;
   onMovieSelect(movie: Movie): void;
 }
 
+// Rendered only while the popover is open, so the candidate lookup happens on
+// demand instead of once per row in the manual import listing.
+function PossibleMovieMatchList({
+  movieIds,
+  isDisabled,
+  onMovieSelect,
+}: Readonly<PossibleMovieMatchesProps>) {
+  const { movies } = useMoviesByIds(movieIds);
+
+  const sortedMovies = useMemo(() => {
+    return [...movies]
+      .filter((m) => movieIds.includes(m.id))
+      .sort((a, b) => {
+        const titleCompare = (a.title || '').localeCompare(b.title || '');
+
+        if (titleCompare !== 0) {
+          return titleCompare;
+        }
+
+        return (a.releaseDate || '').localeCompare(b.releaseDate || '');
+      });
+  }, [movies, movieIds]);
+
+  return (
+    <ul className={styles.list}>
+      {sortedMovies.map((movie) => (
+        <PossibleMovieMatchItem
+          key={movie.id}
+          movie={movie}
+          isDisabled={isDisabled}
+          onSelect={onMovieSelect}
+        />
+      ))}
+    </ul>
+  );
+}
+
 function PossibleMovieMatches({
-  movies,
+  movieIds,
   isDisabled,
   onMovieSelect,
 }: Readonly<PossibleMovieMatchesProps>) {
@@ -83,18 +121,6 @@ function PossibleMovieMatches({
     setIsOpen(open);
   }, []);
 
-  const sortedMovies = useMemo(() => {
-    return [...movies].sort((a, b) => {
-      const titleCompare = (a.title || '').localeCompare(b.title || '');
-
-      if (titleCompare !== 0) {
-        return titleCompare;
-      }
-
-      return (a.releaseDate || '').localeCompare(b.releaseDate || '');
-    });
-  }, [movies]);
-
   return (
     <Popover
       anchor={<Icon name={icons.INFO} kind={kinds.WARNING} />}
@@ -103,16 +129,13 @@ function PossibleMovieMatches({
       isOpen={isOpen}
       title={translate('PossibleMatches')}
       body={
-        <ul className={styles.list}>
-          {sortedMovies.map((movie) => (
-            <PossibleMovieMatchItem
-              key={movie.id}
-              movie={movie}
-              isDisabled={isDisabled}
-              onSelect={handleMovieSelect}
-            />
-          ))}
-        </ul>
+        isOpen ? (
+          <PossibleMovieMatchList
+            movieIds={movieIds}
+            isDisabled={isDisabled}
+            onMovieSelect={handleMovieSelect}
+          />
+        ) : null
       }
       position={tooltipPositions.LEFT}
       canFlip={false}

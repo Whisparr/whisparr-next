@@ -728,8 +728,10 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             calls.Should().HaveCount(2);
         }
 
-        [Test]
-        public void should_return_possible_movies_when_multiple_movies_match_file()
+        [TestCase("firstGetMovie")]
+        [TestCase("secondGetMovie")]
+        [TestCase("findByTitle")]
+        public void should_return_possible_movies_when_multiple_movies_match_file(string ambiguousStep)
         {
             var path = @"C:\Test\Unsorted\Movie.2020.mkv".AsOsAgnostic();
             var possibleMovies = new List<Movie>
@@ -737,6 +739,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                 new Movie { Id = 1, Title = "Movie", Year = 2020 },
                 new Movie { Id = 2, Title = "Movie 2", Year = 2020 }
             };
+            var exception = new MultipleMoviesFoundException(possibleMovies, "multiple");
+            var localizedMessage = "Multiple possible items found matching: Movie.2020.mkv";
 
             Mocker.GetMock<IDiskProvider>()
                   .Setup(s => s.FolderExists(path))
@@ -748,9 +752,37 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                   .Setup(s => s.GetFileSize(path))
                   .Returns(100);
 
-            Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.GetMovie(It.IsAny<string>()))
-                  .Throws(new MultipleMoviesFoundException(possibleMovies, "multiple"));
+            var getMovie = Mocker.GetMock<IParsingService>()
+                                 .SetupSequence(s => s.GetMovie(It.IsAny<string>()));
+
+            if (ambiguousStep == "firstGetMovie")
+            {
+                getMovie.Throws(exception);
+            }
+            else if (ambiguousStep == "secondGetMovie")
+            {
+                getMovie.Returns((Movie)null).Throws(exception);
+            }
+            else
+            {
+                getMovie.Returns((Movie)null);
+            }
+
+            var findByTitle = Mocker.GetMock<IMovieService>()
+                                    .Setup(s => s.FindByTitle(It.IsAny<string>(), It.IsAny<int>()));
+
+            if (ambiguousStep == "findByTitle")
+            {
+                findByTitle.Throws(exception);
+            }
+            else
+            {
+                findByTitle.Returns((Movie)null);
+            }
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByPath(It.IsAny<string>()))
+                  .Returns((Movie)null);
 
             Mocker.GetMock<IAggregationService>()
                   .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
@@ -758,7 +790,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
 
             Mocker.GetMock<ILocalizationService>()
                   .Setup(s => s.GetLocalizedString("ManualImportMultiplePossibleMatches", It.IsAny<Dictionary<string, object>>()))
-                  .Returns("Multiple possible items found matching: Movie.2020.mkv");
+                  .Returns(localizedMessage);
 
             Mocker.GetMock<ISceneFolderLayout>()
                   .Setup(s => s.GetItemsInFolder(It.IsAny<string>()))
@@ -767,16 +799,12 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                   .Setup(s => s.IsFlat(It.IsAny<ItemType>()))
                   .Returns(false);
 
-            Mocker.GetMock<IMovieService>()
-                  .Setup(s => s.FindByPath(It.IsAny<string>()))
-                  .Returns((Movie)null);
-
             var result = Subject.GetMediaFiles(path, null, null, true);
 
             result.Should().HaveCount(1);
             result.Single().Movie.Should().BeNull();
             result.Single().PossibleMovies.Select(m => m.Id).Should().BeEquivalentTo(new[] { 1, 2 });
-            result.Single().Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie);
+            result.Single().Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie && r.Message == localizedMessage);
         }
 
         [Test]
@@ -870,14 +898,11 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                   .Returns(new[] { file });
 
             Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie(It.IsAny<string>()))
+                  .Returns((Movie)null);
+            Mocker.GetMock<IParsingService>()
                   .Setup(s => s.GetMovie("Movie.2020"))
                   .Throws(new MultipleMoviesFoundException(possibleMovies, "multiple"));
-            Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.GetMovie("Movie.2020\\Movie.2020.mkv".Replace("\\", Path.DirectorySeparatorChar.ToString())))
-                  .Returns((Movie)null);
-            Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.GetMovie("Movie.2020/Movie.2020.mkv"))
-                  .Returns((Movie)null);
 
             Mocker.GetMock<IAggregationService>()
                   .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
@@ -910,6 +935,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             result.Should().HaveCount(1);
             result.Single().Movie.Should().BeNull();
             result.Single().PossibleMovies.Select(m => m.Id).Should().BeEquivalentTo(new[] { 1, 2 });
+            result.Single().Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie &&
+                                                            r.Message == "Multiple possible items found matching: Movie.2020.mkv");
         }
     }
 }

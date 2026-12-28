@@ -34,7 +34,7 @@ interface InteractiveImport extends ModelBase {
   indexerFlags: number;
   rejections: Rejection[];
   fingerprintCandidates?: FingerprintCandidate[];
-  possibleMovies?: Movie[];
+  possibleMovieIds?: number[];
   // The scene the file's hash contradicts; echoed on reprocess so an edit keeps the conflict.
   fingerprintConflictMovieId?: number | null;
   movieFileId?: number;
