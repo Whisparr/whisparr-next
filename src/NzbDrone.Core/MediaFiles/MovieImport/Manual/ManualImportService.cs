@@ -359,11 +359,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             }
         }
 
-        private List<ManualImportItem> ProcessFolder(string rootFolder, string baseFolder, string downloadId, int? movieId, bool filterExistingFiles, List<Movie> inheritedPossibleMovies = null)
+        private List<ManualImportItem> ProcessFolder(string rootFolder, string baseFolder, string downloadId, int? movieId, bool filterExistingFiles)
         {
             DownloadClientItem downloadClientItem = null;
             Movie movie = null;
-            var possibleMovies = inheritedPossibleMovies;
+            List<Movie> possibleMovies = null;
 
             var directoryInfo = new DirectoryInfo(baseFolder);
 
@@ -429,7 +429,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 var subfolders = _diskScanService.FilterPaths(rootFolder, _diskProvider.GetDirectories(baseFolder));
 
                 var processedFiles = files.Select(file => ProcessFile(rootFolder, baseFolder, file, downloadId, folderPossibleMovies: possibleMovies));
-                var processedFolders = subfolders.SelectMany(subfolder => ProcessFolder(rootFolder, subfolder, downloadId, null, filterExistingFiles, possibleMovies));
+                var processedFolders = subfolders.SelectMany(subfolder => ProcessFolder(rootFolder, subfolder, downloadId, null, filterExistingFiles));
 
                 return processedFiles.Concat(processedFolders).Where(i => i != null).ToList();
             }

@@ -1,7 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import Alert from 'Components/Alert';
 import Icon from 'Components/Icon';
 import Label from 'Components/Label';
 import Button from 'Components/Link/Button';
+import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Popover from 'Components/Tooltip/Popover';
 import { icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
 import Movie from 'Movie/Movie';
@@ -72,7 +74,7 @@ function PossibleMovieMatchList({
   isDisabled,
   onMovieSelect,
 }: Readonly<PossibleMovieMatchesProps>) {
-  const { movies } = useMoviesByIds(movieIds);
+  const { movies, isFetching, error } = useMoviesByIds(movieIds);
 
   const sortedMovies = useMemo(() => {
     return [...movies]
@@ -87,6 +89,14 @@ function PossibleMovieMatchList({
         return (a.releaseDate || '').localeCompare(b.releaseDate || '');
       });
   }, [movies, movieIds]);
+
+  if (error) {
+    return <Alert kind={kinds.WARNING}>{translate('SearchFailedError')}</Alert>;
+  }
+
+  if (isFetching) {
+    return <LoadingIndicator />;
+  }
 
   return (
     <ul className={styles.list}>
