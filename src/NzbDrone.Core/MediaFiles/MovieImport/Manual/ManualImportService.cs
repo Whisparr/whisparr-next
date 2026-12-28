@@ -507,16 +507,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 }
 
                 // A shared folder belongs to no single scene, so it never resolves one by path
-                if (movie == null && possibleMovies == null && !IsSharedFolder(baseFolder))
+                if (movie == null && !IsSharedFolder(baseFolder))
                 {
-                    try
-                    {
-                        movie = _movieService.FindByPath(baseFolder);
-                    }
-                    catch (MultipleMoviesFoundException ex)
-                    {
-                        possibleMovies = ex.Movies;
-                    }
+                    movie = _movieService.FindByPath(baseFolder);
                 }
 
                 if (movie == null)
@@ -533,11 +526,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     // Augment movie file so imported files have all additional information an automatic import would
                     localMovie = _aggregationService.Augment(localMovie, null);
 
+                    var rejectionMessage = possibleMovies?.Count > 0
+                        ? _localizationService.GetLocalizedString("ManualImportMultiplePossibleMatches", new Dictionary<string, object> { { "fileName", Path.GetFileName(file) } })
+                        : "Unknown Movie";
+
                     var item = MapItem(new ImportDecision(localMovie,
-                        new ImportRejection(ImportRejectionReason.UnknownMovie,
-                            possibleMovies?.Count > 0
-                                ? $"Multiple possible movies found matching: {Path.GetFileName(file)}"
-                                : "Unknown Movie")),
+                        new ImportRejection(ImportRejectionReason.UnknownMovie, rejectionMessage)),
                         rootFolder,
                         downloadId,
                         null);

@@ -23,10 +23,16 @@ function PossibleMovieMatchItem({
     onSelect(movie);
   }, [movie, onSelect]);
 
+  const itemTypeLabel = movie.itemType
+    ? translate(
+        movie.itemType.charAt(0).toUpperCase() + movie.itemType.slice(1)
+      )
+    : undefined;
+
   const details = [
     movie.studioTitle,
     movie.releaseDate?.slice(0, 10),
-    movie.itemType,
+    itemTypeLabel,
   ]
     .filter(Boolean)
     .join(' - ');
