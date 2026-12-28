@@ -135,7 +135,7 @@ namespace Whisparr.Api.V5.Queue
 
         [HttpGet]
         [Produces("application/json")]
-        public PagingResource<QueueResource> GetQueue([FromQuery] PagingRequestResource paging, bool includeUnknownMovieItems = false, bool includeMovie = false, [FromQuery] int[] movieIds = null, DownloadProtocol? protocol = null, [FromQuery] int[] languages = null, [FromQuery] int[] quality = null, [FromQuery] QueueStatus[] status = null)
+        public PagingResource<QueueResource> GetQueue([FromQuery] PagingRequestResource paging, bool includeUnknownMovieItems = false, bool includeMovie = false, [FromQuery] string[] movieTitle = null, string movieTitleOp = "contains", DownloadProtocol? protocol = null, [FromQuery] int[] languages = null, [FromQuery] int[] quality = null, [FromQuery] QueueStatus[] status = null)
         {
             var pagingResource = new PagingResource<QueueResource>(paging);
             var pagingSpec = pagingResource.MapToPagingSpec<QueueResource, NzbDrone.Core.Queue.Queue>(
@@ -159,7 +159,7 @@ namespace Whisparr.Api.V5.Queue
                 "timeleft",
                 SortDirection.Ascending);
 
-            return pagingSpec.ApplyToPage((spec) => GetQueue(spec, movieIds?.ToHashSet(), protocol, languages?.ToHashSet(), quality?.ToHashSet(), status?.ToHashSet(), includeUnknownMovieItems), (q) => MapToResource(q, includeMovie));
+            return pagingSpec.ApplyToPage((spec) => GetQueue(spec, movieTitle, movieTitleOp, protocol, languages?.ToHashSet(), quality?.ToHashSet(), status?.ToHashSet(), includeUnknownMovieItems), (q) => MapToResource(q, includeMovie));
         }
 
         [NonAction]
@@ -210,7 +210,51 @@ namespace Whisparr.Api.V5.Queue
             return queueItem.ToResource(includeMovie);
         }
 
-        private PagingSpec<NzbDrone.Core.Queue.Queue> GetQueue(PagingSpec<NzbDrone.Core.Queue.Queue> pagingSpec, HashSet<int> movieIds, DownloadProtocol? protocol, HashSet<int> languages, HashSet<int> quality, HashSet<QueueStatus> status, bool includeUnknownMovieItems)
+        private static bool MatchesMovieTitle(NzbDrone.Core.Queue.Queue queueItem, string[] movieTitles, string movieTitleOp)
+        {
+            var title = queueItem.Movie?.MovieMetadata?.Value?.Title ?? queueItem.Movie?.Title;
+            var op = movieTitleOp?.ToLowerInvariant() ?? "contains";
+            var terms = movieTitles?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? new List<string>();
+
+            if (terms.Count == 0)
+            {
+                return true;
+            }
+
+            // Positive ops OR the terms so any match passes; negative ops AND them so none match.
+            // A missing title passes negative ops and fails positive ones, matching StringFilter's SQL behavior.
+            var isNegative = op is "notcontains" or "notequal" or "notstartswith" or "notendswith";
+            var positiveOp = op switch
+            {
+                "notcontains" => "contains",
+                "notequal" => "equal",
+                "notstartswith" => "startswith",
+                "notendswith" => "endswith",
+                _ => op
+            };
+
+            if (string.IsNullOrEmpty(title))
+            {
+                return isNegative;
+            }
+
+            return isNegative
+                ? terms.All(t => !MatchesSingleTitle(title, t, positiveOp))
+                : terms.Any(t => MatchesSingleTitle(title, t, positiveOp));
+        }
+
+        private static bool MatchesSingleTitle(string title, string term, string op)
+        {
+            return op switch
+            {
+                "equal" => title.Equals(term, StringComparison.OrdinalIgnoreCase),
+                "startswith" => title.StartsWith(term, StringComparison.OrdinalIgnoreCase),
+                "endswith" => title.EndsWith(term, StringComparison.OrdinalIgnoreCase),
+                _ => title.Contains(term, StringComparison.OrdinalIgnoreCase)
+            };
+        }
+
+        private PagingSpec<NzbDrone.Core.Queue.Queue> GetQueue(PagingSpec<NzbDrone.Core.Queue.Queue> pagingSpec, string[] movieTitles, string movieTitleOp, DownloadProtocol? protocol, HashSet<int> languages, HashSet<int> quality, HashSet<QueueStatus> status, bool includeUnknownMovieItems)
         {
             var ascending = pagingSpec.SortDirection == SortDirection.Ascending;
             var orderByFunc = GetOrderByFunc(pagingSpec);
@@ -219,7 +263,7 @@ namespace Whisparr.Api.V5.Queue
             var filteredQueue = includeUnknownMovieItems ? queue : queue.Where(q => q.Movie != null);
             var pending = _pendingReleaseService.GetPendingQueue();
 
-            var hasMovieIdFilter = movieIds is { Count: > 0 };
+            var hasMovieTitleFilter = movieTitles is { Length: > 0 };
             var hasLanguageFilter = languages is { Count: > 0 };
             var hasQualityFilter = quality is { Count: > 0 };
             var hasStatusFilter = status is { Count: > 0 };
@@ -228,9 +272,9 @@ namespace Whisparr.Api.V5.Queue
             {
                 var include = true;
 
-                if (hasMovieIdFilter)
+                if (hasMovieTitleFilter)
                 {
-                    include &= q.Movie != null && movieIds.Contains(q.Movie.Id);
+                    include &= MatchesMovieTitle(q, movieTitles, movieTitleOp);
                 }
 
                 if (include && protocol.HasValue)

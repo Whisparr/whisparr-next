@@ -176,11 +176,6 @@ function refreshChangedMovies(resources: { id: number }[] | undefined) {
 // requested ids, so a deleted movie changes which records come back, not just
 // their contents, and patching in place would not cover it. Updates are not
 // invalidated: the modal shows titles, and a scan emits a movie event per record.
-//
-// `useAllMovies`'s `/movie` is left alone on purpose. It is the whole library in
-// one response, and a scan emits a movie event per record -- invalidating it
-// here would re-download the list once per event for as long as a filter row was
-// open. It carries a stale time instead.
 function invalidateMovieBulkQueryCache() {
   queryClient.invalidateQueries({ queryKey: ['/movie/bulk'] });
 }

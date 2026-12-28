@@ -43,46 +43,6 @@ export function useMoviesByIds(movieIds: number[]) {
   return { movies: data ?? EMPTY_MOVIES, ...rest };
 }
 
-// Every movie and scene in the library. The filter builder's Movie picker is
-// the only thing that needs the whole table -- the indexes page on the server --
-// so this is deliberately not a shared "load the library" hook, and nothing
-// calls it on a path the user did not ask for.
-//
-// It is an expensive answer: full resources, one per row, so a 17k-scene library
-// is ~46MB of JSON (~12MB gzipped). `excludeLocalCovers` drops a per-movie stat
-// of the cover files server-side, which is the only part of the cost the API
-// lets the client decline; the picker renders titles only and wants none of the
-// rest. A projection endpoint returning id and title is the real fix and is its
-// own change.
-//
-// Because of that cost the result is held for five minutes rather than refetched
-// per mount, and `SignalRListener` deliberately does not invalidate it: a library
-// scan emits a movie event per record, and each one would re-download the list
-// while a filter row happened to be open.
-export function useAllMovies() {
-  const { data, ...rest } = useApiQuery<Movie[]>({
-    path: '/movie',
-    queryParams: { excludeLocalCovers: true },
-    queryOptions: { staleTime: 5 * 60 * 1000 },
-  });
-
-  // `ItemType` also has Studio and Performer. Those live in their own tables
-  // today, but the selector this replaces filtered them out, so it keeps doing
-  // so rather than assume.
-  const movies = useMemo(
-    () =>
-      (data ?? EMPTY_MOVIES).filter(
-        (movie) =>
-          movie.itemType === 'movie' ||
-          movie.itemType === 'scene' ||
-          movie.itemType === 'jav'
-      ),
-    [data]
-  );
-
-  return { movies, ...rest };
-}
-
 export function useToggleMovieMonitored() {
   return useApiMutation<Movie, MoviePatchResource>({
     method: 'PATCH',

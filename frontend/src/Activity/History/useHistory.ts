@@ -113,10 +113,9 @@ export const FILTER_BUILDER: FilterBuilderProp<History>[] = [
     valueType: filterBuilderValueTypes.HISTORY_EVENT_TYPE,
   },
   {
-    name: 'movieIds',
+    name: 'movieTitle',
     label: () => translate('Movie'),
-    type: filterBuilderTypes.EQUAL,
-    valueType: filterBuilderValueTypes.MOVIE,
+    type: filterBuilderTypes.STRING,
   },
   {
     name: 'quality',

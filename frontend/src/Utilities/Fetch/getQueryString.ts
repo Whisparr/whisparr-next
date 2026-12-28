@@ -38,6 +38,10 @@ const getQueryString = (queryParams?: QueryParams) => {
             } else {
               acc.append(filter.key, String(filter.value));
             }
+
+            if (filter.type) {
+              acc.append(`${filter.key}Op`, filter.type);
+            }
           });
         } else {
           value.forEach((item) => {

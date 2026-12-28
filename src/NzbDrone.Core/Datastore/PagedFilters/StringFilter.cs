@@ -44,6 +44,50 @@ namespace NzbDrone.Core.Datastore.PagedFilters
                 return;
             }
 
+            ApplyValues(pageSpec, values, operation, propertySelector);
+        }
+
+        public static void Apply<T>(
+            PagingSpec<T> pageSpec,
+            string value,
+            string operation,
+            Expression<Func<T, string>> propertySelector)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            ApplyValues(pageSpec, new List<string> { value }, operation, propertySelector);
+        }
+
+        public static void Apply<T>(
+            PagingSpec<T> pageSpec,
+            string[] values,
+            string operation,
+            Expression<Func<T, string>> propertySelector)
+        {
+            if (values == null)
+            {
+                return;
+            }
+
+            var nonEmpty = values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+
+            if (!nonEmpty.Any())
+            {
+                return;
+            }
+
+            ApplyValues(pageSpec, nonEmpty, operation, propertySelector);
+        }
+
+        private static void ApplyValues<T>(
+            PagingSpec<T> pageSpec,
+            List<string> values,
+            string operation,
+            Expression<Func<T, string>> propertySelector)
+        {
             var param = propertySelector.Parameters[0];
             var property = propertySelector.Body;
 
@@ -64,7 +108,7 @@ namespace NzbDrone.Core.Datastore.PagedFilters
                 var notNull = Expression.NotEqual(property, nullConst);
                 Expression perValue;
 
-                switch (operation)
+                switch (operation?.ToLowerInvariant())
                 {
                     case "contains":
                         var containsCall = Expression.Call(property, containsMethod, valueConst);

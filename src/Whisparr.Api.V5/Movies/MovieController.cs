@@ -199,10 +199,9 @@ namespace Whisparr.Api.V5.Movies
         /// <param name="tmdbId"></param>
         /// <param name="tpdbId"></param>
         /// <param name="stashId"></param>
-        /// <param name="excludeLocalCovers"></param>
-        /// <remarks> Look up movies by TMDB ID, TPDB ID, or Stash ID. If no query parameters are provided, returns all movies. </remarks>
+        /// <remarks>Look up movies by TMDB ID, TPDB ID, or Stash ID. A lookup parameter is required.</remarks>
         [HttpGet]
-        public List<MovieResource> AllMovie(int? tmdbId, string tpdbId, string stashId, bool excludeLocalCovers = false)
+        public ActionResult<List<MovieResource>> AllMovie(int? tmdbId, string tpdbId, string stashId)
         {
             var moviesResources = new List<MovieResource>();
 
@@ -214,8 +213,11 @@ namespace Whisparr.Api.V5.Movies
                 {
                     moviesResources.AddIfNotNull(MapToResource(movie));
                 }
+
+                return moviesResources;
             }
-            else if (tpdbId.IsNotNullOrWhiteSpace())
+
+            if (tpdbId.IsNotNullOrWhiteSpace())
             {
                 var movie = _moviesService.FindByTpdbId(tpdbId);
 
@@ -223,8 +225,11 @@ namespace Whisparr.Api.V5.Movies
                 {
                     moviesResources.AddIfNotNull(MapToResource(movie));
                 }
+
+                return moviesResources;
             }
-            else if (stashId.IsNotNullOrWhiteSpace())
+
+            if (stashId.IsNotNullOrWhiteSpace())
             {
                 var movie = _moviesService.FindByForeignId(stashId);
 
@@ -232,36 +237,11 @@ namespace Whisparr.Api.V5.Movies
                 {
                     moviesResources.AddIfNotNull(MapToResource(movie));
                 }
-            }
-            else
-            {
-                var movieStats = _movieStatisticsService.MovieStatistics();
-                var availDelay = _configService.AvailabilityDelay;
 
-                var movieTask = Task.Run(() => _moviesService.GetAllMovies());
-                var sdict = movieStats.ToDictionary(x => x.MovieId);
-
-                var movies = movieTask.GetAwaiter().GetResult();
-                moviesResources = new List<MovieResource>(movies.Count);
-
-                foreach (var movie in movies)
-                {
-                    moviesResources.Add(movie.ToResource(availDelay, _qualityUpgradableSpecification));
-                }
-
-                if (!excludeLocalCovers)
-                {
-                    MapCoversToLocal(moviesResources);
-                }
-
-                LinkMovieStatistics(moviesResources, sdict);
-
-                var rootFolders = _rootFolderService.All();
-
-                moviesResources.ForEach(m => m.RootFolderPath = _rootFolderService.GetBestRootFolderPath(m.Path, rootFolders));
+                return moviesResources;
             }
 
-            return moviesResources;
+            return BadRequest("A lookup parameter (tmdbId, tpdbId, or stashId) is required.");
         }
 
         // Hidden from Swagger: base class route GET {id:int} conflicts with GetMovieById's GET {id}.
@@ -561,7 +541,6 @@ namespace Whisparr.Api.V5.Movies
                 return BadRequest("Request body is null or invalid.");
             }
 
-            var hasTagFilter = request.Filters != null && request.Filters.Any(f => f.Key?.ToLowerInvariant() == "tags" && f.Value != null);
             var pageSpec = new NzbDrone.Core.Datastore.PagingSpec<Movie>
             {
                 Page = request.Page ?? 1,
@@ -573,14 +552,7 @@ namespace Whisparr.Api.V5.Movies
                 DefaultSortKeys = new List<string> { "movieMetadata.ReleaseDate", "movieMetadata.StudioTitle", "movieMetadata.SortTitle" }
             };
 
-            if (hasTagFilter)
-            {
-                return GetPagedMoviesWithTags(request, pageSpec);
-            }
-            else
-            {
-                return GetPagedMoviesStandard(request, pageSpec);
-            }
+            return GetPagedMoviesStandard(request, pageSpec);
         }
 
         [NonAction]
@@ -966,51 +938,6 @@ namespace Whisparr.Api.V5.Movies
             return moviesResources;
         }
 
-        /// <summary> Gets paged movies with in-memory tag filtering. </summary>
-        /// <remarks> Used when tag filters are included since they can't be efficiently filtered at the database level. </remarks>
-        private ActionResult<PagingResource<MovieResource>> GetPagedMoviesWithTags(MoviePagingRequestResource request, NzbDrone.Core.Datastore.PagingSpec<Movie> pageSpec)
-        {
-            var allMovies = _moviesService.GetAllMovies();
-            Paging.ApplyMovieFiltersToPagingSpec(request.Filters, pageSpec);
-            var filteredMovies = allMovies.AsQueryable();
-            foreach (var expr in pageSpec.FilterExpressions)
-            {
-                filteredMovies = filteredMovies.Where(expr);
-            }
-
-            var sortKey = pageSpec.SortKey ?? "sortTitle";
-            var pageSize = pageSpec.PageSize > 0 && pageSpec.PageSize < 1000 ? pageSpec.PageSize : 10;
-            var sortDir = pageSpec.SortDirection;
-            filteredMovies = sortDir == NzbDrone.Core.Datastore.SortDirection.Descending
-                ? filteredMovies.OrderByDescending(m => Sorting.GetSortValue(m, sortKey))
-                : filteredMovies.OrderBy(m => Sorting.GetSortValue(m, sortKey));
-
-            var offset = ((pageSpec.Page > 0 ? pageSpec.Page : 1) - 1) * pageSize;
-            var totalCount = filteredMovies.Count();
-            var page = filteredMovies
-                .Skip(offset)
-                .Take(pageSize)
-                .ToList();
-
-            var availDelay = _configService.AvailabilityDelay;
-            var movieStats = _movieStatisticsService.MovieStatistics(page.Select(m => m.Id).ToList());
-            var sdict = movieStats.ToDictionary(x => x.MovieId);
-            var rootFolders = _rootFolderService.All();
-
-            var resources = page.Select(m => m.ToResource(availDelay, _qualityUpgradableSpecification)).ToList();
-            LinkMovieStatistics(resources, sdict);
-            MapCoversToLocal(resources);
-            resources.ForEach(m => m.RootFolderPath = _rootFolderService.GetBestRootFolderPath(m.Path, rootFolders));
-
-            var result = new PagingResource<MovieResource>(request)
-            {
-                Records = resources,
-                TotalRecords = totalCount
-            };
-            return Ok(result);
-        }
-
-        /// <summary> Standard paged movie index without tag filtering. </summary>
         private ActionResult<PagingResource<MovieResource>> GetPagedMoviesStandard(MoviePagingRequestResource request, NzbDrone.Core.Datastore.PagingSpec<Movie> pageSpec)
         {
             Paging.ApplyMovieFiltersToPagingSpec(request.Filters, pageSpec);

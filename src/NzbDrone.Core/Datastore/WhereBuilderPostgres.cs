@@ -305,6 +305,14 @@ namespace NzbDrone.Core.Datastore
                 return;
             }
 
+            // HashSet<int>/List<int> DB column stores JSON (e.g. Tags: [1,2,3]) — use jsonb_array_elements for membership test.
+            // Only applies when the object is a DB column (not resolvable as a concrete value).
+            if (list != null && (list.Type == typeof(HashSet<int>) || list.Type == typeof(List<int>)) && !TryGetRightValue(list, out _))
+            {
+                ParseJsonIntListContains(expression);
+                return;
+            }
+
             ParseEnumerableContains(expression);
         }
 
@@ -321,6 +329,15 @@ namespace NzbDrone.Core.Datastore
             Visit(body.Arguments[0]);
 
             _sb.Append(" || '\"%')");
+        }
+
+        private void ParseJsonIntListContains(MethodCallExpression body)
+        {
+            _sb.Append("EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(");
+            Visit(body.Object);
+            _sb.Append("::jsonb, '[]'::jsonb)) AS e WHERE e.value::int = ");
+            Visit(body.Arguments[0]);
+            _sb.Append(')');
         }
 
         private void ParseEnumerableContains(MethodCallExpression body)
