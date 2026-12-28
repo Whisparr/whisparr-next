@@ -21,6 +21,9 @@ namespace Whisparr.Http.Authentication
 
     public class OidcBackchannelLogoutService : IOidcBackchannelLogoutService
     {
+        // OpenID Connect Back-Channel Logout 1.0 defines this event identifier as a literal http URI.
+        // It is a claim value, not a network endpoint; changing it to https would break IdP interoperability.
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Vulnerability", "S5332:Using http protocol is insecure", Justification = "OIDC spec-defined event identifier URI, not a network endpoint")]
         private const string BackchannelLogoutEvent = "http://schemas.openid.net/event/backchannel-logout";
 
         private readonly IConfigFileProvider _configFileProvider;

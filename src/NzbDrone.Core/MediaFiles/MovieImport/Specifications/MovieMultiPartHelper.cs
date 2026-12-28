@@ -55,7 +55,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
                     continue;
                 }
 
-                suffix = Regex.Replace(identifier, "[ _.-]+", string.Empty).ToLowerInvariant();
+                suffix = Regex.Replace(identifier, "[ _.-]+", string.Empty, RegexOptions.None, RegexDefaults.Timeout).ToLowerInvariant();
 
                 if (!string.IsNullOrWhiteSpace(suffix))
                 {
