@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using FizzWare.NBuilder;
 using FluentAssertions;
 using FluentValidation.Results;
@@ -56,6 +57,37 @@ namespace NzbDrone.Core.Test.MovieTests
         private static Movie GivenNewMovie()
         {
             return new Movie { ForeignId = "1", TmdbId = 1, RootFolderPath = @"C:\Test\Movies" };
+        }
+
+        private static Movie GivenNewMovie(int tmdbId, HashSet<int> tags)
+        {
+            return new Movie { ForeignId = tmdbId.ToString(), TmdbId = tmdbId, RootFolderPath = @"C:\Test\Movies", Monitored = true, Tags = tags };
+        }
+
+        private void GivenScene(int tmdbId, DateTime releaseDate)
+        {
+            var metadata = Builder<MovieMetadata>
+                .CreateNew()
+                .With(m => m.ItemType = ItemType.Scene)
+                .With(m => m.ForeignId = tmdbId.ToString())
+                .With(m => m.TmdbId = tmdbId)
+                .With(m => m.Studio = null)
+                .With(m => m.TagIds = new List<string>())
+                .With(m => m.ReleaseDateUtc = releaseDate)
+                .With(m => m.PerformerForeignIds = new List<string> { "performer-1" })
+                .Build();
+
+            Mocker.GetMock<IProvideMovieInfo>()
+                  .Setup(s => s.GetMovieInfo(tmdbId))
+                  .Returns(new Tuple<MovieMetadata, Studio, List<Performer>, List<Credit>>(metadata, new Studio(), new List<Performer>(), new List<Credit>()));
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.AllMovieForeignIds())
+                  .Returns(new List<string>());
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.AddMovies(It.IsAny<List<Movie>>(), It.IsAny<bool>()))
+                  .Returns<List<Movie>, bool>((movies, _) => movies);
         }
 
         private void GivenPerformers(params Performer[] performers)
@@ -143,6 +175,33 @@ namespace NzbDrone.Core.Test.MovieTests
 
             Mocker.GetMock<IImportListExclusionService>()
                   .Verify(s => s.AddExclusion(It.IsAny<ImportListExclusion>()), Times.Never());
+        }
+
+        [Test]
+        public void should_only_tag_the_scenes_that_are_older_than_the_after_date()
+        {
+            // A performer or studio refresh gives every scene it adds the tags of that performer or studio.
+            var performer = new Performer { Id = 1, ForeignId = "performer-1", Name = "Performer 1", AfterDate = new DateTime(2020, 1, 1), Tags = new HashSet<int> { 3 } };
+
+            GivenExcludeTag("performer-after-date");
+            GivenPerformers(performer);
+            GivenScene(1, new DateTime(2015, 6, 1));
+            GivenScene(2, new DateTime(2021, 6, 1));
+
+            var movies = Subject.AddMovies(new List<Movie> { GivenNewMovie(1, performer.Tags), GivenNewMovie(2, performer.Tags) });
+
+            movies.Single(m => m.TmdbId == 1).Tags.Should().BeEquivalentTo(new[] { 3, 7 });
+            movies.Single(m => m.TmdbId == 2).Tags.Should().BeEquivalentTo(new[] { 3 });
+            performer.Tags.Should().BeEquivalentTo(new[] { 3 });
+        }
+
+        [Test]
+        public void should_tag_a_scene_that_has_no_tag_list()
+        {
+            GivenExcludeTag("performer-after-date");
+            GivenPerformers(new Performer { Id = 1, ForeignId = "performer-1", Name = "Performer 1", AfterDate = new DateTime(2020, 1, 1) });
+
+            Subject.AddMovie(GivenNewMovie(1, null)).Tags.Should().BeEquivalentTo(new[] { 7 });
         }
 
         [Test]
