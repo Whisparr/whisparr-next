@@ -40,6 +40,10 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
                 .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
                 .Returns<IEnumerable<int>>(ids => _movies.Where(m => ids.Contains(m.Id)).ToList());
 
+            Mocker.GetMock<IMovieService>()
+                .Setup(s => s.GetMovie(It.IsAny<int>()))
+                .Returns<int>(id => _movies.FirstOrDefault(m => m.Id == id));
+
             Mocker.GetMock<IMediaFileRepository>()
                 .Setup(r => r.GetFilesNeedingFingerprintCandidates(It.IsAny<int>(), It.IsAny<int>()))
                 .Returns<int, int>((afterId, limit) => _files
@@ -69,6 +73,10 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
 
             Mocker.GetMock<IMovieRepository>()
                 .Setup(r => r.FindMissingMovieIdsBySceneIds(It.IsAny<IReadOnlyCollection<string>>()))
+                .Returns(new List<int>());
+
+            Mocker.GetMock<IMovieRepository>()
+                .Setup(r => r.FindMissingMovieIdsWithPossibleDuplicate(It.IsAny<int?>(), It.IsAny<int?>()))
                 .Returns(new List<int>());
 
             Mocker.GetMock<IMovieRepository>()
@@ -321,26 +329,54 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
         }
 
         [Test]
-        public void should_invalidate_affected_missing_movies_when_file_changes()
+        public void should_invalidate_affected_missing_movies_without_clearing_file_candidates()
         {
-            var cached = Missing(2, "scene-b");
-            cached.PossibleDuplicates = new List<PossibleDuplicateMatch>
-            {
-                new() { LibraryMovieId = 1, MovieFileId = 10 }
-            };
-            cached.PossibleDuplicatesCheckedAt = DateTime.UtcNow;
-
             Mocker.GetMock<IMovieRepository>()
-                .Setup(r => r.GetMoviesWithCachedPossibleDuplicates())
-                .Returns(new List<Movie> { cached });
+                .Setup(r => r.FindMissingMovieIdsWithPossibleDuplicate(10, 1))
+                .Returns(new List<int> { 2 });
 
             Subject.Invalidate(10, 1);
 
-            Mocker.GetMock<IMediaFileRepository>()
-                .Verify(r => r.ClearFingerprintCandidates(It.Is<IReadOnlyCollection<int>>(ids => ids.Contains(10))), Times.Once);
+            Mocker.GetMock<IMovieRepository>()
+                .Verify(r => r.ClearPossibleDuplicatesCheckedAt(It.Is<IReadOnlyCollection<int>>(ids => ids.Contains(2))), Times.Once);
+        }
+
+        [Test]
+        public void should_invalidate_missing_movies_when_library_scene_is_deleted()
+        {
+            Mocker.GetMock<IMovieRepository>()
+                .Setup(r => r.FindMissingMovieIdsWithPossibleDuplicate(null, 1))
+                .Returns(new List<int> { 2 });
+
+            Subject.InvalidateLibraryMovie(1);
 
             Mocker.GetMock<IMovieRepository>()
                 .Verify(r => r.ClearPossibleDuplicatesCheckedAt(It.Is<IReadOnlyCollection<int>>(ids => ids.Contains(2))), Times.Once);
+        }
+
+        [Test]
+        public void should_persist_and_preserve_dismissal_for_pair_on_recheck()
+        {
+            var missing = Missing(2, "scene-b");
+            var file = File(10, 1);
+            file.FingerprintCandidates.Add(new FingerprintCandidateResult
+            {
+                SceneId = "scene-b",
+                Algorithm = "OSHASH",
+                Distance = 0,
+                Submissions = 5,
+                Duration = 3600
+            });
+
+            Subject.CheckMovies(new[] { missing.Id });
+            missing.PossibleDuplicates.Should().ContainSingle(d => !d.Dismissed);
+
+            Subject.Dismiss(2, 1, 10);
+            missing.PossibleDuplicates.Single().Dismissed.Should().BeTrue();
+            _duplicateSaves.Last().Single().PossibleDuplicates.Single().Dismissed.Should().BeTrue();
+
+            var rechecked = Subject.CheckMovies(new[] { missing.Id });
+            rechecked.Single().PossibleDuplicates.Should().ContainSingle(d => d.Dismissed);
         }
 
         [Test]

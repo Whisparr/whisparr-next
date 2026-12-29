@@ -21,7 +21,6 @@ namespace NzbDrone.Core.MediaFiles
         List<MovieFile> GetFilesNeedingFingerprintCandidates(int afterId, int limit);
         List<MovieFile> GetFilesWithFingerprintCandidates();
         void SaveFingerprintCandidates(IList<MovieFile> movieFiles);
-        void ClearFingerprintCandidates(IReadOnlyCollection<int> movieFileIds);
         List<MovieFile> GetAllFiles();
         List<MovieFile> GetUnmappedFiles();
         void DeleteForMovies(List<int> movieIds);
@@ -103,24 +102,6 @@ namespace NzbDrone.Core.MediaFiles
         public void SaveFingerprintCandidates(IList<MovieFile> movieFiles)
         {
             SetFieldsWithoutEvents(movieFiles, f => f.FingerprintCandidates, f => f.FingerprintCandidatesCheckedAt);
-        }
-
-        public void ClearFingerprintCandidates(IReadOnlyCollection<int> movieFileIds)
-        {
-            if (movieFileIds.Count == 0)
-            {
-                return;
-            }
-
-            var files = Get(movieFileIds).ToList();
-
-            foreach (var file in files)
-            {
-                file.FingerprintCandidates = null;
-                file.FingerprintCandidatesCheckedAt = null;
-            }
-
-            SetFieldsWithoutEvents(files, f => f.FingerprintCandidates, f => f.FingerprintCandidatesCheckedAt);
         }
 
         public List<MovieFile> GetAllFiles()

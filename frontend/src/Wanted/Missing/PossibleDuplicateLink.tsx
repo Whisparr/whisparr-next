@@ -24,18 +24,56 @@ const matchTierKeys: Record<string, string> = {
   conflict: 'MatchTierConflict',
 };
 
+interface DuplicateActionsProps {
+  duplicate: PossibleDuplicate;
+  isUnmonitoring: boolean;
+  isDismissing: boolean;
+  onUnmonitor(): void;
+  onKeepBoth(duplicate: PossibleDuplicate): void;
+}
+
+function DuplicateActions({
+  duplicate,
+  isUnmonitoring,
+  isDismissing,
+  onUnmonitor,
+  onKeepBoth,
+}: Readonly<DuplicateActionsProps>) {
+  const handleKeepBoth = useCallback(() => {
+    onKeepBoth(duplicate);
+  }, [duplicate, onKeepBoth]);
+
+  return (
+    <div className={styles.actions}>
+      <Button
+        kind={kinds.WARNING}
+        isDisabled={isUnmonitoring}
+        onPress={onUnmonitor}
+      >
+        {translate('UnmonitorScene')}
+      </Button>
+
+      <Button isDisabled={isDismissing} onPress={handleKeepBoth}>
+        {translate('KeepBothMonitored')}
+      </Button>
+    </div>
+  );
+}
+
 interface PossibleDuplicateContentProps {
   movieId: number;
   duplicates: PossibleDuplicate[];
   isUnmonitoring: boolean;
+  isDismissing: boolean;
   onUnmonitor(): void;
-  onKeepBoth(): void;
+  onKeepBoth(duplicate: PossibleDuplicate): void;
 }
 
 function PossibleDuplicateContent({
   movieId,
   duplicates,
   isUnmonitoring,
+  isDismissing,
   onUnmonitor,
   onKeepBoth,
 }: Readonly<PossibleDuplicateContentProps>) {
@@ -157,19 +195,13 @@ function PossibleDuplicateContent({
               )}
             </div>
 
-            <div className={styles.actions}>
-              <Button
-                kind={kinds.WARNING}
-                isDisabled={isUnmonitoring}
-                onPress={onUnmonitor}
-              >
-                {translate('UnmonitorScene')}
-              </Button>
-
-              <Button onPress={onKeepBoth}>
-                {translate('KeepBothMonitored')}
-              </Button>
-            </div>
+            <DuplicateActions
+              duplicate={duplicate}
+              isUnmonitoring={isUnmonitoring}
+              isDismissing={isDismissing}
+              onUnmonitor={onUnmonitor}
+              onKeepBoth={onKeepBoth}
+            />
           </div>
         );
       })}
@@ -206,9 +238,30 @@ function PossibleDuplicateLink({
     unmonitorMovie({ id: movieId, monitored: false });
   }, [movieId, unmonitorMovie]);
 
-  const handleKeepBoth = useCallback(() => {
-    setIsOpen(false);
-  }, []);
+  const { mutate: dismissDuplicate, isPending: isDismissing } = useApiMutation<
+    Movie,
+    { movieId: number; libraryMovieId: number; movieFileId: number }
+  >({
+    method: 'POST',
+    path: '/wanted/missing/possible-duplicates/dismiss',
+    mutationOptions: {
+      onSuccess: () => {
+        setIsOpen(false);
+        queryClient.invalidateQueries({ queryKey: ['/wanted/missing'] });
+      },
+    },
+  });
+
+  const handleKeepBoth = useCallback(
+    (duplicate: PossibleDuplicate) => {
+      dismissDuplicate({
+        movieId,
+        libraryMovieId: duplicate.libraryMovieId,
+        movieFileId: duplicate.movieFileId,
+      });
+    },
+    [dismissDuplicate, movieId]
+  );
 
   if (duplicates.length === 0) {
     return null;
@@ -232,6 +285,7 @@ function PossibleDuplicateLink({
             movieId={movieId}
             duplicates={duplicates}
             isUnmonitoring={isUnmonitoring}
+            isDismissing={isDismissing}
             onUnmonitor={handleUnmonitor}
             onKeepBoth={handleKeepBoth}
           />

@@ -828,7 +828,8 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             var stored = Subject.Get(movie.Id);
             stored.PossibleDuplicates.Should().ContainSingle(d => d.LibraryMovieId == 1 && d.MovieFileId == 10);
             stored.PossibleDuplicatesCheckedAt.Should().NotBeNull();
-            Subject.GetMoviesWithCachedPossibleDuplicates().Should().ContainSingle(m => m.Id == movie.Id);
+            Subject.FindMissingMovieIdsWithPossibleDuplicate(10, null).Should().ContainSingle(id => id == movie.Id);
+            Subject.FindMissingMovieIdsWithPossibleDuplicate(null, 1).Should().ContainSingle(id => id == movie.Id);
             Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddMinutes(-1), 100).Should().BeEmpty();
 
             Subject.ClearPossibleDuplicatesCheckedAt(new[] { movie.Id });
@@ -837,6 +838,17 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             stored.PossibleDuplicates.Should().BeNull();
             stored.PossibleDuplicatesCheckedAt.Should().BeNull();
             Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddDays(1), 100).Should().ContainSingle(m => m.Id == movie.Id);
+        }
+
+        [Test]
+        public void should_not_match_empty_or_unrelated_duplicate_rows()
+        {
+            var empty = GivenMissingMovie("scene-empty", checkedAt: DateTime.UtcNow);
+            empty.PossibleDuplicates = new List<NzbDrone.Core.MediaFiles.Fingerprints.PossibleDuplicateMatch>();
+            empty.PossibleDuplicatesCheckedAt = DateTime.UtcNow;
+            Subject.SavePossibleDuplicates(new List<Movie> { empty });
+
+            Subject.FindMissingMovieIdsWithPossibleDuplicate(10, 1).Should().BeEmpty();
         }
 
         [Test]

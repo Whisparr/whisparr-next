@@ -23,6 +23,7 @@ import useSelectState from 'Helpers/Hooks/useSelectState';
 import { align, icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import InteractiveImportModal from 'InteractiveImport/InteractiveImportModal';
+import Movie from 'Movie/Movie';
 import { CheckInputChanged } from 'typings/inputs';
 import { SelectStateInputProps } from 'typings/props';
 import { TableOptionsChangePayload } from 'typings/Table';
@@ -64,12 +65,18 @@ function Missing() {
   const { toggleMoviesMonitored, isToggling } =
     useToggleMoviesMonitored('/wanted/missing');
 
+  const [showNoDuplicatesMessage, setShowNoDuplicatesMessage] = useState(false);
+
   const { mutate: checkPossibleDuplicates, isPending: isCheckingDuplicates } =
-    useApiMutation<unknown, { movieIds: number[] }>({
+    useApiMutation<Movie[], { movieIds: number[] }>({
       method: 'POST',
       path: '/wanted/missing/possible-duplicates/check',
       mutationOptions: {
-        onSuccess: () => {
+        onSuccess: (checked) => {
+          setShowNoDuplicatesMessage(
+            checked.length > 0 &&
+              checked.every((movie) => !movie.possibleDuplicates?.length)
+          );
           queryClient.invalidateQueries({ queryKey: ['/wanted/missing'] });
         },
       },
@@ -157,6 +164,7 @@ function Missing() {
   }, [isShowingMonitored, selectedIds, toggleMoviesMonitored]);
 
   const handleCheckPossibleDuplicatesPress = useCallback(() => {
+    setShowNoDuplicatesMessage(false);
     checkPossibleDuplicates({ movieIds: selectedIds });
   }, [checkPossibleDuplicates, selectedIds]);
 
@@ -170,6 +178,7 @@ function Missing() {
 
   const handleFilterSelect = useCallback(
     (filterKey: number | string) => {
+      setShowNoDuplicatesMessage(false);
       setMissingOption('selectedFilterKey', filterKey);
       goToPage(1);
     },
@@ -242,10 +251,6 @@ function Missing() {
             onPress={handleToggleSelectedPress}
           />
 
-          <PageToolbarSeparator />
-
-          <PageToolbarSeparator />
-
           <PageToolbarButton
             label={translate('CheckPossibleDuplicates')}
             iconName={icons.WARNING}
@@ -295,6 +300,12 @@ function Missing() {
 
         {!isLoading && !error && !items.length ? (
           <Alert kind={kinds.INFO}>{translate('MissingNoItems')}</Alert>
+        ) : null}
+
+        {showNoDuplicatesMessage && !isFetching && !error && !!items.length ? (
+          <Alert kind={kinds.INFO}>
+            {translate('NoPossibleDuplicatesFound')}
+          </Alert>
         ) : null}
 
         {!isLoading && !error && !!items.length ? (

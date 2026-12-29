@@ -99,10 +99,34 @@ namespace Whisparr.Api.V5.Wanted
             return resources;
         }
 
+        [HttpPost("possible-duplicates/dismiss")]
+        [Produces("application/json")]
+        public MovieResource DismissPossibleDuplicate([FromBody] PossibleDuplicateDismissResource resource)
+        {
+            if (resource == null)
+            {
+                return null;
+            }
+
+            _possibleDuplicateService.Dismiss(resource.MovieId, resource.LibraryMovieId, resource.MovieFileId);
+
+            var movie = _movieService.GetMovie(resource.MovieId);
+            var result = MapToResource(movie);
+            AttachPossibleDuplicates(new List<MovieResource> { result }, new List<Movie> { movie });
+
+            return result;
+        }
+
         private void AttachPossibleDuplicates(List<MovieResource> resources, IReadOnlyCollection<Movie> movies)
         {
-            var ids = movies.Where(m => m.PossibleDuplicates is { Count: > 0 })
-                .SelectMany(m => m.PossibleDuplicates.Select(d => d.LibraryMovieId))
+            var active = movies.ToDictionary(
+                m => m.Id,
+                m => (m.PossibleDuplicates ?? new List<PossibleDuplicateMatch>())
+                    .Where(d => !d.Dismissed)
+                    .ToList());
+
+            var ids = active.Values
+                .SelectMany(matches => matches.Select(d => d.LibraryMovieId))
                 .Distinct()
                 .ToList();
 
@@ -114,15 +138,17 @@ namespace Whisparr.Api.V5.Wanted
             var library = _movieService.GetMovies(ids).ToDictionary(m => m.Id);
             var byMovieId = new Dictionary<int, List<PossibleDuplicateResource>>();
 
-            foreach (var movie in movies)
+            foreach (var (movieId, matches) in active)
             {
-                if (movie.PossibleDuplicates is not { Count: > 0 })
+                if (matches.Count == 0)
                 {
                     continue;
                 }
 
-                byMovieId[movie.Id] = movie.PossibleDuplicates
-                    .Select(d => d.ToResource(library.TryGetValue(d.LibraryMovieId, out var item) ? item : null))
+                // A deleted library scene must not leave a row of blank values in the comparison.
+                byMovieId[movieId] = matches
+                    .Where(d => library.ContainsKey(d.LibraryMovieId))
+                    .Select(d => d.ToResource(library[d.LibraryMovieId]))
                     .ToList();
             }
 

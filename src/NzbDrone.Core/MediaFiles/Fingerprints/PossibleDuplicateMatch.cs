@@ -11,5 +11,8 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
         public int Submissions { get; set; }
         public int? CandidateDuration { get; set; }
         public double? FileDurationSeconds { get; set; }
+
+        // Set when the user chooses "Keep Both Monitored" for this exact pair.
+        public bool Dismissed { get; set; }
     }
 }

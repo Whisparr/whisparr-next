@@ -323,10 +323,9 @@ namespace NzbDrone.Core.Test.MediaFiles
         }
 
         [Test]
-        public void should_round_trip_and_clear_fingerprint_candidates()
+        public void should_round_trip_fingerprint_candidates_without_touching_hashes()
         {
             var file = GivenStoredFile();
-            file.OsHash = "os";
             file.FingerprintCandidates = new List<FingerprintCandidateResult>
             {
                 new() { SceneId = "scene-b", Algorithm = "OSHASH", Distance = 0, Submissions = 4, Duration = 3600 }
@@ -338,15 +337,9 @@ namespace NzbDrone.Core.Test.MediaFiles
             var stored = Subject.Get(file.Id);
             stored.FingerprintCandidates.Should().ContainSingle(c => c.SceneId == "scene-b");
             stored.FingerprintCandidatesCheckedAt.Should().NotBeNull();
+            stored.OsHash.Should().BeNull();
             Subject.GetFilesWithFingerprintCandidates().Should().ContainSingle(c => c.Id == file.Id);
             Subject.GetFilesNeedingFingerprintCandidates(0, 100).Should().BeEmpty();
-
-            Subject.ClearFingerprintCandidates(new[] { file.Id });
-
-            stored = Subject.Get(file.Id);
-            stored.FingerprintCandidates.Should().BeNull();
-            stored.FingerprintCandidatesCheckedAt.Should().BeNull();
-            stored.OsHash.Should().BeNull();
         }
 
         [Test]

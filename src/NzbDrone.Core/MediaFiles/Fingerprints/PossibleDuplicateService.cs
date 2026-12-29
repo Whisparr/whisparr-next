@@ -17,11 +17,17 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
         // fingerprint index (and at most one bounded local-only lookup batch).
         List<Movie> CheckMovies(IReadOnlyCollection<int> movieIds);
 
-        // Called by the cache invalidator when a library file changes.
+        // Called when a library file is deleted or an imported file replaces old files.
         void Invalidate(int movieFileId, int libraryMovieId);
 
-        // Called when a scene's metadata ids change.
+        // Called when a library scene is deleted.
+        void InvalidateLibraryMovie(int libraryMovieId);
+
+        // Called when a scene's metadata ids change or it is refreshed.
         void InvalidateMovie(int movieId);
+
+        // Remembers the user's "Keep Both Monitored" choice for this pair.
+        void Dismiss(int movieId, int libraryMovieId, int movieFileId);
     }
 
     public class PossibleDuplicateService : IPossibleDuplicateService, IExecute<CheckPossibleDuplicatesCommand>
@@ -85,12 +91,17 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
 
         public void Invalidate(int movieFileId, int libraryMovieId)
         {
-            _mediaFileRepository.ClearFingerprintCandidates(new[] { movieFileId });
+            // File candidates depend only on the hash. A rehash is caught by the
+            // HashedFileModifiedAt check in GetFilesNeedingFingerprintCandidates,
+            // so only cached match rows need invalidation here.
+            var affected = _movieRepository.FindMissingMovieIdsWithPossibleDuplicate(movieFileId, libraryMovieId);
 
-            var affected = _movieRepository.GetMoviesWithCachedPossibleDuplicates()
-                .Where(m => m.PossibleDuplicates?.Any(d => d.MovieFileId == movieFileId || d.LibraryMovieId == libraryMovieId) == true)
-                .Select(m => m.Id)
-                .ToList();
+            _movieRepository.ClearPossibleDuplicatesCheckedAt(affected);
+        }
+
+        public void InvalidateLibraryMovie(int libraryMovieId)
+        {
+            var affected = _movieRepository.FindMissingMovieIdsWithPossibleDuplicate(null, libraryMovieId);
 
             _movieRepository.ClearPossibleDuplicatesCheckedAt(affected);
         }
@@ -98,6 +109,27 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
         public void InvalidateMovie(int movieId)
         {
             _movieRepository.ClearPossibleDuplicatesCheckedAt(new[] { movieId });
+        }
+
+        public void Dismiss(int movieId, int libraryMovieId, int movieFileId)
+        {
+            var movie = _movieService.GetMovie(movieId);
+
+            if (movie?.PossibleDuplicates == null)
+            {
+                return;
+            }
+
+            var match = movie.PossibleDuplicates.FirstOrDefault(d =>
+                d.LibraryMovieId == libraryMovieId && d.MovieFileId == movieFileId);
+
+            if (match == null || match.Dismissed)
+            {
+                return;
+            }
+
+            match.Dismissed = true;
+            _movieRepository.SavePossibleDuplicates(new List<Movie> { movie });
         }
 
         private void RefreshFileCandidates(int maxFiles)
@@ -294,6 +326,9 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
             foreach (var movie in movies)
             {
                 var ids = SceneIds(movie);
+                var dismissed = movie.PossibleDuplicates?.Where(d => d.Dismissed)
+                    .Select(d => $"{d.LibraryMovieId}:{d.MovieFileId}")
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var matches = new Dictionary<string, PossibleDuplicateMatch>(StringComparer.OrdinalIgnoreCase);
 
                 foreach (var id in ids)
@@ -326,7 +361,8 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                             Distance = candidate.Distance,
                             Submissions = candidate.Submissions,
                             CandidateDuration = candidate.Duration,
-                            FileDurationSeconds = duration
+                            FileDurationSeconds = duration,
+                            Dismissed = dismissed.Contains($"{file.MovieId}:{file.Id}")
                         };
 
                         var key = $"{file.MovieId}:{file.Id}";

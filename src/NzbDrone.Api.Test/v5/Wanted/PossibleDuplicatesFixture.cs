@@ -90,6 +90,10 @@ namespace NzbDrone.Api.Test.v5.Wanted
                 .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
                 .Returns<IEnumerable<int>>(ids => new List<Movie> { _missing, _library }.Where(m => ids.Contains(m.Id)).ToList());
 
+            Mocker.GetMock<IMovieService>()
+                .Setup(s => s.GetMovie(2))
+                .Returns(_missing);
+
             Mocker.GetMock<IMovieStatisticsService>()
                 .Setup(s => s.MovieStatistics(It.IsAny<int>()))
                 .Returns(new MovieStatistics { MovieFileCount = 0 });
@@ -150,6 +154,37 @@ namespace NzbDrone.Api.Test.v5.Wanted
             resources.Should().BeEmpty();
             Mocker.GetMock<IPossibleDuplicateService>()
                 .Verify(s => s.CheckMovies(It.IsAny<IReadOnlyCollection<int>>()), Times.Never);
+        }
+
+        [Test]
+        public void should_hide_dismissed_matches_and_matches_for_deleted_library_scenes()
+        {
+            _missing.PossibleDuplicates[0].Dismissed = true;
+
+            Subject.GetMissingMovies(new PagingRequestResource { Page = 1, PageSize = 10 })
+                .Records.Single().PossibleDuplicates.Should().BeNullOrEmpty();
+
+            _missing.PossibleDuplicates[0].Dismissed = false;
+            _missing.PossibleDuplicates[0].LibraryMovieId = 999;
+
+            Subject.GetMissingMovies(new PagingRequestResource { Page = 1, PageSize = 10 })
+                .Records.Single().PossibleDuplicates.Should().BeNullOrEmpty();
+        }
+
+        [Test]
+        public void should_persist_dismissal_for_selected_pair()
+        {
+            var resource = Subject.DismissPossibleDuplicate(new PossibleDuplicateDismissResource
+            {
+                MovieId = 2,
+                LibraryMovieId = 1,
+                MovieFileId = 10
+            });
+
+            Mocker.GetMock<IPossibleDuplicateService>()
+                .Verify(s => s.Dismiss(2, 1, 10), Times.Once);
+
+            resource.Id.Should().Be(2);
         }
     }
 }

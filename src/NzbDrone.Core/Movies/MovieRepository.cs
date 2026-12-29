@@ -65,7 +65,7 @@ namespace NzbDrone.Core.Movies
         MovieKeysetPage GetMoviesAfterId(int afterId, int limit);
         void SavePossibleDuplicates(IList<Movie> movies);
         List<Movie> GetMoviesNeedingPossibleDuplicatesCheck(DateTime staleBefore, int limit);
-        List<Movie> GetMoviesWithCachedPossibleDuplicates();
+        List<int> FindMissingMovieIdsWithPossibleDuplicate(int? movieFileId, int? libraryMovieId);
         List<int> FindMissingMovieIdsBySceneIds(IReadOnlyCollection<string> sceneIds);
         void ClearPossibleDuplicatesCheckedAt(IReadOnlyCollection<int> movieIds);
     }
@@ -685,10 +685,46 @@ namespace NzbDrone.Core.Movies
                 .OrderBy($"\"Movies\".\"Id\" ASC LIMIT {limit}"));
         }
 
-        public List<Movie> GetMoviesWithCachedPossibleDuplicates()
+        public List<int> FindMissingMovieIdsWithPossibleDuplicate(int? movieFileId, int? libraryMovieId)
         {
-            return Query(Builder()
-                .Where<Movie>(m => m.MovieFileId == 0 && m.PossibleDuplicatesCheckedAt != null));
+            if (!movieFileId.HasValue && !libraryMovieId.HasValue)
+            {
+                return new List<int>();
+            }
+
+            var isPostgres = _database.DatabaseType == DatabaseType.PostgreSQL;
+            var parameters = new DynamicParameters();
+            var predicates = new List<string>();
+
+            if (movieFileId.HasValue)
+            {
+                parameters.Add("MovieFileId", movieFileId.Value);
+                predicates.Add(isPostgres
+                    ? "(elem.value->>'movieFileId')::int = @MovieFileId"
+                    : "CAST(json_extract(elem.value, '$.movieFileId') AS INTEGER) = @MovieFileId");
+            }
+
+            if (libraryMovieId.HasValue)
+            {
+                parameters.Add("LibraryMovieId", libraryMovieId.Value);
+                predicates.Add(isPostgres
+                    ? "(elem.value->>'libraryMovieId')::int = @LibraryMovieId"
+                    : "CAST(json_extract(elem.value, '$.libraryMovieId') AS INTEGER) = @LibraryMovieId");
+            }
+
+            var elements = isPostgres
+                ? "jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb)"
+                : "json_each(\"Movies\".\"PossibleDuplicates\")";
+
+            var sql = "SELECT \"Movies\".\"Id\" FROM \"Movies\" " +
+                      "WHERE \"Movies\".\"MovieFileId\" = 0 " +
+                      "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL " +
+                      "AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
+                      $"AND EXISTS (SELECT 1 FROM {elements} AS elem WHERE {string.Join(" OR ", predicates)})";
+
+            using var conn = _database.OpenConnection();
+
+            return conn.Query<int>(sql, parameters).ToList();
         }
 
         public List<int> FindMissingMovieIdsBySceneIds(IReadOnlyCollection<string> sceneIds)
@@ -725,15 +761,18 @@ namespace NzbDrone.Core.Movies
                 return;
             }
 
-            var movies = Get(movieIds).ToList();
+            var parameters = new DynamicParameters();
+            var placeholders = new List<string>();
 
-            foreach (var movie in movies)
+            for (var i = 0; i < movieIds.Count; i++)
             {
-                movie.PossibleDuplicates = null;
-                movie.PossibleDuplicatesCheckedAt = null;
+                parameters.Add($"p{i}", movieIds.ElementAt(i));
+                placeholders.Add($"@p{i}");
             }
 
-            SetFieldsWithoutEvents(movies, m => m.PossibleDuplicates, m => m.PossibleDuplicatesCheckedAt);
+            using var conn = _database.OpenConnection();
+
+            conn.Execute($"UPDATE \"Movies\" SET \"PossibleDuplicates\" = NULL, \"PossibleDuplicatesCheckedAt\" = NULL WHERE \"Id\" IN ({string.Join(", ", placeholders)})", parameters);
         }
 
         public List<Movie> SearchMovies(string cleanTitle, string foreignId)
