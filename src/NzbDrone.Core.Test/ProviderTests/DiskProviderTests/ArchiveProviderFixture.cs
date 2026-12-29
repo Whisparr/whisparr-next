@@ -1,5 +1,8 @@
 ﻿using System.IO;
+using System.Text;
 using FluentAssertions;
+using ICSharpCode.SharpZipLib.GZip;
+using ICSharpCode.SharpZipLib.Tar;
 using ICSharpCode.SharpZipLib.Zip;
 using NUnit.Framework;
 using NzbDrone.Common;
@@ -40,6 +43,80 @@ namespace NzbDrone.Core.Test.ProviderTests.DiskProviderTests
                 zipStream.PutNextEntry(new ZipEntry("../../escaped.txt"));
                 zipStream.Write(new byte[] { 1, 2, 3 }, 0, 3);
                 zipStream.CloseEntry();
+            }
+
+            Assert.Throws<IOException>(() => Subject.Extract(archivePath, destinationFolder.FullName));
+
+            var escaped = Path.GetFullPath(Path.Combine(destinationFolder.FullName, "../../escaped.txt"));
+            File.Exists(escaped).Should().BeFalse();
+        }
+
+        [Test]
+        public void should_refuse_a_zip_entry_that_escapes_via_a_case_variant_sibling()
+        {
+            // Case-variant sibling directories only exist on case-sensitive filesystems.
+            if (OsInfo.IsWindows)
+            {
+                return;
+            }
+
+            var destinationFolder = new DirectoryInfo(Path.Combine(GetTempFilePath(), "update"));
+            var archivePath = Path.Combine(GetTempFilePath(), "case-traversal.zip");
+
+            Directory.CreateDirectory(destinationFolder.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(archivePath));
+
+            using (var zipStream = new ZipOutputStream(File.Create(archivePath)))
+            {
+                zipStream.PutNextEntry(new ZipEntry("../UPDATE/escaped.txt"));
+                zipStream.Write(new byte[] { 1, 2, 3 }, 0, 3);
+                zipStream.CloseEntry();
+            }
+
+            Assert.Throws<IOException>(() => Subject.Extract(archivePath, destinationFolder.FullName));
+
+            var escaped = Path.GetFullPath(Path.Combine(destinationFolder.FullName, "../UPDATE/escaped.txt"));
+            File.Exists(escaped).Should().BeFalse();
+        }
+
+        [Test]
+        public void should_refuse_a_zip_entry_that_is_a_unix_symbolic_link()
+        {
+            var destinationFolder = new DirectoryInfo(GetTempFilePath());
+            var archivePath = Path.Combine(GetTempFilePath(), "symlink.zip");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(archivePath));
+
+            using (var zipStream = new ZipOutputStream(File.Create(archivePath)))
+            {
+                var entry = new ZipEntry("link");
+                entry.ExternalFileAttributes = (0xA000 | 0x01FF) << 16;
+                zipStream.PutNextEntry(entry);
+                zipStream.Write(Encoding.UTF8.GetBytes("/etc/passwd"), 0, 11);
+                zipStream.CloseEntry();
+            }
+
+            Assert.Throws<IOException>(() => Subject.Extract(archivePath, destinationFolder.FullName));
+            File.Exists(Path.Combine(destinationFolder.FullName, "link")).Should().BeFalse();
+        }
+
+        [Test]
+        public void should_refuse_a_tgz_entry_that_escapes_the_destination()
+        {
+            var destinationFolder = new DirectoryInfo(GetTempFilePath());
+            var archivePath = Path.Combine(GetTempFilePath(), "traversal.tar.gz");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(archivePath));
+
+            using (var fileStream = File.Create(archivePath))
+            using (var gzipStream = new GZipOutputStream(fileStream))
+            using (var tarStream = new TarOutputStream(gzipStream, Encoding.UTF8))
+            {
+                var entry = TarEntry.CreateTarEntry("../../escaped.txt");
+                entry.Size = 3;
+                tarStream.PutNextEntry(entry);
+                tarStream.Write(new byte[] { 1, 2, 3 }, 0, 3);
+                tarStream.CloseEntry();
             }
 
             Assert.Throws<IOException>(() => Subject.Extract(archivePath, destinationFolder.FullName));
