@@ -5,9 +5,10 @@ import { icons } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import styles from './MonitorToggleButton.module.css';
 
-interface MonitorToggleButtonProps {
+export interface MonitorToggleButtonProps {
   className?: string;
   monitored: boolean;
+  partiallyMonitored?: boolean;
   moviesMonitored?: boolean;
   javMonitored?: boolean;
   type?: string;
@@ -33,6 +34,7 @@ export function getToggledMonitored(value: MonitorTogglePressValue) {
 
 function getTooltip(
   monitored: boolean,
+  partiallyMonitored: boolean,
   type?: string,
   isDisabled?: boolean,
   tooltip?: string
@@ -40,6 +42,10 @@ function getTooltip(
   if (tooltip) return tooltip;
   if (isDisabled)
     return 'Cannot toggle monitored state when movie is unmonitored';
+
+  if (partiallyMonitored) {
+    return translate('TogglePartiallyMonitoredToMonitored');
+  }
 
   if (monitored) {
     const monitoredLabels: Record<string, string> = {
@@ -64,6 +70,7 @@ function MonitorToggleButton(props: Readonly<MonitorToggleButtonProps>) {
   const {
     className = styles.toggleButton,
     monitored,
+    partiallyMonitored = false,
     moviesMonitored = false,
     javMonitored = false,
     type,
@@ -109,13 +116,16 @@ function MonitorToggleButton(props: Readonly<MonitorToggleButtonProps>) {
         ? { monitored: icons.FILM, unmonitored: icons.FILMUNMONITOR }
         : { monitored: icons.SCENE, unmonitored: icons.SCENEUNMONITOR };
     iconName = monitoredValue ? iconSet.monitored : iconSet.unmonitored;
+  } else if (partiallyMonitored) {
+    iconName = icons.PARTIALLY_MONITORED;
   } else if (monitoredValue) {
     iconName = icons.MONITORED;
   }
 
   const title = useMemo(
-    () => getTooltip(monitoredValue, type, isDisabled, tooltip),
-    [monitoredValue, type, isDisabled, tooltip]
+    () =>
+      getTooltip(monitoredValue, partiallyMonitored, type, isDisabled, tooltip),
+    [monitoredValue, partiallyMonitored, type, isDisabled, tooltip]
   );
 
   const handlePress = useCallback(

@@ -1,6 +1,6 @@
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 //
 // Regular
-
 import {
   faBookmark as farBookmark,
   faCalendar as farCalendar,
@@ -213,6 +213,22 @@ export const MANAGE = fasListCheck;
 export const MEDIA_INFO = farFileInvoice;
 export const MISSING = fasExclamationTriangle;
 export const MONITORED = fasBookmark;
+
+// Regular bookmark outline plus the left half of the solid bookmark filled.
+// The fill subpath has the same winding as the outline's outer subpath so the
+// nonzero fill rule keeps the left half solid and the right half hollow.
+export const PARTIALLY_MONITORED: IconDefinition = {
+  prefix: 'fas',
+  iconName: 'bookmark',
+  icon: [
+    384,
+    512,
+    [],
+    'f02e',
+    'M0 64C0 28.7 28.7 0 64 0L320 0c35.3 0 64 28.7 64 64l0 417.1c0 25.6-28.5 40.8-49.8 26.6L192 412.8 49.8 507.7C28.5 521.9 0 506.6 0 481.1L0 64zM64 48c-8.8 0-16 7.2-16 16l0 387.2 117.4-78.2c16.1-10.7 37.1-10.7 53.2 0L336 451.2 336 64c0-8.8-7.2-16-16-16L64 48z' +
+      'M192 421.3L48.4 507.4C38.5 513.3 26.2 513.4 16.2 507.8C6.2 502.2 0 491.5 0 480L0 64C0 28.7 28.7 0 64 0L192 0z',
+  ],
+};
 export const NETWORK = fasBroadcastTower;
 export const NAVBAR_COLLAPSE = fasBars;
 export const NOT_AIRED = farClock;
