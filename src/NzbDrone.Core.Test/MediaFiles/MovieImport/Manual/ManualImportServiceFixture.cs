@@ -399,6 +399,92 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         }
 
         [Test]
+        public void should_surface_the_upgrade_rejection_when_reprocessing()
+        {
+            var (movie, path) = GivenReprocessableConflict();
+            const string message = "Not an upgrade for existing movie file. Existing quality: WEBDL-1080p. New Quality Bluray-576p.";
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetDecision(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => new ImportDecision(lm,
+                      new ImportRejection(ImportRejectionReason.NotQualityUpgrade, message)));
+
+            var item = Reprocess(movie, path, null);
+
+            item.Rejections.Should().ContainSingle(r => r.Reason == ImportRejectionReason.NotQualityUpgrade && r.Message == message);
+        }
+
+        [Test]
+        public void should_surface_the_upgrade_rejection_when_listing_a_folder()
+        {
+            var movie = new Movie { Id = 3, Path = Folder };
+            var file = System.IO.Path.Combine(Folder, "a.mp4");
+            const string message = "Not an upgrade for existing movie file. Existing quality: WEBDL-1080p. New Quality Bluray-576p.";
+            var localMovie = new LocalMovie { Path = file, Movie = movie, Quality = new QualityModel(Quality.Bluray576p) };
+
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderExists(Folder)).Returns(true);
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.GetVideoFiles(Folder, true))
+                  .Returns(new[] { file });
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.FilterPaths(Folder, It.IsAny<IEnumerable<string>>(), It.IsAny<bool>()))
+                  .Returns<string, IEnumerable<string>, bool>((_, paths, _) => paths.ToList());
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), movie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Returns(new List<ImportDecision>
+                  {
+                      new(localMovie, new ImportRejection(ImportRejectionReason.NotQualityUpgrade, message))
+                  });
+
+            var items = Subject.GetMediaFiles(Folder, null, movie.Id, true);
+
+            items.Should().ContainSingle();
+            items[0].Rejections.Should().ContainSingle(r => r.Reason == ImportRejectionReason.NotQualityUpgrade && r.Message == message);
+        }
+
+        [Test]
+        public void should_import_a_quality_downgrade_despite_the_upgrade_rejection()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\Scene".AsOsAgnostic() };
+            movie.MovieFileId = 1;
+            movie.MovieFile = new MovieFile { Quality = new QualityModel(Quality.WEBDL1080p, new Revision(version: 1)) };
+            var path = System.IO.Path.Combine(Folder, "a.mp4");
+            List<ImportDecision> imported = null;
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(path)).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => imported = d)
+                  .Returns(new List<ImportResult>());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new()
+                    {
+                        Path = path,
+                        MovieId = movie.Id,
+                        Quality = new QualityModel(Quality.Bluray576p, new Revision(version: 1)),
+                        Languages = new List<Language> { Language.English }
+                    }
+                }
+            });
+
+            imported.Should().ContainSingle();
+            imported[0].Approved.Should().BeTrue();
+            imported[0].LocalMovie.Quality.Quality.Should().Be(Quality.Bluray576p);
+            Mocker.GetMock<IMakeImportDecision>().Verify(s => s.GetDecision(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()), Times.Never());
+            Mocker.GetMock<IMakeImportDecision>().Verify(s => s.GetImportDecisions(It.IsAny<List<string>>(), It.IsAny<Movie>(), It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()), Times.Never());
+        }
+
+        [Test]
         public void should_import_with_the_manual_match_tier()
         {
             var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\Scene".AsOsAgnostic() };

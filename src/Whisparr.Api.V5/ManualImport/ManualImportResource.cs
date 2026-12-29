@@ -83,6 +83,7 @@ namespace Whisparr.Api.V5.ManualImport
     public class ImportRejectionResource
     {
         public string Reason { get; set; }
+        public ImportRejectionReason ReasonType { get; set; }
         public RejectionType Type { get; set; }
     }
 
@@ -98,6 +99,7 @@ namespace Whisparr.Api.V5.ManualImport
             return new ImportRejectionResource
             {
                 Reason = rejection.Message,
+                ReasonType = rejection.Reason,
                 Type = rejection.Type
             };
         }

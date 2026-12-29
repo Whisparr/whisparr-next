@@ -6,7 +6,7 @@ import TableSelectCell from 'Components/Table/Cells/TableSelectCell';
 import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import Popover from 'Components/Tooltip/Popover';
-import { icons, kinds, tooltipPositions } from 'Helpers/Props';
+import { icons, tooltipPositions } from 'Helpers/Props';
 import SelectIndexerFlagsModal from 'InteractiveImport/IndexerFlags/SelectIndexerFlagsModal';
 import InteractiveImport from 'InteractiveImport/InteractiveImport';
 import SelectLanguageModal from 'InteractiveImport/Language/SelectLanguageModal';
@@ -30,6 +30,7 @@ import translate from 'Utilities/String/translate';
 import FingerprintCandidates from './FingerprintCandidates';
 import InteractiveImportRowCellPlaceholder from './InteractiveImportRowCellPlaceholder';
 import PossibleMovieMatches from './PossibleMovieMatches';
+import { getRejectionIcon, getRejectionsIcon } from './rejectionIcon';
 import styles from './InteractiveImportRow.module.css';
 
 type SelectType =
@@ -103,7 +104,14 @@ function InteractiveImportRow(props: Readonly<InteractiveImportRowProps>) {
 
   useEffect(
     () => {
-      if (allowMovieChange && movie && quality && languages && size > 0) {
+      if (
+        allowMovieChange &&
+        movie &&
+        quality &&
+        languages &&
+        size > 0 &&
+        !rejections.length
+      ) {
         onSelectedChange({
           id,
           hasMovieFileId: !!movieFileId,
@@ -354,12 +362,20 @@ function InteractiveImportRow(props: Readonly<InteractiveImportRowProps>) {
       <TableRowCell>
         {rejections.length ? (
           <Popover
-            anchor={<Icon name={icons.DANGER} kind={kinds.DANGER} />}
+            anchor={<Icon {...getRejectionsIcon(rejections)} />}
             title={translate('ReleaseRejected')}
             body={
               <ul>
-                {rejections.map((rejection, index) => {
-                  return <li key={index}>{rejection.reason}</li>;
+                {rejections.map((rejection) => {
+                  const { name, kind } = getRejectionIcon(rejection);
+                  const key = `${rejection.type}-${rejection.reasonType ?? 'unknown'}-${rejection.reason}`;
+
+                  return (
+                    <li key={key} className={styles.rejection}>
+                      <Icon name={name} kind={kind} />
+                      <span>{rejection.reason}</span>
+                    </li>
+                  );
                 })}
               </ul>
             }
