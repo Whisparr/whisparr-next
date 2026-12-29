@@ -308,6 +308,39 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
         }
 
         [Test]
+        public void should_accept_scene_when_fingerprint_duration_confirms_file_despite_stale_metadata_runtime()
+        {
+            GivenSceneWithFingerprintDuration(30, 1500, 4);
+
+            var decision = Subject.GetImportDecisions(_videoFiles, _movie, false).Single();
+
+            decision.Approved.Should().BeTrue();
+            decision.Rejections.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_reject_scene_when_both_metadata_and_fingerprint_durations_disagree()
+        {
+            GivenSceneWithFingerprintDuration(30, 1200, 4);
+
+            var decision = Subject.GetImportDecisions(_videoFiles, _movie, false).Single();
+
+            decision.Approved.Should().BeFalse();
+            decision.Rejections.Should().Contain(r => r.Message.Contains("Runtime of"));
+        }
+
+        [Test]
+        public void should_not_override_runtime_validation_with_phash_only_evidence()
+        {
+            GivenSceneWithFingerprintDuration(30, 1500, 4, "PHASH", 2);
+
+            var decision = Subject.GetImportDecisions(_videoFiles, _movie, false).Single();
+
+            decision.Approved.Should().BeFalse();
+            decision.Rejections.Should().Contain(r => r.Message.Contains("Runtime of"));
+        }
+
+        [Test]
         public void should_hash_unmapped_scene_import_files()
         {
             var file = @"C:\Test\Unsorted\Unknown.Studio.24.01.02.Unknown.Scene.mp4".AsOsAgnostic();
@@ -381,6 +414,47 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             decision.LocalMovie.MatchTier.Should().Be(MatchTier.Hash);
             decision.LocalMovie.OsHash.Should().Be("0123456789abcdef");
             decision.LocalMovie.HashedFileModifiedAt.Should().NotBeNull();
+        }
+
+        [Test]
+        public void should_link_unparsed_scene_file_by_oshash_when_fingerprint_duration_confirms_file_despite_stale_metadata_runtime()
+        {
+            var file = @"C:\Test\Unsorted\Unknown.Studio.24.01.02.Unknown.Scene.mp4".AsOsAgnostic();
+            var target = GivenSceneInDatabase();
+            target.MovieMetadata.Value.ForeignId = "scene-1";
+            target.MovieMetadata.Value.Runtime = 30;
+            var lookup = new FingerprintLookupResult { Status = FingerprintLookupStatus.Matched };
+
+            GivenUnparsedSceneFile(file, "0123456789abcdef", 1500);
+            GivenRuntimeValidation(true, movieLimit: 10, sceneLimit: 1, javLimit: 1);
+            GivenAllowMultiFileMovies(false);
+            GivenUpstreamLookup(new Dictionary<string, FingerprintLookupResult> { { file, lookup } });
+
+            Mocker.GetMock<IFileMatchEvaluator>()
+                  .Setup(s => s.Evaluate(null, lookup, 1500d, false))
+                  .Returns(new FileMatchOutcome
+                  {
+                      Tier = MatchTier.Hash,
+                      Target = target,
+                      Candidates = new List<FingerprintCandidate>
+                      {
+                          new()
+                          {
+                              SceneId = target.MovieMetadata.Value.ForeignId,
+                              Algorithm = "OSHASH",
+                              Duration = 1500,
+                              Submissions = 4
+                          }
+                      }
+                  });
+
+            var result = Subject.GetSceneImportDecisions(new List<string> { file }, null, null, false, false);
+
+            result.UnmappedFiles.Should().BeEmpty();
+
+            var decision = result.Decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeTrue();
+            decision.LocalMovie.FingerprintCandidates.Should().ContainSingle().Which.Duration.Should().Be(1500);
         }
 
         [Test]
@@ -712,6 +786,27 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
                       NeedsReview = conflict,
                       Candidates = candidates.ToList()
                   });
+        }
+
+        private void GivenSceneWithFingerprintDuration(int metadataRuntimeMinutes, int? candidateDurationSeconds, int submissions, string algorithm = "OSHASH", int distance = 0)
+        {
+            var movie = GivenSceneInDatabase();
+            movie.MovieMetadata.Value.ForeignId = "scene-1";
+            movie.MovieMetadata.Value.Runtime = metadataRuntimeMinutes;
+
+            GivenAugmentationWithMediaInfo(TimeSpan.FromSeconds(1500));
+            GivenRuntimeValidation(true, movieLimit: 10, sceneLimit: 1, javLimit: 1);
+            GivenAllowMultiFileMovies(false);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.mkv".AsOsAgnostic() });
+            GivenLookup(_videoFiles[0], new FingerprintLookupResult { Status = FingerprintLookupStatus.Matched });
+            GivenOutcome(MatchTier.Confirmed, candidates: new FingerprintCandidate
+            {
+                SceneId = movie.MovieMetadata.Value.ForeignId,
+                Algorithm = algorithm,
+                Distance = distance,
+                Duration = candidateDurationSeconds,
+                Submissions = submissions
+            });
         }
 
         [Test]

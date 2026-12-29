@@ -31,9 +31,15 @@
 .meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  row-gap: 2px;
 
   font-size: 12px;
+}
+
+.meta span {
+  white-space: nowrap;
 }
 
 .actions {

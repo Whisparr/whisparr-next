@@ -11,6 +11,7 @@ import { icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
 import Movie from 'Movie/Movie';
 import { useMoviesByIds } from 'Movie/useMovie';
 import FingerprintCandidate from 'typings/FingerprintCandidate';
+import formatDurationSeconds from 'Utilities/Date/formatDurationSeconds';
 import translate from 'Utilities/String/translate';
 import styles from './FingerprintCandidates.module.css';
 
@@ -66,6 +67,13 @@ function FingerprintCandidateItem({
               submissions: candidate.submissions,
             })}
           </span>
+          {candidate.duration == null ? null : (
+            <span>
+              {translate('FingerprintDuration', {
+                duration: formatDurationSeconds(candidate.duration),
+              })}
+            </span>
+          )}
         </div>
       </div>
 
