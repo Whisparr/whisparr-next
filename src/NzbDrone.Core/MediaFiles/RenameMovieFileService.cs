@@ -160,7 +160,7 @@ namespace NzbDrone.Core.MediaFiles
             var stackedKeys = GetStackedKeys(files);
 
             var keepSuffix = _configService.AllowMultiFileMovies &&
-                             movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie;
+                             movie.MovieMetadata?.Value?.ItemType == ItemType.Movie;
 
             foreach (var file in files)
             {
