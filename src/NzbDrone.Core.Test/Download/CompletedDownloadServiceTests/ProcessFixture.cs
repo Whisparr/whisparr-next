@@ -231,6 +231,48 @@ namespace NzbDrone.Core.Test.Download.CompletedDownloadServiceTests
             AssertReadyToImport();
         }
 
+        private void GivenAmbiguousTitleMatch()
+        {
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie(It.IsAny<string>(), false))
+                  .Throws(new MultipleMoviesFoundException(new List<Movie> { new Movie(), new Movie() }, "multiple"));
+        }
+
+        [Test]
+        public void should_import_ambiguous_title_via_grab_history_when_matched_by_title()
+        {
+            GivenGrabbedWithMatchType(MovieMatchType.Title, ReleaseSourceType.Rss);
+            GivenAmbiguousTitleMatch();
+
+            Subject.Check(_trackedDownload);
+
+            AssertReadyToImport();
+        }
+
+        [TestCase(MovieMatchType.Id)]
+        [TestCase(MovieMatchType.FuzzyTitle)]
+        public void should_block_import_when_title_is_ambiguous_and_grab_match_was_weak(MovieMatchType matchType)
+        {
+            GivenGrabbedWithMatchType(matchType, ReleaseSourceType.Rss);
+            GivenAmbiguousTitleMatch();
+
+            Subject.Check(_trackedDownload);
+
+            _trackedDownload.State.Should().Be(TrackedDownloadState.ImportBlocked);
+        }
+
+        [Test]
+        public void should_block_import_when_title_is_ambiguous_and_no_grab_history_exists()
+        {
+            GivenNoGrabbedHistory();
+            GivenAmbiguousTitleMatch();
+            _trackedDownload.DownloadItem.Category = "whisparr";
+
+            Subject.Check(_trackedDownload);
+
+            _trackedDownload.State.Should().Be(TrackedDownloadState.ImportBlocked);
+        }
+
         private void AssertNotReadyToImport()
         {
             _trackedDownload.State.Should().NotBe(TrackedDownloadState.ImportPending);
