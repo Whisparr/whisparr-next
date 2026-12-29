@@ -37,6 +37,11 @@ const { useOptions, useOption, setOptions, setOption, setSort } =
           isVisible: false,
         },
         {
+          name: 'possibleDuplicate',
+          label: () => translate('PossibleDuplicate'),
+          isVisible: true,
+        },
+        {
           name: 'status',
           label: () => translate('Status'),
           isVisible: true,

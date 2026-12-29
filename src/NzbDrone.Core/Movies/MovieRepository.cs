@@ -63,6 +63,11 @@ namespace NzbDrone.Core.Movies
         List<MovieTitleMatch> GetMovieTitlesEndingWith(string lastWord);
         List<Movie> GetExisting(List<int> ids);
         MovieKeysetPage GetMoviesAfterId(int afterId, int limit);
+        void SavePossibleDuplicates(IList<Movie> movies);
+        List<Movie> GetMoviesNeedingPossibleDuplicatesCheck(DateTime staleBefore, int limit);
+        List<Movie> GetMoviesWithCachedPossibleDuplicates();
+        List<int> FindMissingMovieIdsBySceneIds(IReadOnlyCollection<string> sceneIds);
+        void ClearPossibleDuplicatesCheckedAt(IReadOnlyCollection<int> movieIds);
     }
 
     public class MovieRepository : BasicRepository<Movie>, IMovieRepository
@@ -666,6 +671,71 @@ namespace NzbDrone.Core.Movies
             SetFields(movies, m => m.MovieFileId);
         }
 
+        public void SavePossibleDuplicates(IList<Movie> movies)
+        {
+            SetFieldsWithoutEvents(movies, m => m.PossibleDuplicates, m => m.PossibleDuplicatesCheckedAt);
+        }
+
+        public List<Movie> GetMoviesNeedingPossibleDuplicatesCheck(DateTime staleBefore, int limit)
+        {
+            return Query(Builder()
+                .Where<Movie>(m => m.MovieFileId == 0 &&
+                                   m.Monitored &&
+                                   (m.PossibleDuplicatesCheckedAt == null || m.PossibleDuplicatesCheckedAt < staleBefore))
+                .OrderBy($"\"Movies\".\"Id\" ASC LIMIT {limit}"));
+        }
+
+        public List<Movie> GetMoviesWithCachedPossibleDuplicates()
+        {
+            return Query(Builder()
+                .Where<Movie>(m => m.MovieFileId == 0 && m.PossibleDuplicatesCheckedAt != null));
+        }
+
+        public List<int> FindMissingMovieIdsBySceneIds(IReadOnlyCollection<string> sceneIds)
+        {
+            if (sceneIds.Count == 0)
+            {
+                return new List<int>();
+            }
+
+            var parameters = new DynamicParameters();
+            var placeholders = new List<string>();
+
+            for (var i = 0; i < sceneIds.Count; i++)
+            {
+                parameters.Add($"id{i}", sceneIds.ElementAt(i).ToLowerInvariant());
+                placeholders.Add($"@id{i}");
+            }
+
+            var ids = string.Join(", ", placeholders);
+            var sql = "SELECT \"Movies\".\"Id\" FROM \"Movies\" " +
+                      "JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
+                      $"WHERE \"Movies\".\"MovieFileId\" = 0 AND " +
+                      $"(LOWER(\"MovieMetadata\".\"ForeignId\") IN ({ids}) OR LOWER(\"MovieMetadata\".\"TpdbId\") IN ({ids}))";
+
+            using var conn = _database.OpenConnection();
+
+            return conn.Query<int>(sql, parameters).ToList();
+        }
+
+        public void ClearPossibleDuplicatesCheckedAt(IReadOnlyCollection<int> movieIds)
+        {
+            if (movieIds.Count == 0)
+            {
+                return;
+            }
+
+            var movies = Get(movieIds).ToList();
+
+            foreach (var movie in movies)
+            {
+                movie.PossibleDuplicates = null;
+                movie.PossibleDuplicatesCheckedAt = null;
+            }
+
+            SetFieldsWithoutEvents(movies, m => m.PossibleDuplicates, m => m.PossibleDuplicatesCheckedAt);
+        }
+
         public List<Movie> SearchMovies(string cleanTitle, string foreignId)
         {
             var movieDictionary = new Dictionary<int, Movie>();
@@ -813,7 +883,9 @@ namespace NzbDrone.Core.Movies
             var columns = typeof(MovieFile).GetProperties()
                 .Where(x => x.IsMappableProperty() &&
                             !excluded.Contains(x.Name) &&
-                            x.Name != nameof(MovieFile.MediaInfo))
+                            x.Name != nameof(MovieFile.MediaInfo) &&
+                            x.Name != nameof(MovieFile.FingerprintCandidates) &&
+                            x.Name != nameof(MovieFile.FingerprintCandidatesCheckedAt))
                 .Select(x => x.Name)
 
                 // Dapper splits on the first "Id" column, so the file's must lead its segment.

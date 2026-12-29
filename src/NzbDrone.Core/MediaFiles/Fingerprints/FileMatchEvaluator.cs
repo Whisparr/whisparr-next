@@ -35,8 +35,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
         internal const int MaxPHashDistance = 8;
         internal const double MaxDurationDifferenceSeconds = 5;
         internal const int MaxRemoteLookups = 5;
-
-        private const string OsHash = "OSHASH";
+        internal const string OsHashAlgorithm = "OSHASH";
 
         private readonly IMovieService _movieService;
         private readonly IProvideMovieInfo _movieInfo;
@@ -194,7 +193,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                    (!string.IsNullOrEmpty(movie.TpdbId) && string.Equals(sceneId, movie.TpdbId, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static List<FingerprintCandidateResult> UsableCandidates(FingerprintLookupResult lookup)
+        internal static List<FingerprintCandidateResult> UsableCandidates(FingerprintLookupResult lookup)
         {
             if (lookup == null || lookup.Status != FingerprintLookupStatus.Matched || lookup.Candidates == null)
             {
@@ -207,9 +206,9 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                 .ToList();
         }
 
-        private static bool IsOsHash(FingerprintCandidateResult candidate)
+        internal static bool IsOsHash(FingerprintCandidateResult candidate)
         {
-            return string.Equals(candidate.Algorithm, OsHash, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(candidate.Algorithm, OsHashAlgorithm, StringComparison.OrdinalIgnoreCase);
         }
 
         private List<FingerprintCandidate> Build(List<FingerprintCandidateResult> usable, Dictionary<string, Movie> library)

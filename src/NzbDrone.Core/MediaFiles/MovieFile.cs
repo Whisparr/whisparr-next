@@ -4,6 +4,7 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles.MediaInfo;
+using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Qualities;
@@ -31,6 +32,10 @@ namespace NzbDrone.Core.MediaFiles
         public DateTime? PHashAttemptedAt { get; set; }
         public DateTime? HashedFileModifiedAt { get; set; }
         public MatchTier MatchTier { get; set; }
+
+        // Local reverse index: fingerprint -> scene ids associated with this file's hash.
+        public List<FingerprintCandidateResult> FingerprintCandidates { get; set; }
+        public DateTime? FingerprintCandidatesCheckedAt { get; set; }
 
         public override string ToString()
         {

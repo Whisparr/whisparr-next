@@ -18,6 +18,7 @@ namespace NzbDrone.Core.RootFolders
         void SaveOsHashes(IList<ImportFile> importFiles);
         void SavePHashes(IList<ImportFile> importFiles);
         List<ImportFile> GetFilesNeedingCandidates(int afterId, int limit);
+        List<ImportFile> GetFilesWithCandidates();
         void SaveCandidates(IList<ImportFile> importFiles);
         void SaveDismissed(IList<ImportFile> importFiles);
         void SaveTopMatch(IList<ImportFile> importFiles);
@@ -93,6 +94,12 @@ namespace NzbDrone.Core.RootFolders
             return Query(Builder()
                 .Where<ImportFile>(x => x.OsHash != null && x.CandidatesCheckedAt == null && x.Id > afterId)
                 .OrderBy($"\"ImportFiles\".\"Id\" ASC LIMIT {limit}"));
+        }
+
+        public List<ImportFile> GetFilesWithCandidates()
+        {
+            return Query(Builder()
+                .Where<ImportFile>(x => x.Candidates != null && x.CandidatesCheckedAt != null));
         }
 
         public List<ImportFile> GetFilesNeedingPHash(int afterId, int limit)

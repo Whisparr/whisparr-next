@@ -159,6 +159,7 @@ namespace Whisparr.Api.V5.Movies
                 PerformerNames = model.MovieMetadata.Value.PerformerNames,
                 ItemType = model.MovieMetadata.Value.ItemType,
                 LastSearchTime = model.LastSearchTime,
+                PossibleDuplicatesCheckedAt = model.PossibleDuplicatesCheckedAt,
                 Collection = collection,
             };
         }
@@ -231,6 +232,8 @@ namespace Whisparr.Api.V5.Movies
         public List<string> PerformerNames { get; set; }
         public ItemType ItemType { get; set; }
         public DateTime? LastSearchTime { get; set; }
+        public List<PossibleDuplicateResource> PossibleDuplicates { get; set; }
+        public DateTime? PossibleDuplicatesCheckedAt { get; set; }
         public MovieStatisticsResource Statistics { get; set; }
 
         // Hiding this so people don't think its usable (only used to set the initial state)

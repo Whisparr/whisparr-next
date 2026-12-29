@@ -30,6 +30,7 @@ using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.MediaFiles.LostFiles;
 using NzbDrone.Core.Messaging.Commands;
+using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.AlternativeTitles;
 using NzbDrone.Core.Movies.Collections;
@@ -251,6 +252,8 @@ namespace NzbDrone.Core.Datastore
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<Ratings>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<Credit>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<FingerprintCandidate>>());
+            SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<FingerprintCandidateResult>>());
+            SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<PossibleDuplicateMatch>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<UnmappedFileMatch>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<HashSet<int>>());
             SqlMapper.AddTypeHandler(new OsPathConverter());

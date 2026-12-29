@@ -2,6 +2,7 @@ import ModelBase from 'App/ModelBase';
 import Language from 'Language/Language';
 import { MovieFile } from 'MovieFile/MovieFile';
 import MovieCredit from 'typings/MovieCredit';
+import PossibleDuplicate from 'typings/PossibleDuplicate';
 
 // The shape an import list's `monitor` takes. `MovieAddOptions` used to claim
 // it too -- see the note there.
@@ -89,6 +90,8 @@ interface Movie extends ModelBase {
   isAvailable: boolean;
   isSaving?: boolean;
   lastSearchTime?: string;
+  possibleDuplicates?: PossibleDuplicate[];
+  possibleDuplicatesCheckedAt?: string;
   monitored: boolean;
   downloadCovers: boolean;
   visibility: MovieVisibility;

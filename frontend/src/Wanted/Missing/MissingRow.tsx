@@ -7,7 +7,9 @@ import TableRow from 'Components/Table/TableRow';
 import MovieSearchCell from 'Movie/MovieSearchCell';
 import MovieStatus from 'Movie/MovieStatus';
 import MovieTitleLink from 'Movie/MovieTitleLink';
+import PossibleDuplicate from 'typings/PossibleDuplicate';
 import { SelectStateInputProps } from 'typings/props';
+import PossibleDuplicateLink from './PossibleDuplicateLink';
 import styles from './MissingRow.module.css';
 
 interface MissingRowProps {
@@ -22,6 +24,7 @@ interface MissingRowProps {
   titleSlug: string;
   year: number;
   releaseDate?: string;
+  possibleDuplicates?: PossibleDuplicate[];
   isSelected?: boolean;
   columns: Column[];
   onSelectedChange: (options: SelectStateInputProps) => void;
@@ -31,6 +34,7 @@ function MissingRow({
   id,
   movieFileId,
   releaseDate,
+  possibleDuplicates,
   lastSearchTime,
   title,
   titleSlug,
@@ -87,6 +91,17 @@ function MissingRow({
               date={lastSearchTime}
               includeSeconds={true}
             />
+          );
+        }
+
+        if (name === 'possibleDuplicate') {
+          return (
+            <TableRowCell key={name}>
+              <PossibleDuplicateLink
+                movieId={id}
+                duplicates={possibleDuplicates ?? []}
+              />
+            </TableRowCell>
           );
         }
 

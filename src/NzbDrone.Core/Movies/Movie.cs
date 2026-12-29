@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.Profiles.Qualities;
 
 namespace NzbDrone.Core.Movies
@@ -43,6 +44,8 @@ namespace NzbDrone.Core.Movies
         public DateTime? LastSearchTime { get; set; }
         public MovieFile MovieFile { get; set; }
         public int MovieFileId { get; set; }
+        public List<PossibleDuplicateMatch> PossibleDuplicates { get; set; }
+        public DateTime? PossibleDuplicatesCheckedAt { get; set; }
 
         public bool HasFile => MovieFileId > 0;
 

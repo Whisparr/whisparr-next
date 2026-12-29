@@ -18,6 +18,10 @@ namespace NzbDrone.Core.MediaFiles
         void SaveOsHashes(IList<MovieFile> movieFiles);
         void SavePHashes(IList<MovieFile> movieFiles);
         void SaveMatchTiers(IList<MovieFile> movieFiles);
+        List<MovieFile> GetFilesNeedingFingerprintCandidates(int afterId, int limit);
+        List<MovieFile> GetFilesWithFingerprintCandidates();
+        void SaveFingerprintCandidates(IList<MovieFile> movieFiles);
+        void ClearFingerprintCandidates(IReadOnlyCollection<int> movieFileIds);
         List<MovieFile> GetAllFiles();
         List<MovieFile> GetUnmappedFiles();
         void DeleteForMovies(List<int> movieIds);
@@ -77,6 +81,43 @@ namespace NzbDrone.Core.MediaFiles
         public void SaveMatchTiers(IList<MovieFile> movieFiles)
         {
             SetFieldsWithoutEvents(movieFiles, f => f.MatchTier);
+        }
+
+        public List<MovieFile> GetFilesNeedingFingerprintCandidates(int afterId, int limit)
+        {
+            return Query(Builder()
+                .Where<MovieFile>(x => x.FingerprintCandidatesCheckedAt == null &&
+                                      x.Id > afterId &&
+                                      (x.OsHash != null || x.PHash != null))
+                .OrderBy($"\"MovieFiles\".\"Id\" ASC LIMIT {limit}"));
+        }
+
+        public List<MovieFile> GetFilesWithFingerprintCandidates()
+        {
+            return Query(x => x.FingerprintCandidates != null);
+        }
+
+        public void SaveFingerprintCandidates(IList<MovieFile> movieFiles)
+        {
+            SetFieldsWithoutEvents(movieFiles, f => f.FingerprintCandidates, f => f.FingerprintCandidatesCheckedAt);
+        }
+
+        public void ClearFingerprintCandidates(IReadOnlyCollection<int> movieFileIds)
+        {
+            if (movieFileIds.Count == 0)
+            {
+                return;
+            }
+
+            var files = Get(movieFileIds).ToList();
+
+            foreach (var file in files)
+            {
+                file.FingerprintCandidates = null;
+                file.FingerprintCandidatesCheckedAt = null;
+            }
+
+            SetFieldsWithoutEvents(files, f => f.FingerprintCandidates, f => f.FingerprintCandidatesCheckedAt);
         }
 
         public List<MovieFile> GetAllFiles()

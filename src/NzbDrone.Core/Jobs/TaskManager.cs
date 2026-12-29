@@ -333,6 +333,7 @@ namespace NzbDrone.Core.Jobs
                     Default(typeof(ImportListSyncCommand).FullName, 5),
                     Default(typeof(GenerateOsHashesCommand).FullName, 30),
                     Default(typeof(GenerateVideoHashesCommand).FullName, 60),
+                    Default(typeof(CheckPossibleDuplicatesCommand).FullName, 60),
                     Default(typeof(RefreshMonitoredDownloadsCommand).FullName, GetRefreshMonitoredInterval(), CommandPriority.High)
                 };
         }

@@ -1,0 +1,77 @@
+.anchor {
+  display: inline-flex;
+  align-items: center;
+
+  color: var(--warningColor);
+  white-space: nowrap;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.content {
+  max-width: 90vw;
+  width: 620px;
+}
+
+.helpText {
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.entry {
+  padding: 10px 0;
+  border-top: 1px solid var(--borderColor);
+}
+
+.entry:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.comparison {
+  display: grid;
+  align-items: baseline;
+  font-size: 12px;
+  grid-template-columns: 120px 1fr 1fr;
+  gap: 4px 10px;
+}
+
+.header {
+  font-weight: bold;
+}
+
+.field {
+  color: var(--darkGray);
+}
+
+.value {
+  overflow-wrap: anywhere;
+}
+
+.titleLink {
+  color: var(--linkColor);
+  cursor: pointer;
+}
+
+.titleLink:hover {
+  text-decoration: underline;
+}
+
+.evidence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+
+  margin-top: 8px;
+  color: var(--darkGray);
+  font-size: 11px;
+  gap: 8px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  margin-top: 10px;
+}

@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { queryClient } from 'App/queryClient';
 import * as commandNames from 'Commands/commandNames';
 import { useCommandExecuting, useExecuteCommand } from 'Commands/useCommands';
 import Alert from 'Components/Alert';
@@ -17,6 +18,7 @@ import TableOptionsModalWrapper from 'Components/Table/TableOptions/TableOptions
 import TablePager from 'Components/Table/TablePager';
 import { Filter as AppStateFilter } from 'Filters/Filter';
 import { useCustomFiltersList } from 'Filters/useCustomFilters';
+import useApiMutation from 'Helpers/Hooks/useApiMutation';
 import useSelectState from 'Helpers/Hooks/useSelectState';
 import { align, icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
@@ -61,6 +63,17 @@ function Missing() {
 
   const { toggleMoviesMonitored, isToggling } =
     useToggleMoviesMonitored('/wanted/missing');
+
+  const { mutate: checkPossibleDuplicates, isPending: isCheckingDuplicates } =
+    useApiMutation<unknown, { movieIds: number[] }>({
+      method: 'POST',
+      path: '/wanted/missing/possible-duplicates/check',
+      mutationOptions: {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: ['/wanted/missing'] });
+        },
+      },
+    });
 
   const isSearchingForAllMovies = useCommandExecuting(
     commandNames.MISSING_MOVIES_SEARCH
@@ -143,6 +156,10 @@ function Missing() {
     });
   }, [isShowingMonitored, selectedIds, toggleMoviesMonitored]);
 
+  const handleCheckPossibleDuplicatesPress = useCallback(() => {
+    checkPossibleDuplicates({ movieIds: selectedIds });
+  }, [checkPossibleDuplicates, selectedIds]);
+
   const handleInteractiveImportPress = useCallback(() => {
     setIsInteractiveImportModalOpen(true);
   }, []);
@@ -223,6 +240,18 @@ function Missing() {
             isDisabled={!itemsSelected}
             isSpinning={isToggling}
             onPress={handleToggleSelectedPress}
+          />
+
+          <PageToolbarSeparator />
+
+          <PageToolbarSeparator />
+
+          <PageToolbarButton
+            label={translate('CheckPossibleDuplicates')}
+            iconName={icons.WARNING}
+            isDisabled={!itemsSelected || isCheckingDuplicates}
+            isSpinning={isCheckingDuplicates}
+            onPress={handleCheckPossibleDuplicatesPress}
           />
 
           <PageToolbarSeparator />
