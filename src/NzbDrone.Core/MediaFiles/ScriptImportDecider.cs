@@ -70,9 +70,13 @@ namespace NzbDrone.Core.MediaFiles
 
                     mediaFile = match.Groups["fileName"].Value;
 
-                    if (!MediaFileExtensions.Extensions.Contains(Path.GetExtension(mediaFile)))
+                    if (!MediaFileExtensions.Extensions.Contains(FileExtensions.GetEffectiveExtension(mediaFile)))
                     {
                         throw new ScriptImportException("Script output contains invalid media file: {0}", mediaFile);
+                    }
+                    else if (ImportFileSafety.Check(_diskProvider, mediaFile) is { } rejection)
+                    {
+                        throw new ScriptImportException("Script output contains unsafe media file: {0} ({1})", mediaFile, rejection.Message);
                     }
                     else if (!_diskProvider.FileExists(mediaFile))
                     {
@@ -86,6 +90,11 @@ namespace NzbDrone.Core.MediaFiles
                     if (!_diskProvider.FileExists(fileName))
                     {
                         _logger.Warn("Script output contains non-existent possible extra file: {0}", fileName);
+                    }
+                    else if (ImportFileSafety.Check(_diskProvider, fileName) is { } rejection)
+                    {
+                        _logger.Warn("Script output contains unsafe possible extra file: {0} ({1})", fileName, rejection.Message);
+                        continue;
                     }
 
                     possibleExtraFiles.Add(fileName);

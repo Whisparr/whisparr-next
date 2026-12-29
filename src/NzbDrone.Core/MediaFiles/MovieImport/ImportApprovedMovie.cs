@@ -84,9 +84,25 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             }
         }
 
+        private static ImportDecision ValidateDecision(ImportDecision decision, IDiskProvider diskProvider)
+        {
+            if (!decision.Approved)
+            {
+                return decision;
+            }
+
+            // Final gate for every import path (automatic, manual, script and API-driven):
+            // never move a file into the library if its name or contents are not media.
+            var rejection = ImportFileSafety.Check(diskProvider, decision.LocalMovie.Path);
+
+            return rejection == null ? decision : new ImportDecision(decision.LocalMovie, rejection);
+        }
+
         public List<ImportResult> Import(List<ImportDecision> decisions, bool newDownload, DownloadClientItem downloadClientItem = null, ImportMode importMode = ImportMode.Auto)
         {
             _logger.Debug("Decisions: {0}", decisions.Count);
+
+            decisions = decisions.Select(d => ValidateDecision(d, _diskProvider)).ToList();
 
             // I added a null op for the rare case that the quality is null. TODO: find out why that would even happen in the first place.
             var qualifiedImports = decisions

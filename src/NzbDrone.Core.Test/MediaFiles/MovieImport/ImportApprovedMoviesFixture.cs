@@ -129,6 +129,43 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
         }
 
         [Test]
+        public void should_reject_approved_decision_when_file_contains_executable_content()
+        {
+            GivenExistingFileOnDisk();
+
+            var contentPath = GetTempFilePath();
+            File.WriteAllBytes(contentPath, new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.OpenReadStream(It.IsAny<string>()))
+                  .Returns(() => File.OpenRead(contentPath));
+
+            var result = Subject.Import(_approvedDecisions, false);
+
+            result.Should().ContainSingle();
+            result[0].Result.Should().Be(ImportResultType.Rejected);
+            result[0].ImportDecision.Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.DangerousFile);
+            Mocker.GetMock<IUpgradeMediaFiles>()
+                  .Verify(v => v.UpgradeMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
+        }
+
+        [Test]
+        public void should_reject_approved_decision_when_extension_is_dangerous()
+        {
+            GivenExistingFileOnDisk();
+
+            _approvedDecisions[0].LocalMovie.Path = Path.Combine(_approvedDecisions[0].LocalMovie.Movie.Path, "30 Rock - S01E01 - Pilot.mkv.exe");
+
+            var result = Subject.Import(_approvedDecisions, false);
+
+            result.Should().ContainSingle();
+            result[0].Result.Should().Be(ImportResultType.Rejected);
+            result[0].ImportDecision.Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.ExecutableFile);
+            Mocker.GetMock<IUpgradeMediaFiles>()
+                  .Verify(v => v.UpgradeMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
+        }
+
+        [Test]
         public void should_only_import_each_movie_once()
         {
             GivenExistingFileOnDisk();

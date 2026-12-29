@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -281,8 +280,12 @@ namespace NzbDrone.Core.Download
             }
             catch (Exception ex)
             {
-                _logger.Warn(ex, "Unable to parse file list from torrent for '{0}', skipping file extension check", remoteMovie.Release.Title);
-                return;
+                var rejection = $"Caution:{Environment.NewLine}Unable to verify the file list in the torrent before grabbing";
+
+                _logger.Warn(ex, "Unable to parse file list from torrent for '{0}', rejecting release", remoteMovie.Release.Title.ForLog());
+                _blocklistService.Block(remoteMovie, rejection);
+
+                throw new ReleaseBlockedException(remoteMovie.Release, rejection);
             }
 
             ValidateFileNames(remoteMovie, fileNames, failDownloads);
@@ -292,10 +295,11 @@ namespace NzbDrone.Core.Download
         {
             var dangerousExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var executableExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var archiveExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var fileName in fileNames)
             {
-                var extension = Path.GetExtension(fileName);
+                var extension = FileExtensions.GetEffectiveExtension(fileName);
 
                 if (extension.IsNullOrWhiteSpace())
                 {
@@ -303,14 +307,19 @@ namespace NzbDrone.Core.Download
                 }
 
                 if (failDownloads.Contains(FailDownloads.PotentiallyDangerous) &&
-                    FileExtensions.DangerousExtensions.Contains(extension))
+                    FileExtensions.IsDangerousFile(fileName))
                 {
                     dangerousExtensions.Add(extension);
                 }
                 else if (failDownloads.Contains(FailDownloads.Executables) &&
-                    FileExtensions.ExecutableExtensions.Contains(extension))
+                    FileExtensions.IsExecutableFile(fileName))
                 {
                     executableExtensions.Add(extension);
+                }
+                else if (failDownloads.Contains(FailDownloads.Archives) &&
+                    FileExtensions.IsArchiveFile(fileName))
+                {
+                    archiveExtensions.Add(extension);
                 }
             }
 
@@ -326,6 +335,11 @@ namespace NzbDrone.Core.Download
                 rejections.Add($"Found executables with extensions: {string.Join(", ", executableExtensions)}");
             }
 
+            if (archiveExtensions.Any())
+            {
+                rejections.Add($"Found archive files with extensions: {string.Join(", ", archiveExtensions)}");
+            }
+
             if (rejections.Count == 0)
             {
                 return;
@@ -333,7 +347,7 @@ namespace NzbDrone.Core.Download
 
             var rejection = $"Caution:{Environment.NewLine}{string.Join(Environment.NewLine, rejections)}";
 
-            _logger.Warn("Torrent for '{0}' rejected: {1}. Blocklisting release.", remoteMovie.Release.Title, rejection);
+            _logger.Warn("Torrent for '{0}' rejected: {1}. Blocklisting release.", remoteMovie.Release.Title.ForLog(), rejection.ForLog());
             _blocklistService.Block(remoteMovie, rejection);
 
             throw new ReleaseBlockedException(remoteMovie.Release, rejection);
