@@ -213,6 +213,19 @@ export const MANAGE = fasListCheck;
 export const MEDIA_INFO = farFileInvoice;
 export const MISSING = fasExclamationTriangle;
 export const MONITORED = fasBookmark;
+export const NETWORK = fasBroadcastTower;
+export const NAVBAR_COLLAPSE = fasBars;
+export const NOT_AIRED = farClock;
+export const NSFW = fasEye;
+export const ORGANIZE = fasSitemap;
+export const OVERFLOW = fasEllipsisH;
+export const OVERVIEW = fasThList;
+export const PAGE_FIRST = fasFastBackward;
+export const PAGE_PREVIOUS = fasBackward;
+export const PAGE_NEXT = fasForward;
+export const PAGE_LAST = fasFastForward;
+export const PARENT = fasLevelUpAlt;
+export const PARSE = fasCalculator;
 
 // Regular bookmark outline plus the left half of the solid bookmark filled.
 // The fill subpath has the same winding as the outline's outer subpath so the
@@ -229,19 +242,6 @@ export const PARTIALLY_MONITORED: IconDefinition = {
       'M192 421.3L48.4 507.4C38.5 513.3 26.2 513.4 16.2 507.8C6.2 502.2 0 491.5 0 480L0 64C0 28.7 28.7 0 64 0L192 0z',
   ],
 };
-export const NETWORK = fasBroadcastTower;
-export const NAVBAR_COLLAPSE = fasBars;
-export const NOT_AIRED = farClock;
-export const NSFW = fasEye;
-export const ORGANIZE = fasSitemap;
-export const OVERFLOW = fasEllipsisH;
-export const OVERVIEW = fasThList;
-export const PAGE_FIRST = fasFastBackward;
-export const PAGE_PREVIOUS = fasBackward;
-export const PAGE_NEXT = fasForward;
-export const PAGE_LAST = fasFastForward;
-export const PARENT = fasLevelUpAlt;
-export const PARSE = fasCalculator;
 export const PAUSED = fasPause;
 export const PENDING = farClock;
 export const PERFORMER = fasVenusMars;

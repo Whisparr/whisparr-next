@@ -43,7 +43,7 @@ function getTooltip(
   if (isDisabled)
     return 'Cannot toggle monitored state when movie is unmonitored';
 
-  if (partiallyMonitored) {
+  if (partiallyMonitored && !type) {
     return translate('TogglePartiallyMonitoredToMonitored');
   }
 

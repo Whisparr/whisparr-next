@@ -32,16 +32,23 @@ test('file availability does not affect the monitoring state', () => {
     { monitored: false, sizeOnDisk: 200, movieFileId: 2 },
   ];
 
-  assert.equal(getYearMonitoringStatus(worksWithFiles).state, 'partial');
-  assert.equal(
+  const expected = {
+    state: 'partial',
+    monitoredCount: 1,
+    totalCount: 2,
+    tooltipKey: 'YearMonitorClickToMonitorAll',
+  };
+
+  assert.deepEqual(getYearMonitoringStatus(worksWithFiles), expected);
+  assert.deepEqual(
     getYearMonitoringStatus(
       worksWithFiles.map((work) => ({
         ...work,
         sizeOnDisk: 0,
         movieFileId: null,
       }))
-    ).state,
-    'partial'
+    ),
+    expected
   );
 });
 
