@@ -34,7 +34,6 @@ export function getToggledMonitored(value: MonitorTogglePressValue) {
 
 function getTooltip(
   monitored: boolean,
-  partiallyMonitored: boolean,
   type?: string,
   isDisabled?: boolean,
   tooltip?: string
@@ -42,10 +41,6 @@ function getTooltip(
   if (tooltip) return tooltip;
   if (isDisabled)
     return 'Cannot toggle monitored state when movie is unmonitored';
-
-  if (partiallyMonitored && !type) {
-    return translate('TogglePartiallyMonitoredToMonitored');
-  }
 
   if (monitored) {
     const monitoredLabels: Record<string, string> = {
@@ -123,9 +118,8 @@ function MonitorToggleButton(props: Readonly<MonitorToggleButtonProps>) {
   }
 
   const title = useMemo(
-    () =>
-      getTooltip(monitoredValue, partiallyMonitored, type, isDisabled, tooltip),
-    [monitoredValue, partiallyMonitored, type, isDisabled, tooltip]
+    () => getTooltip(monitoredValue, type, isDisabled, tooltip),
+    [monitoredValue, type, isDisabled, tooltip]
   );
 
   const handlePress = useCallback(
