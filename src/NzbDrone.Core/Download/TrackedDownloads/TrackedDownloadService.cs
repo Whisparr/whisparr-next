@@ -127,15 +127,24 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                     trackedDownload.State = state;
                 }
 
+                MultipleMoviesFoundException ambiguousTitleException = null;
                 var parsedMovieInfo = Parser.Parser.ParseMovieTitle(trackedDownload.DownloadItem.Title);
 
                 if (parsedMovieInfo != null)
                 {
-                    trackedDownload.RemoteMovie = downloadHistory is { EventType: DownloadHistoryEventType.DownloadImported }
-                        ? _parsingService.Map(parsedMovieInfo, downloadHistory.MovieId)
-                        : _parsingService.Map(parsedMovieInfo, "", 0, null);
+                    try
+                    {
+                        trackedDownload.RemoteMovie = downloadHistory is { EventType: DownloadHistoryEventType.DownloadImported }
+                            ? _parsingService.Map(parsedMovieInfo, downloadHistory.MovieId)
+                            : _parsingService.Map(parsedMovieInfo, "", 0, null);
 
-                    _aggregationService.Augment(trackedDownload.RemoteMovie);
+                        _aggregationService.Augment(trackedDownload.RemoteMovie);
+                    }
+                    catch (MultipleMoviesFoundException e)
+                    {
+                        // Let the grab-history fallback below resolve the exact movie before warning about ambiguity.
+                        ambiguousTitleException = e;
+                    }
                 }
 
                 var historyItems = _historyService.FindByDownloadId(downloadItem.DownloadId)
@@ -179,6 +188,11 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                             trackedDownload.RemoteMovie.Release.IndexerId = downloadHistory.IndexerId;
                         }
                     }
+                }
+
+                if (trackedDownload.RemoteMovie?.Movie == null && ambiguousTitleException != null)
+                {
+                    throw ambiguousTitleException;
                 }
 
                 // Calculate custom formats

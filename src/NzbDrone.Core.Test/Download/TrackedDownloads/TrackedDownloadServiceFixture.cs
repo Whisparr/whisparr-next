@@ -81,6 +81,65 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
         }
 
         [Test]
+        public void should_resolve_ambiguous_download_title_from_grab_history()
+        {
+            Mocker.GetMock<IHistoryService>()
+                  .Setup(s => s.FindByDownloadId("35238"))
+                  .Returns(new List<MovieHistory>
+                  {
+                      new MovieHistory
+                      {
+                          DownloadId = "35238",
+                          SourceTitle = "A Movie 1998",
+                          MovieId = 3,
+                          EventType = MovieHistoryEventType.Grabbed
+                      }
+                  });
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.Map(It.IsAny<ParsedMovieInfo>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Throws(new MultipleMoviesFoundException(new List<Movie> { new Movie { Id = 1 }, new Movie { Id = 3 } }, "multiple"));
+
+            var remoteMovie = new RemoteMovie
+            {
+                Movie = new Movie { Id = 3 },
+                ParsedMovieInfo = new ParsedMovieInfo
+                {
+                    MovieTitles = new List<string> { "A Movie" },
+                    Year = 1998
+                }
+            };
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.Map(It.IsAny<ParsedMovieInfo>(), 3))
+                  .Returns(remoteMovie);
+
+            var trackedDownload = Subject.TrackDownload(GivenClient(), GivenItem("35238"));
+
+            trackedDownload.RemoteMovie.Should().NotBeNull();
+            trackedDownload.RemoteMovie.Movie.Id.Should().Be(3);
+            trackedDownload.StatusMessages.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_warn_with_candidate_movies_when_title_is_ambiguous_and_grab_history_cannot_resolve_it()
+        {
+            Mocker.GetMock<IHistoryService>()
+                  .Setup(s => s.FindByDownloadId(It.IsAny<string>()))
+                  .Returns(new List<MovieHistory>());
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.Map(It.IsAny<ParsedMovieInfo>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Throws(new MultipleMoviesFoundException(new List<Movie> { new Movie { Id = 1, Title = "A Movie", Year = 1998 }, new Movie { Id = 3, Title = "A Movie", Year = 2001 } }, "multiple"));
+
+            var trackedDownload = Subject.TrackDownload(GivenClient(), GivenItem("12345"));
+
+            trackedDownload.RemoteMovie.Should().BeNull();
+            trackedDownload.Status.Should().Be(TrackedDownloadStatus.Warning);
+            trackedDownload.StatusMessages.Should().ContainSingle(m => m.Messages.Contains("Unable to import automatically, found multiple movies: A Movie (1998), A Movie (2001)"));
+        }
+
+        [Test]
         public void should_unmap_tracked_download_if_movie_deleted()
         {
             GivenDownloadHistory();

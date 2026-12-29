@@ -271,6 +271,21 @@ namespace NzbDrone.Core.Test.Download.CompletedDownloadServiceTests
             Subject.Check(_trackedDownload);
 
             _trackedDownload.State.Should().Be(TrackedDownloadState.ImportBlocked);
+            _trackedDownload.StatusMessages.Should().ContainSingle(m => m.Messages.Contains("Found multiple movies for this title, automatic import is not possible. Manual Import required."));
+        }
+
+        [Test]
+        public void should_preserve_candidate_warning_when_title_is_ambiguous_and_no_grab_history_exists()
+        {
+            GivenNoGrabbedHistory();
+            GivenAmbiguousTitleMatch();
+            _trackedDownload.DownloadItem.Category = "whisparr";
+            _trackedDownload.Warn("Unable to import automatically, found multiple movies: {0}", "A, B");
+
+            Subject.Check(_trackedDownload);
+
+            _trackedDownload.State.Should().Be(TrackedDownloadState.ImportBlocked);
+            _trackedDownload.StatusMessages.Should().ContainSingle(m => m.Messages.Contains("Unable to import automatically, found multiple movies: A, B"));
         }
 
         private void AssertNotReadyToImport()

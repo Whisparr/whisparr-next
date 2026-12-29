@@ -92,6 +92,7 @@ namespace NzbDrone.Core.Download
                 return;
             }
 
+            var ambiguousTitle = false;
             Movie movie;
             try
             {
@@ -102,11 +103,19 @@ namespace NzbDrone.Core.Download
                 // Several library entries share this exact title (e.g. duplicate releases across years or studios).
                 // Fall back to grab history, which identifies the movie this release was actually grabbed for.
                 movie = null;
+                ambiguousTitle = true;
             }
 
             if (movie == null && historyItem == null)
             {
-                trackedDownload.Warn("Movie title mismatch, automatic import is not possible. Manual Import required.");
+                // TrackDownload already reports the candidate movies for an ambiguous title; don't replace it.
+                if (!ambiguousTitle || trackedDownload.StatusMessages.Empty())
+                {
+                    trackedDownload.Warn(ambiguousTitle
+                            ? "Found multiple movies for this title, automatic import is not possible. Manual Import required."
+                            : "Movie title mismatch, automatic import is not possible. Manual Import required.");
+                }
+
                 SetStateToImportBlocked(trackedDownload);
 
                 return;
