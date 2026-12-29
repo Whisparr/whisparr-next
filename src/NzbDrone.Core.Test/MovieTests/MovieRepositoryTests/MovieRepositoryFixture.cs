@@ -762,5 +762,95 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             metadata.SortTitle = sortTitle;
             Db.Update(metadata);
         }
+
+        private Movie GivenMissingMovie(string foreignId, string tpdbId = null, bool monitored = true, DateTime? checkedAt = null)
+        {
+            if (!_profileRepository.All().Any())
+            {
+                _profileRepository.Insert(new QualityProfile
+                {
+                    Items = Qualities.QualityFixture.GetDefaultQualities(Quality.Bluray1080p),
+                    FormatItems = CustomFormatsTestHelpers.GetDefaultFormatItems(),
+                    MinFormatScore = 0,
+                    Cutoff = Quality.Bluray1080p.Id,
+                    Name = "TestProfile"
+                });
+            }
+
+            var metadata = Db.Insert(Builder<MovieMetadata>.CreateNew()
+                .With(m => m.Id = 0)
+                .With(m => m.ForeignId = foreignId)
+                .With(m => m.TpdbId = tpdbId)
+                .With(m => m.Title = foreignId)
+                .BuildNew());
+
+            return Subject.Insert(Builder<Movie>.CreateNew()
+                .With(m => m.Id = 0)
+                .With(m => m.MovieMetadataId = metadata.Id)
+                .With(m => m.MovieFileId = 0)
+                .With(m => m.Monitored = monitored)
+                .With(m => m.PossibleDuplicatesCheckedAt = checkedAt)
+                .BuildNew());
+        }
+
+        [Test]
+        public void should_find_missing_movie_ids_by_scene_id_case_insensitively()
+        {
+            var matchByForeign = GivenMissingMovie("Scene-B");
+            var matchByTpdb = GivenMissingMovie("other-foreign", "ABC-123");
+            var withFile = GivenMissingMovie("other-2");
+            var file = Db.Insert(Builder<MovieFile>.CreateNew()
+                .With(f => f.Id = 0)
+                .With(f => f.MovieId = withFile.Id)
+                .With(f => f.Quality = new QualityModel())
+                .With(f => f.Languages = new List<Language> { Language.English })
+                .BuildNew());
+            withFile.MovieFileId = file.Id;
+            Subject.Update(withFile);
+
+            var ids = Subject.FindMissingMovieIdsBySceneIds(new[] { "scene-b", "abc-123" });
+
+            ids.Should().BeEquivalentTo(new[] { matchByForeign.Id, matchByTpdb.Id });
+        }
+
+        [Test]
+        public void should_round_trip_possible_duplicates_and_clear_checked_at()
+        {
+            var movie = GivenMissingMovie("scene-b");
+
+            movie.PossibleDuplicates = new List<NzbDrone.Core.MediaFiles.Fingerprints.PossibleDuplicateMatch>
+            {
+                new() { LibraryMovieId = 1, MovieFileId = 10, Algorithm = "OSHASH", Distance = 0, Submissions = 3 }
+            };
+            movie.PossibleDuplicatesCheckedAt = DateTime.UtcNow;
+            Subject.SavePossibleDuplicates(new List<Movie> { movie });
+
+            var stored = Subject.Get(movie.Id);
+            stored.PossibleDuplicates.Should().ContainSingle(d => d.LibraryMovieId == 1 && d.MovieFileId == 10);
+            stored.PossibleDuplicatesCheckedAt.Should().NotBeNull();
+            Subject.GetMoviesWithCachedPossibleDuplicates().Should().ContainSingle(m => m.Id == movie.Id);
+            Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddMinutes(-1), 100).Should().BeEmpty();
+
+            Subject.ClearPossibleDuplicatesCheckedAt(new[] { movie.Id });
+
+            stored = Subject.Get(movie.Id);
+            stored.PossibleDuplicates.Should().BeNull();
+            stored.PossibleDuplicatesCheckedAt.Should().BeNull();
+            Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddDays(1), 100).Should().ContainSingle(m => m.Id == movie.Id);
+        }
+
+        [Test]
+        public void should_queue_only_monitored_missing_movies_needing_a_duplicate_check()
+        {
+            var neverChecked = GivenMissingMovie("scene-unchecked");
+            var stale = GivenMissingMovie("scene-stale", checkedAt: DateTime.UtcNow.AddDays(-10));
+            GivenMissingMovie("scene-fresh", checkedAt: DateTime.UtcNow);
+            GivenMissingMovie("scene-unmonitored", monitored: false);
+
+            var queued = Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddDays(-7), 100);
+
+            queued.Select(m => m.Id).Should().BeEquivalentTo(new[] { neverChecked.Id, stale.Id });
+            Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddDays(-7), 1).Should().HaveCount(1);
+        }
     }
 }

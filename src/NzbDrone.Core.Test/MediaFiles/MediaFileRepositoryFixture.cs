@@ -6,6 +6,7 @@ using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Test.Framework;
@@ -287,6 +288,86 @@ namespace NzbDrone.Core.Test.MediaFiles
 
             Subject.FindByFullPath(@"C:\media\Studio\other.mp4".AsOsAgnostic()).Should().BeNull();
             Subject.FindByFullPath(@"C:\media\Elsewhere\scene.mp4".AsOsAgnostic()).Should().BeNull();
+        }
+
+        [Test]
+        public void should_queue_only_hashed_files_without_fingerprint_candidates()
+        {
+            var items = Builder<MovieFile>.CreateListOfSize(6)
+                .All()
+                .With(c => c.Id = 0)
+                .With(c => c.MovieId = _movie1.Id)
+                .With(c => c.Quality = new QualityModel(Quality.Bluray1080p))
+                .With(c => c.Languages = new List<Language> { Language.English })
+                .With(c => c.OsHash = "os")
+                .With(c => c.PHash = null)
+                .With(c => c.FingerprintCandidatesCheckedAt = null)
+                .With(c => c.HashedFileModifiedAt = null)
+                .TheFirst(1)
+                .With(c => c.OsHash = null)
+                .TheNext(1)
+                .With(c => c.FingerprintCandidatesCheckedAt = DateTime.UtcNow)
+                .TheNext(1)
+                .With(c => c.OsHash = null)
+                .With(c => c.PHash = "ph")
+                .BuildListOfNew();
+
+            Db.InsertMany(items);
+
+            var queued = Subject.GetFilesNeedingFingerprintCandidates(0, 100);
+
+            queued.Should().HaveCount(4);
+            queued.Should().OnlyContain(c => c.FingerprintCandidatesCheckedAt == null && (c.OsHash != null || c.PHash != null));
+            queued.Select(c => c.Id).Should().BeInAscendingOrder();
+            Subject.GetFilesNeedingFingerprintCandidates(0, 2).Should().HaveCount(2);
+        }
+
+        [Test]
+        public void should_round_trip_and_clear_fingerprint_candidates()
+        {
+            var file = GivenStoredFile();
+            file.OsHash = "os";
+            file.FingerprintCandidates = new List<FingerprintCandidateResult>
+            {
+                new() { SceneId = "scene-b", Algorithm = "OSHASH", Distance = 0, Submissions = 4, Duration = 3600 }
+            };
+            file.FingerprintCandidatesCheckedAt = DateTime.UtcNow;
+
+            Subject.SaveFingerprintCandidates(new List<MovieFile> { file });
+
+            var stored = Subject.Get(file.Id);
+            stored.FingerprintCandidates.Should().ContainSingle(c => c.SceneId == "scene-b");
+            stored.FingerprintCandidatesCheckedAt.Should().NotBeNull();
+            Subject.GetFilesWithFingerprintCandidates().Should().ContainSingle(c => c.Id == file.Id);
+            Subject.GetFilesNeedingFingerprintCandidates(0, 100).Should().BeEmpty();
+
+            Subject.ClearFingerprintCandidates(new[] { file.Id });
+
+            stored = Subject.Get(file.Id);
+            stored.FingerprintCandidates.Should().BeNull();
+            stored.FingerprintCandidatesCheckedAt.Should().BeNull();
+            stored.OsHash.Should().BeNull();
+        }
+
+        [Test]
+        public void should_requeue_candidates_when_file_is_rehashed()
+        {
+            var file = GivenStoredFile();
+            var checkedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var modifiedAt = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+            file.OsHash = "os";
+            file.HashedFileModifiedAt = checkedAt;
+            file.FingerprintCandidates = new List<FingerprintCandidateResult>
+            {
+                new() { SceneId = "old-scene", Algorithm = "OSHASH", Distance = 0 }
+            };
+            file.FingerprintCandidatesCheckedAt = checkedAt;
+            Subject.SaveFingerprintCandidates(new List<MovieFile> { file });
+
+            file.HashedFileModifiedAt = modifiedAt;
+            Subject.SaveOsHashes(new List<MovieFile> { file });
+
+            Subject.GetFilesNeedingFingerprintCandidates(0, 100).Should().ContainSingle(c => c.Id == file.Id);
         }
     }
 }

@@ -85,8 +85,11 @@ namespace NzbDrone.Core.MediaFiles
 
         public List<MovieFile> GetFilesNeedingFingerprintCandidates(int afterId, int limit)
         {
+            // Rehash on disk updates HashedFileModifiedAt without necessarily publishing
+            // a file event, so a candidate stamp older than the hash stamp is stale.
             return Query(Builder()
-                .Where<MovieFile>(x => x.FingerprintCandidatesCheckedAt == null &&
+                .Where<MovieFile>(x => (x.FingerprintCandidatesCheckedAt == null ||
+                                        (x.HashedFileModifiedAt != null && x.FingerprintCandidatesCheckedAt < x.HashedFileModifiedAt)) &&
                                       x.Id > afterId &&
                                       (x.OsHash != null || x.PHash != null))
                 .OrderBy($"\"MovieFiles\".\"Id\" ASC LIMIT {limit}"));
