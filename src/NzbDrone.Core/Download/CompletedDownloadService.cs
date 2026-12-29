@@ -92,14 +92,38 @@ namespace NzbDrone.Core.Download
                 return;
             }
 
-            var movie = _parsingService.GetMovie(trackedDownload.DownloadItem.Title);
+            var ambiguousTitle = false;
+            Movie movie;
+            try
+            {
+                movie = _parsingService.GetMovie(trackedDownload.DownloadItem.Title);
+            }
+            catch (MultipleMoviesFoundException)
+            {
+                // Several library entries share this exact title (e.g. duplicate releases across years or studios).
+                // Fall back to grab history, which identifies the movie this release was actually grabbed for.
+                movie = null;
+                ambiguousTitle = true;
+            }
+
+            if (movie == null && historyItem == null)
+            {
+                // TrackDownload already reports the candidate movies for an ambiguous title; don't replace it.
+                if (!ambiguousTitle || trackedDownload.StatusMessages.Empty())
+                {
+                    trackedDownload.Warn(ambiguousTitle
+                            ? "Found multiple movies for this title, automatic import is not possible. Manual Import required."
+                            : "Movie title mismatch, automatic import is not possible. Manual Import required.");
+                }
+
+                SetStateToImportBlocked(trackedDownload);
+
+                return;
+            }
 
             if (movie == null)
             {
-                if (historyItem != null)
-                {
-                    movie = _movieService.GetMovie(historyItem.MovieId);
-                }
+                movie = _movieService.GetMovie(historyItem.MovieId);
 
                 if (movie == null)
                 {
