@@ -37,6 +37,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         ManualImportScanResult ScanMediaFiles(string path, string downloadId, int? movieId, bool filterExistingFiles, int pageSize, int maxSizeMb, string cursor);
         ManualImportTargets GetTargets();
         ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? fingerprintConflictMovieId = null, string targetRootFolder = null, string targetDisk = null);
+        (string RootFolder, string Error) ResolveTargetRootFolder(string targetRootFolder, string targetDisk);
     }
 
     public class ManualImportService : IExecute<ManualImportCommand>, IManualImportService
@@ -481,11 +482,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
         public ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? fingerprintConflictMovieId = null, string targetRootFolder = null, string targetDisk = null)
         {
-            var (targetRoot, targetError) = ResolveTargetRootFolder(new ManualImportFile
-            {
-                TargetRootFolder = targetRootFolder,
-                TargetDisk = targetDisk
-            });
+            var (targetRoot, targetError) = ResolveTargetRootFolder(targetRootFolder, targetDisk);
 
             var rootFolder = Path.GetDirectoryName(path);
             var movie = _movieService.GetMovie(movieId);
@@ -914,35 +911,35 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return item;
         }
 
-        private (string RootFolder, string Error) ResolveTargetRootFolder(ManualImportFile file)
+        public (string RootFolder, string Error) ResolveTargetRootFolder(string targetRootFolder, string targetDisk)
         {
-            if (file.TargetRootFolder.IsNullOrWhiteSpace() && file.TargetDisk.IsNullOrWhiteSpace())
+            if (targetRootFolder.IsNullOrWhiteSpace() && targetDisk.IsNullOrWhiteSpace())
             {
                 return (null, null);
             }
 
             var roots = _rootFolderService.All();
 
-            if (file.TargetRootFolder.IsNotNullOrWhiteSpace())
+            if (targetRootFolder.IsNotNullOrWhiteSpace())
             {
-                var root = roots.FirstOrDefault(r => r.Path.PathEquals(file.TargetRootFolder));
+                var root = roots.FirstOrDefault(r => r.Path.PathEquals(targetRootFolder));
 
                 if (root == null)
                 {
                     return (null, _localizationService.GetLocalizedString("ManualImportInvalidTargetRoot",
-                        new Dictionary<string, object> { { "rootFolder", file.TargetRootFolder } }));
+                        new Dictionary<string, object> { { "rootFolder", targetRootFolder } }));
                 }
 
-                if (file.TargetDisk.IsNotNullOrWhiteSpace() && !DiskMatchesTarget(root.Path, file.TargetDisk))
+                if (targetDisk.IsNotNullOrWhiteSpace() && !DiskMatchesTarget(root.Path, targetDisk))
                 {
                     return (null, _localizationService.GetLocalizedString("ManualImportTargetRootWrongDisk",
-                        new Dictionary<string, object> { { "rootFolder", file.TargetRootFolder }, { "disk", file.TargetDisk } }));
+                        new Dictionary<string, object> { { "rootFolder", targetRootFolder }, { "disk", targetDisk } }));
                 }
 
                 return (root.Path, null);
             }
 
-            var matches = roots.Where(r => DiskMatchesTarget(r.Path, file.TargetDisk)).ToList();
+            var matches = roots.Where(r => DiskMatchesTarget(r.Path, targetDisk)).ToList();
 
             if (matches.Count == 1)
             {
@@ -952,11 +949,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             if (matches.Count == 0)
             {
                 return (null, _localizationService.GetLocalizedString("ManualImportTargetDiskNotFound",
-                    new Dictionary<string, object> { { "disk", file.TargetDisk } }));
+                    new Dictionary<string, object> { { "disk", targetDisk } }));
             }
 
             return (null, _localizationService.GetLocalizedString("ManualImportTargetDiskAmbiguous",
-                new Dictionary<string, object> { { "disk", file.TargetDisk } }));
+                new Dictionary<string, object> { { "disk", targetDisk } }));
         }
 
         private bool DiskMatchesTarget(string rootPath, string targetDisk)
@@ -1066,7 +1063,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                         continue;
                     }
 
-                    var (targetRoot, targetError) = ResolveTargetRootFolder(file);
+                    var (targetRoot, targetError) = ResolveTargetRootFolder(file.TargetRootFolder, file.TargetDisk);
 
                     if (targetError.IsNotNullOrWhiteSpace())
                     {
@@ -1182,7 +1179,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 // exactly as before, so existing mappings keep working.
                 foreach (var item in movieGroup.Where(i => i.Tracked == null && i.LocalMovie.ExistingFile).ToList())
                 {
-                    Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, false, null);
+                    Import(new List<ImportDecision> { item.File.ToDecision(item.LocalMovie) }, false, null);
                 }
 
                 var fresh = movieGroup.Where(i => i.Tracked == null && !i.LocalMovie.ExistingFile).ToList();
@@ -1199,14 +1196,14 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
                     if (isStack)
                     {
-                        var decisions = items.Select(i => new ImportDecision(i.LocalMovie)).ToList();
+                        var decisions = items.Select(i => i.File.ToDecision(i.LocalMovie)).ToList();
                         Import(decisions, true, null);
                     }
                     else
                     {
                         foreach (var item in items)
                         {
-                            Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, true, null);
+                            Import(new List<ImportDecision> { item.File.ToDecision(item.LocalMovie) }, true, null);
                         }
                     }
                 }
@@ -1224,7 +1221,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
                     if (isStack)
                     {
-                        var decisions = items.Select(i => new ImportDecision(i.LocalMovie)).ToList();
+                        var decisions = items.Select(i => i.File.ToDecision(i.LocalMovie)).ToList();
 
                         foreach (var importResult in Import(decisions, true, downloadItem))
                         {
@@ -1239,7 +1236,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     {
                         foreach (var item in items)
                         {
-                            var importResult = Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, true, item.Tracked.DownloadItem)[0];
+                            var importResult = Import(new List<ImportDecision> { item.File.ToDecision(item.LocalMovie) }, true, item.Tracked.DownloadItem)[0];
 
                             importedTrackedDownload.Add(new ManuallyImportedFile
                             {

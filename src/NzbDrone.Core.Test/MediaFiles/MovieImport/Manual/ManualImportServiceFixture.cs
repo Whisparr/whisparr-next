@@ -7,6 +7,7 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.Languages;
@@ -518,6 +519,78 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
 
             imported.Should().ContainSingle();
             imported[0].LocalMovie.MatchTier.Should().Be(MatchTier.Manual);
+        }
+
+        [Test]
+        public void should_pass_file_rejections_onto_the_import_decision()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\Scene".AsOsAgnostic() };
+            var path = System.IO.Path.Combine(Folder, "a.mp4");
+            var rejection = new ImportRejection(ImportRejectionReason.NotQualityUpgrade, "below cutoff", RejectionType.Permanent);
+            List<ImportDecision> imported = null;
+
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(path)).Returns(true);
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IImportApprovedMovie>()
+                  .Setup(s => s.Import(It.IsAny<List<ImportDecision>>(), It.IsAny<bool>(), It.IsAny<DownloadClientItem>(), It.IsAny<ImportMode>()))
+                  .Callback<List<ImportDecision>, bool, DownloadClientItem, ImportMode>((d, _, _, _) => imported = d)
+                  .Returns(new List<ImportResult>());
+
+            Subject.Execute(new ManualImportCommand
+            {
+                ImportMode = ImportMode.Auto,
+                Files = new List<ManualImportFile>
+                {
+                    new()
+                    {
+                        Path = path,
+                        MovieId = movie.Id,
+                        Quality = new QualityModel(Quality.Unknown),
+                        Languages = new List<Language> { Language.English },
+                        Rejections = new List<ImportRejection> { rejection }
+                    }
+                }
+            });
+
+            imported.Should().ContainSingle();
+            imported[0].Approved.Should().BeFalse();
+            imported[0].Rejections.Should().ContainSingle().Which.Should().BeSameAs(rejection);
+        }
+
+        [Test]
+        public void should_record_failed_outcome_when_file_does_not_exist()
+        {
+            var path = System.IO.Path.Combine(Folder, "missing.mp4");
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FileExists(path)).Returns(false);
+
+            var previous = NzbDrone.Core.ProgressMessaging.ProgressMessageContext.CommandModel;
+
+            try
+            {
+                NzbDrone.Core.ProgressMessaging.ProgressMessageContext.CommandModel = new NzbDrone.Core.Messaging.Commands.CommandModel { Id = 99 };
+
+                Subject.Execute(new ManualImportCommand
+                {
+                    ImportMode = ImportMode.Auto,
+                    Files = new List<ManualImportFile> { new() { Path = path, MovieId = 3 } }
+                });
+
+                Func<ManualImportOutcome, bool> matches = o =>
+                    o.CommandId == 99 &&
+                    o.Status == ManualImportOutcomeStatus.Failed &&
+                    o.ReasonType == ImportRejectionReason.InvalidFilePath &&
+                    o.Reason.Contains("File does not exist");
+
+                Mocker.GetMock<IManualImportOutcomeRepository>()
+                      .Verify(s => s.Save(It.Is<ManualImportOutcome>(o => matches(o))), Times.Once());
+            }
+            finally
+            {
+                NzbDrone.Core.ProgressMessaging.ProgressMessageContext.CommandModel = previous;
+            }
         }
 
         [Test]

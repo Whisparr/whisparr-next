@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Datastore;
@@ -21,14 +22,17 @@ namespace Whisparr.Api.V5.ManualImport
         private readonly IManualImportService _manualImportService;
         private readonly IManualImportOutcomeRepository _outcomeRepository;
         private readonly IManageCommandQueue _commandQueueManager;
+        private readonly IAddAndImportSceneService _addAndImportSceneService;
 
         public ManualImportController(IManualImportService manualImportService,
                                       IManualImportOutcomeRepository outcomeRepository,
-                                      IManageCommandQueue commandQueueManager)
+                                      IManageCommandQueue commandQueueManager,
+                                      IAddAndImportSceneService addAndImportSceneService)
         {
             _manualImportService = manualImportService;
             _outcomeRepository = outcomeRepository;
             _commandQueueManager = commandQueueManager;
+            _addAndImportSceneService = addAndImportSceneService;
         }
 
         [HttpGet]
@@ -129,6 +133,28 @@ namespace Whisparr.Api.V5.ManualImport
         public ManualImportTargetsResource GetTargets()
         {
             return _manualImportService.GetTargets().ToResource();
+        }
+
+        [HttpPost("add-and-import")]
+        [Consumes("application/json")]
+        [Produces("application/json")]
+        public ActionResult<AddAndImportResource> AddAndImport([FromBody] AddAndImportRequestResource resource)
+        {
+            if (resource == null)
+            {
+                throw new BadRequestException("Request body must be provided");
+            }
+
+            try
+            {
+                var result = _addAndImportSceneService.AddAndImport(resource.ToModel());
+
+                return StatusCode(StatusCodes.Status201Created, result.ToResource());
+            }
+            catch (AmbiguousSceneMatchException ex)
+            {
+                return Conflict(new { possibleMovieIds = ex.CandidateMovieIds });
+            }
         }
 
         [HttpPost]

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Languages;
+using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Qualities;
 
 namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
@@ -19,6 +20,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         public int MovieId { get; set; }
         public string TargetRootFolder { get; set; }
         public string TargetDisk { get; set; }
+        public List<ImportRejection> Rejections { get; set; } = new();
+
+        public ImportDecision ToDecision(LocalMovie localMovie)
+        {
+            return new ImportDecision(localMovie, (Rejections ?? new List<ImportRejection>()).ToArray());
+        }
 
         public bool Equals(ManualImportFile other)
         {
