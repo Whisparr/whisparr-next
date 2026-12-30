@@ -290,7 +290,7 @@ namespace NzbDrone.Core.Test.MovieTests
                   .Returns(new System.Tuple<MovieMetadata, Studio, List<Performer>, List<Credit>>(_fakeMovie, new Studio(), new List<Performer>(), new List<Credit>()));
         }
 
-        private void GivenTpdbSceneFromStudio(string studioForeignId)
+        private void GivenTpdbSceneFromStudio(string studioForeignId, string network = null, string title = "TPDB Studio")
         {
             _fakeMovie.ItemType = ItemType.Scene;
             _fakeMovie.MetadataSource = NzbDrone.Core.Movies.MetadataSource.TpdbScene;
@@ -298,7 +298,8 @@ namespace NzbDrone.Core.Test.MovieTests
             _fakeMovie.StudioForeignId = studioForeignId;
             _fakeMovie.Studio = new StudioResource
             {
-                Title = "TPDB Studio",
+                Title = title,
+                Network = network,
                 ForeignIds = new ExternalIdResource { TpdbId = studioForeignId }
             };
         }
@@ -415,6 +416,113 @@ namespace NzbDrone.Core.Test.MovieTests
 
             Mocker.GetMock<IImportListExclusionService>()
                   .Verify(v => v.AddExclusion(It.Is<ImportListExclusion>(e => e.Reason == ImportExclusionReason.StudioAfterDate)), Times.Once());
+        }
+
+        [Test]
+        public void should_exclude_scene_from_excluded_network()
+        {
+            const string sceneUuid = "0b5e7c2a-1f4d-4e6a-9c3b-2d8f7a6e5c41";
+            const string studioUuid = "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d";
+
+            GivenTpdbSceneFromStudio(studioUuid, "Adult Time Originals");
+            GivenValidScene(sceneUuid);
+            GivenValidPath();
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Setup(s => s.IsExcludedByName("Adult Time Originals", ImportExclusionType.Network))
+                  .Returns(true);
+
+            Assert.Throws<ExcludedException>(() => Subject.AddMovie(TpdbSceneRequest(sceneUuid)));
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Verify(v => v.AddExclusion(It.Is<ImportListExclusion>(e => e.Reason == ImportExclusionReason.NetworkExclusion)), Times.Once());
+        }
+
+        [Test]
+        public void should_exclude_scene_credited_directly_to_excluded_network_studio()
+        {
+            const string sceneUuid = "0b5e7c2a-1f4d-4e6a-9c3b-2d8f7a6e5c41";
+            const string studioUuid = "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d";
+
+            GivenTpdbSceneFromStudio(studioUuid, null, "Adult Time");
+            GivenValidScene(sceneUuid);
+            GivenValidPath();
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Setup(s => s.IsExcludedByName("Adult Time", ImportExclusionType.Network))
+                  .Returns(true);
+
+            Assert.Throws<ExcludedException>(() => Subject.AddMovie(TpdbSceneRequest(sceneUuid)));
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Verify(v => v.AddExclusion(It.Is<ImportListExclusion>(e => e.Reason == ImportExclusionReason.NetworkExclusion)), Times.Once());
+        }
+
+        [Test]
+        public void should_skip_network_lookup_when_studio_is_already_excluded()
+        {
+            const string sceneUuid = "0b5e7c2a-1f4d-4e6a-9c3b-2d8f7a6e5c41";
+            const string studioUuid = "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d";
+
+            GivenTpdbSceneFromStudio(studioUuid, "Adult Time Originals");
+            GivenValidScene(sceneUuid);
+            GivenValidPath();
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Setup(s => s.IsExcluded(studioUuid, ImportExclusionType.Studio))
+                  .Returns(true);
+
+            Assert.Throws<ExcludedException>(() => Subject.AddMovie(TpdbSceneRequest(sceneUuid)));
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Verify(v => v.IsExcludedByName(It.IsAny<string>(), It.IsAny<ImportExclusionType>()), Times.Never());
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Verify(v => v.AddExclusion(It.Is<ImportListExclusion>(e => e.Reason == ImportExclusionReason.StudioExclusion)), Times.Once());
+        }
+
+        [Test]
+        public void should_tag_scene_from_excluded_network_when_studios_tag_configured()
+        {
+            const string sceneUuid = "0b5e7c2a-1f4d-4e6a-9c3b-2d8f7a6e5c41";
+            const string studioUuid = "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d";
+
+            GivenTpdbSceneFromStudio(studioUuid, "Adult Time Originals");
+            GivenValidScene(sceneUuid);
+            GivenValidPath();
+
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(c => c.WhisparrAlwaysExcludeStudiosTag)
+                  .Returns("excluded-studio");
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Setup(s => s.IsExcludedByName("Adult Time Originals", ImportExclusionType.Network))
+                  .Returns(true);
+
+            var movie = Subject.AddMovie(TpdbSceneRequest(sceneUuid));
+
+            movie.Monitored.Should().BeFalse();
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Verify(v => v.AddExclusion(It.IsAny<ImportListExclusion>()), Times.Never());
+        }
+
+        [Test]
+        public void should_not_exclude_scene_from_unrelated_network()
+        {
+            const string sceneUuid = "0b5e7c2a-1f4d-4e6a-9c3b-2d8f7a6e5c41";
+            const string studioUuid = "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d";
+
+            GivenTpdbSceneFromStudio(studioUuid, "Adult Time Originals");
+            GivenValidScene(sceneUuid);
+            GivenValidPath();
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Setup(s => s.IsExcludedByName("Adult Time Originals", ImportExclusionType.Network))
+                  .Returns(false);
+
+            Subject.AddMovie(TpdbSceneRequest(sceneUuid));
+
+            Mocker.GetMock<IImportListExclusionService>()
+                  .Verify(v => v.AddExclusion(It.IsAny<ImportListExclusion>()), Times.Never());
         }
     }
 }

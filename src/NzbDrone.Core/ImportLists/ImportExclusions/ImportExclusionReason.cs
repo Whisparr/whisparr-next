@@ -9,6 +9,7 @@ namespace NzbDrone.Core.ImportLists.ImportExclusions
         StudioAfterDate,
         TagExclusion,
         CollectionExclusion,
-        PerformerAfterDate
+        PerformerAfterDate,
+        NetworkExclusion
     }
 }

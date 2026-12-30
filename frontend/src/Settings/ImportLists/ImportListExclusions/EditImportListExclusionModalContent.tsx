@@ -21,6 +21,7 @@ const typeOptions = [
   { key: 'movie', value: translate('Movie') },
   { key: 'scene', value: translate('Scene') },
   { key: 'studio', value: translate('Studio') },
+  { key: 'network', value: translate('Network') },
   { key: 'performer', value: translate('Performer') },
   { key: 'tag', value: translate('Tag') },
 ];
@@ -89,7 +90,11 @@ function EditImportListExclusionModalContent({
             <FormInputGroup
               type={inputTypes.TEXT}
               name="foreignId"
-              helpText={translate('ForiegnIdHelpText')}
+              helpText={
+                type.value === 'network'
+                  ? translate('NetworkForeignIdHelpText')
+                  : translate('ForiegnIdHelpText')
+              }
               {...foreignId}
               onChange={handleInputChange}
             />
