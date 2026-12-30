@@ -95,10 +95,23 @@ dotnet msbuild -restore src/Whisparr.sln -p:Configuration=Debug -p:Platform=Posi
 
 ## Contributing Code
 
-- If you're adding a new, already requested feature, please comment on [GitHub Issues](https://github.com/Whisparr/whisparr-next/issues) so work is not duplicated (If you want to add something not already on there, please talk to us first)
+### New features need an agreed issue first
+
+Before writing code for a new feature, open a [GitHub issue](https://github.com/Whisparr/whisparr-next/issues) or comment on the existing one. Describe the problem and the approach you have in mind, then wait for a maintainer to agree to it there.
+
+- An open issue is a request, not an agreement. Wait for a maintainer's reply before you start.
+- Build what was agreed. If the work grows beyond that, go back to the issue before adding to the PR.
+- Database or data model changes, new API endpoints, new pages and new background tasks always need agreement. We stay close to upstream Sonarr and Radarr, so changes that move us away from them need a strong reason.
+- Bug fixes, tests, documentation and small improvements to existing behavior can go straight to a PR.
+
+> Feature PRs without an agreed issue, or that go well beyond what was agreed, may be closed without a full review.
+{.is-warning}
+
+### Guidelines
+
 - Rebase from Whisparr's `develop` branch, do not merge
 - Make meaningful commits, or squash them
-- Feel free to make a pull request before work is complete, this will let us see where its at and make comments/suggest improvements
+- Once a feature is agreed, feel free to make a pull request before work is complete, this will let us see where its at and make comments/suggest improvements
 - Reach out to us on the discord if you have any questions
 - Add tests (unit/integration)
 - Commit with \*nix line endings for consistency (We checkout Windows and commit \*nix)
