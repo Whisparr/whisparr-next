@@ -10,6 +10,7 @@ using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.MediaInfo;
 using NzbDrone.Core.Movies;
+using NzbDrone.Core.Movies.AlternativeTitles;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
@@ -436,6 +437,77 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
 
             spec.TotalRecords.Should().Be(3);
             spec.Records.Select(m => m.Id).Should().ContainInOrder(alpha.Id, bravo.Id, charlie.Id);
+        }
+
+        [Test]
+        public void should_find_movie_by_tpdb_id_and_stash_id()
+        {
+            var profile = GivenProfile();
+            var movie = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var metadata = Db.All<MovieMetadata>().Single(m => m.Id == movie.MovieMetadataId);
+            metadata.TpdbId = "tpdb-uuid";
+            metadata.StashId = "stash-uuid";
+            Db.Update(metadata);
+
+            Subject.FindByTpdbId("tpdb-uuid").Id.Should().Be(movie.Id);
+            Subject.FindByStashId("stash-uuid").Id.Should().Be(movie.Id);
+            Subject.FindByStashId("missing").Should().BeNull();
+        }
+
+        [Test]
+        public void should_get_movies_in_ascending_id_order_after_cursor()
+        {
+            var profile = GivenProfile();
+            var first = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var second = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var third = GivenPagedMovie(profile.Id, movieFileId: 0);
+
+            var page1 = Subject.GetMoviesAfterId(0, 2);
+            page1.Movies.Select(m => m.Id).Should().ContainInOrder(first.Id, second.Id);
+            page1.Movies.Should().OnlyContain(m => m.MovieMetadata.Value != null);
+            page1.NextCursorId.Should().Be(second.Id);
+
+            var page2 = Subject.GetMoviesAfterId(page1.NextCursorId.Value, 2);
+            page2.Movies.Select(m => m.Id).Should().ContainSingle().Which.Should().Be(third.Id);
+            page2.NextCursorId.Should().BeNull();
+
+            Subject.GetMoviesAfterId(third.Id, 2).Movies.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_derive_cursor_from_id_query_even_when_a_row_is_orphaned()
+        {
+            var profile = GivenProfile();
+            var first = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var orphan = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var third = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var fourth = GivenPagedMovie(profile.Id, movieFileId: 0);
+
+            Db.Delete(Db.All<MovieMetadata>().Single(m => m.Id == orphan.MovieMetadataId));
+
+            var page1 = Subject.GetMoviesAfterId(0, 2);
+            page1.Movies.Select(m => m.Id).Should().ContainSingle().Which.Should().Be(first.Id);
+            page1.NextCursorId.Should().Be(orphan.Id);
+
+            var page2 = Subject.GetMoviesAfterId(page1.NextCursorId.Value, 2);
+            page2.Movies.Select(m => m.Id).Should().ContainInOrder(third.Id, fourth.Id);
+            page2.NextCursorId.Should().BeNull();
+        }
+
+        [Test]
+        public void should_load_alternative_titles_and_media_info_on_cursor_page()
+        {
+            var profile = GivenProfile();
+            var movie = GivenPagedMovieWithFile(profile.Id, Quality.HDTV720p);
+            Db.Insert(new AlternativeTitle("Alternate Cut") { MovieMetadataId = movie.MovieMetadataId });
+
+            var page = Subject.GetMoviesAfterId(0, 10);
+
+            var result = page.Movies.Should().ContainSingle().Which;
+            result.MovieMetadata.Value.AlternativeTitles.Should().ContainSingle().Which.Title.Should().Be("Alternate Cut");
+            result.MovieFile.Should().NotBeNull();
+            result.MovieFile.MediaInfo.Should().NotBeNull();
+            result.MovieFile.MediaInfo.VideoFormat.Should().Be("h264");
         }
 
         [Test]

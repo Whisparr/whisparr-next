@@ -31,6 +31,7 @@ using NzbDrone.Host.OpenApi;
 using NzbDrone.Http.Authentication;
 using NzbDrone.SignalR;
 using Whisparr.Api.V3.System;
+using Whisparr.Api.V5.Movies.Helpers;
 using Whisparr.Http;
 using Whisparr.Http.Authentication;
 using Whisparr.Http.ClientSchema;
@@ -77,7 +78,8 @@ namespace NzbDrone.Host
                     builder =>
                     builder.AllowAnyOrigin()
                     .AllowAnyMethod()
-                    .AllowAnyHeader());
+                    .AllowAnyHeader()
+                    .WithExposedHeaders(MovieCursor.HeaderName));
 
                 options.AddPolicy("AllowGet",
                     builder =>

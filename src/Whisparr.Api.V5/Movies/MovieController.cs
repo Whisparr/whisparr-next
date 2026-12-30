@@ -195,53 +195,95 @@ namespace Whisparr.Api.V5.Movies
             return moviesResources;
         }
 
-        /// <summary>GET /movie?tmdbId=12345 OR /movie?tpdbId=tpdb-12345 OR /movie?stashId=stash-12345</summary>
-        /// <param name="tmdbId"></param>
-        /// <param name="tpdbId"></param>
-        /// <param name="stashId"></param>
-        /// <remarks>Look up movies by TMDB ID, TPDB ID, or Stash ID. A lookup parameter is required.</remarks>
+        /// <summary>GET /movie?tmdbId=12345 OR /movie?tpdbId=&lt;uuid&gt; OR /movie?foreignId= OR /movie?stashId= OR /movie?cursor=&amp;limit=</summary>
+        /// <param name="tmdbId">Exact TMDB identifier.</param>
+        /// <param name="tpdbId">Exact TPDB identifier (bare UUID or tpdbid:-prefixed).</param>
+        /// <param name="foreignId">Exact ForeignId of the movie.</param>
+        /// <param name="stashId">Exact StashDB identifier (bare UUID or stashid:-prefixed).</param>
+        /// <param name="cursor">Opaque keyset cursor from the X-Next-Cursor response header. Omit for the first page.</param>
+        /// <param name="limit">Page size for keyset paging (default 500, clamped to 1..1000).</param>
+        /// <remarks>
+        /// Exact-id lookups return a 0-or-1 element array and hit indexed MovieMetadata columns.
+        /// Keyset paging walks the library in stable ascending Movies.Id order with a bounded read per page;
+        /// when more rows exist, the next cursor is returned in the X-Next-Cursor response header.
+        /// A lookup parameter or a paging parameter (cursor/limit) is required, and the two modes cannot be combined.
+        /// </remarks>
         [HttpGet]
-        public ActionResult<List<MovieResource>> AllMovie(int? tmdbId, string tpdbId, string stashId)
+        public ActionResult<List<MovieResource>> AllMovie(int? tmdbId = null, string tpdbId = null, string foreignId = null, string stashId = null, string cursor = null, int? limit = null)
         {
-            var moviesResources = new List<MovieResource>();
+            var hasExactId = tmdbId.HasValue || tpdbId.IsNotNullOrWhiteSpace() || foreignId.IsNotNullOrWhiteSpace() || stashId.IsNotNullOrWhiteSpace();
+            var hasPaging = !string.IsNullOrEmpty(cursor) || limit.HasValue;
 
+            if (hasExactId && hasPaging)
+            {
+                return BadRequest("Exact-id lookup parameters cannot be combined with cursor paging.");
+            }
+
+            if (hasPaging)
+            {
+                return GetMovieCursorPage(cursor, limit);
+            }
+
+            if (!hasExactId)
+            {
+                return BadRequest("A lookup parameter (tmdbId, tpdbId, foreignId, stashId) or paging parameter (cursor, limit) is required.");
+            }
+
+            var moviesResources = new List<MovieResource>();
+            var movie = FindMovieByExactId(tmdbId, tpdbId, foreignId, stashId);
+
+            if (movie != null)
+            {
+                moviesResources.AddIfNotNull(MapToResource(movie));
+            }
+
+            return moviesResources;
+        }
+
+        private Movie FindMovieByExactId(int? tmdbId, string tpdbId, string foreignId, string stashId)
+        {
             if (tmdbId.HasValue)
             {
-                var movie = _moviesService.FindByTmdbId(tmdbId.Value);
-
-                if (movie != null)
-                {
-                    moviesResources.AddIfNotNull(MapToResource(movie));
-                }
-
-                return moviesResources;
+                return tmdbId.Value > 0 ? _moviesService.FindByTmdbId(tmdbId.Value) : null;
             }
 
             if (tpdbId.IsNotNullOrWhiteSpace())
             {
-                var movie = _moviesService.FindByTpdbId(tpdbId);
+                var bareTpdbId = StripIdPrefix(tpdbId, "tpdbid:", "tpdb:");
+                return _moviesService.FindByTpdbId(bareTpdbId) ?? _moviesService.FindByForeignId(tpdbId);
+            }
 
-                if (movie != null)
-                {
-                    moviesResources.AddIfNotNull(MapToResource(movie));
-                }
-
-                return moviesResources;
+            if (foreignId.IsNotNullOrWhiteSpace())
+            {
+                return _moviesService.FindByForeignId(foreignId);
             }
 
             if (stashId.IsNotNullOrWhiteSpace())
             {
-                var movie = _moviesService.FindByForeignId(stashId);
-
-                if (movie != null)
-                {
-                    moviesResources.AddIfNotNull(MapToResource(movie));
-                }
-
-                return moviesResources;
+                var bareStashId = StripIdPrefix(stashId, "stashid:", "stash:");
+                return _moviesService.FindByStashId(bareStashId) ?? _moviesService.FindByForeignId(bareStashId);
             }
 
-            return BadRequest("A lookup parameter (tmdbId, tpdbId, or stashId) is required.");
+            return null;
+        }
+
+        private ActionResult<List<MovieResource>> GetMovieCursorPage(string cursor, int? limit)
+        {
+            if (!MovieCursor.TryDecode(cursor, out var afterId))
+            {
+                return BadRequest("Invalid cursor.");
+            }
+
+            var pageSize = Math.Clamp(limit ?? 500, 1, 1000);
+            var page = _moviesService.GetMoviesAfterId(afterId, pageSize);
+            var resources = MapMoviePage(page.Movies);
+
+            if (page.NextCursorId.HasValue)
+            {
+                Response.Headers[MovieCursor.HeaderName] = MovieCursor.Encode(page.NextCursorId.Value);
+            }
+
+            return Ok(resources);
         }
 
         // Hidden from Swagger: base class route GET {id:int} conflicts with GetMovieById's GET {id}.
@@ -697,6 +739,14 @@ namespace Whisparr.Api.V5.Movies
             return resource;
         }
 
+        private static string StripIdPrefix(string value, params string[] prefixes)
+        {
+            var trimmed = value.Trim();
+            var prefix = prefixes.FirstOrDefault(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+            return prefix == null ? trimmed : trimmed[prefix.Length..].Trim();
+        }
+
         private static void LinkMovieStatistics(MovieResource resource, MovieStatistics movieStatistics)
         {
             if (resource == null || movieStatistics == null)
@@ -957,6 +1007,27 @@ namespace Whisparr.Api.V5.Movies
                 TotalRecords = paged.TotalRecords
             };
             return Ok(result);
+        }
+
+        private List<MovieResource> MapMoviePage(List<Movie> movies)
+        {
+            if (movies.Count == 0)
+            {
+                return new List<MovieResource>();
+            }
+
+            var availDelay = _configService.AvailabilityDelay;
+            var movieStats = _movieStatisticsService.MovieStatistics(movies.Select(m => m.Id).ToList());
+            var sdict = movieStats.ToDictionary(x => x.MovieId);
+
+            var resources = movies.Select(m => m.ToResource(availDelay, _qualityUpgradableSpecification)).ToList();
+            LinkMovieStatistics(resources, sdict);
+            MapCoversToLocal(resources);
+
+            var rootFolders = _rootFolderService.All();
+            resources.ForEach(m => m.RootFolderPath = _rootFolderService.GetBestRootFolderPath(m.Path, rootFolders));
+
+            return resources;
         }
     }
 }

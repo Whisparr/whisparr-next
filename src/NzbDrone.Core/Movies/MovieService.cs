@@ -35,6 +35,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> AddMovies(List<Movie> newMovies, bool refreshInline = false);
         List<Movie> FindByIds(List<int> ids);
         Movie FindByTpdbId(string tpdbid);
+        Movie FindByStashId(string stashId);
         Movie FindByTmdbId(int tmdbid);
         Movie FindByForeignId(string foreignId);
         Movie FindByJavCode(string code);
@@ -87,6 +88,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> SearchMovies(string query);
         List<MovieTitleMatch> SearchMovieTitles(string query);
         HashSet<int> AllMovieWithCollectionsTmdbIds();
+        MovieKeysetPage GetMoviesAfterId(int afterId, int limit);
     }
 
     public class MovieService : IMovieService, IHandle<MovieFileAddedEvent>,
@@ -155,6 +157,12 @@ namespace NzbDrone.Core.Movies
         public PagingSpec<Movie> Paged(PagingSpec<Movie> pagingSpec)
         {
             return _movieRepository.GetPaged(pagingSpec);
+        }
+
+        /// <summary> Get up to <paramref name="limit"/> movies in ascending Id order after a keyset cursor. </summary>
+        public MovieKeysetPage GetMoviesAfterId(int afterId, int limit)
+        {
+            return _movieRepository.GetMoviesAfterId(afterId, limit);
         }
 
         /// <summary> Add a new movie to the repository. </summary>
@@ -307,6 +315,14 @@ namespace NzbDrone.Core.Movies
         public Movie FindByTpdbId(string tpdbid)
         {
             return _movieRepository.FindByTpdbId(tpdbid);
+        }
+
+        /// <summary> Find a movie by its StashDB identifier. </summary>
+        /// <param name="stashId">The StashDB identifier of the movie to find.</param>
+        /// <returns>The movie object if found; otherwise, null.</returns>
+        public Movie FindByStashId(string stashId)
+        {
+            return _movieRepository.FindByStashId(stashId);
         }
 
         /// <summary> Find a movie by its TMDB identifier. </summary>

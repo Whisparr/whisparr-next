@@ -25,6 +25,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> FindByForeignIds(List<string> foreignIds);
         Movie FindByTpdbId(string tpdbid);
         List<Movie> FindByTpdbId(List<string> tpdbids);
+        Movie FindByStashId(string stashId);
         Movie FindByTmdbId(int tmdbid);
         List<Movie> FindByTmdbId(List<int> tmdbids);
         List<Movie> FindByStudioAndDate(string studioForeignId, string date);
@@ -61,6 +62,7 @@ namespace NzbDrone.Core.Movies
         List<MovieTitleMatch> GetStudioTitles(string studioForeignId);
         List<MovieTitleMatch> GetMovieTitlesEndingWith(string lastWord);
         List<Movie> GetExisting(List<int> ids);
+        MovieKeysetPage GetMoviesAfterId(int afterId, int limit);
     }
 
     public class MovieRepository : BasicRepository<Movie>, IMovieRepository
@@ -308,6 +310,11 @@ namespace NzbDrone.Core.Movies
         public List<Movie> FindByTpdbId(List<string> tpdbids)
         {
             return Query(x => tpdbids.Contains(x.MovieMetadata.Value.TpdbId));
+        }
+
+        public Movie FindByStashId(string stashId)
+        {
+            return Query(x => x.MovieMetadata.Value.StashId == stashId).FirstOrDefault();
         }
 
         public Movie FindByImdbId(string imdbid)
@@ -727,6 +734,42 @@ namespace NzbDrone.Core.Movies
         public List<Movie> GetExisting(List<int> ids)
         {
             return ids.Any() ? Query(m => ids.Contains(m.Id)) : new List<Movie>();
+        }
+
+        // Keyset page over the Movies primary key. Reading only IDs first keeps the
+        // MovieMetadata TOAST columns out of the scan and lets the cursor advance past
+        // orphaned rows; hydration then uses Builder() so the page carries the same
+        // alternative titles and media info as exact-id lookups.
+        public MovieKeysetPage GetMoviesAfterId(int afterId, int limit)
+        {
+            List<int> ids;
+            using (var conn = _database.OpenConnection())
+            {
+                ids = conn.Query<int>(
+                    "SELECT \"Id\" FROM \"Movies\" WHERE \"Id\" > @AfterId ORDER BY \"Id\" LIMIT @Limit",
+                    new { AfterId = afterId, Limit = limit + 1 }).ToList();
+            }
+
+            var hasMore = ids.Count > limit;
+            if (hasMore)
+            {
+                ids.RemoveAt(limit);
+            }
+
+            var result = new MovieKeysetPage
+            {
+                NextCursorId = hasMore && ids.Count > 0 ? ids[^1] : null
+            };
+
+            if (ids.Count == 0)
+            {
+                return result;
+            }
+
+            var byId = Query(Builder().Where<Movie>(m => ids.Contains(m.Id))).ToDictionary(m => m.Id);
+            result.Movies = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+
+            return result;
         }
 
         protected override SqlBuilder Builder() => new SqlBuilder(_database.DatabaseType)
