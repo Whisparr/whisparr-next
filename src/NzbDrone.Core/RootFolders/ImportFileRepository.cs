@@ -98,8 +98,13 @@ namespace NzbDrone.Core.RootFolders
 
         public List<ImportFile> GetFilesWithCandidates()
         {
-            return Query(Builder()
-                .Where<ImportFile>(x => x.Candidates != null && x.CandidatesCheckedAt != null));
+            // Seeding only needs hashes and candidates; skip path, TopMatch and other columns.
+            var sql = Builder()
+                .Select("\"ImportFiles\".\"Id\", \"ImportFiles\".\"OsHash\", \"ImportFiles\".\"PHash\", \"ImportFiles\".\"Candidates\", \"ImportFiles\".\"CandidatesCheckedAt\"")
+                .Where<ImportFile>(x => x.Candidates != null && x.CandidatesCheckedAt != null)
+                .AddSelectTemplate(typeof(ImportFile));
+
+            return _database.Query<ImportFile>(sql.RawSql, sql.Parameters).ToList();
         }
 
         public List<ImportFile> GetFilesNeedingPHash(int afterId, int limit)

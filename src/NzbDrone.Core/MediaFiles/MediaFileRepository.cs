@@ -96,7 +96,14 @@ namespace NzbDrone.Core.MediaFiles
 
         public List<MovieFile> GetFilesWithFingerprintCandidates()
         {
-            return Query(x => x.FingerprintCandidates != null);
+            // The reverse index only needs ids, hashes, runtime and candidate JSON,
+            // not the rest of the MovieFiles row.
+            var sql = Builder()
+                .Select("\"MovieFiles\".\"Id\", \"MovieFiles\".\"MovieId\", \"MovieFiles\".\"OsHash\", \"MovieFiles\".\"PHash\", \"MovieFiles\".\"MediaInfo\", \"MovieFiles\".\"FingerprintCandidates\"")
+                .Where<MovieFile>(x => x.FingerprintCandidates != null)
+                .AddSelectTemplate(typeof(MovieFile));
+
+            return _database.Query<MovieFile>(sql.RawSql, sql.Parameters).ToList();
         }
 
         public void SaveFingerprintCandidates(IList<MovieFile> movieFiles)

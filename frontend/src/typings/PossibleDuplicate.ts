@@ -22,7 +22,6 @@ export interface PossibleDuplicate {
   distance: number;
   submissions: number;
   candidateDuration?: number;
-  fileDurationSeconds?: number;
 }
 
 export default PossibleDuplicate;

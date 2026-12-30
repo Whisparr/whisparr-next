@@ -105,7 +105,7 @@ function PossibleDuplicateContent({
           translate('FingerprintSubmissions', {
             submissions: duplicate.submissions,
           }),
-        ].filter(Boolean);
+        ];
 
         return (
           <div key={duplicate.movieFileId} className={styles.entry}>

@@ -181,6 +181,12 @@ namespace NzbDrone.Core.Test.RootFolderTests
             stored.OsHash.Should().Be("0123456789abcdef");
             stored.CandidatesCheckedAt.Should().Be(checkedAt);
             stored.Candidates.Should().ContainSingle().Which.Should().BeEquivalentTo(file.Candidates[0]);
+
+            var withCandidates = Subject.GetFilesWithCandidates();
+
+            withCandidates.Should().ContainSingle(c => c.Id == file.Id);
+            withCandidates[0].OsHash.Should().Be("0123456789abcdef");
+            withCandidates[0].Candidates.Should().ContainSingle().Which.SceneId.Should().Be("scene-a");
         }
 
         [Test]
