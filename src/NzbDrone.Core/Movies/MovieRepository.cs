@@ -724,7 +724,10 @@ namespace NzbDrone.Core.Movies
 
             using var conn = _database.OpenConnection();
 
+            // Only fixed dialect literals and parameter names are concatenated; all values are bound.
+#pragma warning disable S2077
             return conn.Query<int>(sql, parameters).ToList();
+#pragma warning restore S2077
         }
 
         public List<int> FindMissingMovieIdsBySceneIds(IReadOnlyCollection<string> sceneIds)
@@ -751,7 +754,10 @@ namespace NzbDrone.Core.Movies
 
             using var conn = _database.OpenConnection();
 
+            // Only generated @idN parameter names are concatenated; all values are bound.
+#pragma warning disable S2077
             return conn.Query<int>(sql, parameters).ToList();
+#pragma warning restore S2077
         }
 
         public void ClearPossibleDuplicatesCheckedAt(IReadOnlyCollection<int> movieIds)
@@ -772,7 +778,10 @@ namespace NzbDrone.Core.Movies
 
             using var conn = _database.OpenConnection();
 
+            // Only generated @pN parameter names are concatenated; all values are bound.
+#pragma warning disable S2077
             conn.Execute($"UPDATE \"Movies\" SET \"PossibleDuplicates\" = NULL, \"PossibleDuplicatesCheckedAt\" = NULL WHERE \"Id\" IN ({string.Join(", ", placeholders)})", parameters);
+#pragma warning restore S2077
         }
 
         public List<Movie> SearchMovies(string cleanTitle, string foreignId)

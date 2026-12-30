@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using NLog;
 using NzbDrone.Common.Extensions;
@@ -165,7 +166,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
 
                 var lookupFiles = files.Select(f => new FileFingerprint
                 {
-                    Key = f.Id.ToString(),
+                    Key = f.Id.ToString(CultureInfo.InvariantCulture),
                     OsHash = f.OsHash,
                     PHash = f.PHash,
                     Duration = GetFileDuration(f)
@@ -176,7 +177,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
 
                 foreach (var file in files)
                 {
-                    if (!results.TryGetValue(file.Id.ToString(), out var result) || result.Status == FingerprintLookupStatus.TryLater)
+                    if (!results.TryGetValue(file.Id.ToString(CultureInfo.InvariantCulture), out var result) || result.Status == FingerprintLookupStatus.TryLater)
                     {
                         // Leave unstamped so a later pass retries.
                         continue;

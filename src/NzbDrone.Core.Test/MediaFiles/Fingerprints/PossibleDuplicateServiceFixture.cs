@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using FluentAssertions;
 using Moq;
@@ -257,7 +258,7 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
 
             foreach (var file in files)
             {
-                _results[file.Id.ToString()] = Matched(("scene-b", "OSHASH", 0, 1, 3600));
+                _results[file.Id.ToString(CultureInfo.InvariantCulture)] = Matched(("scene-b", "OSHASH", 0, 1, 3600));
             }
 
             Subject.CheckMovies(new[] { missing.Id });

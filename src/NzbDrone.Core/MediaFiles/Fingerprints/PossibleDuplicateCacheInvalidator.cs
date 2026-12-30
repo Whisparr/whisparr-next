@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
@@ -34,12 +35,11 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
         {
             // The new file has no cached candidates yet, and a rehash is caught by
             // HashedFileModifiedAt; only replaced files can invalidate existing matches.
-            foreach (var oldFile in message.OldFiles ?? new List<DeletedMovieFile>())
+            foreach (var file in (message.OldFiles ?? new List<DeletedMovieFile>())
+                         .Select(oldFile => oldFile.MovieFile)
+                         .Where(file => file != null))
             {
-                if (oldFile.MovieFile != null)
-                {
-                    _service.Invalidate(oldFile.MovieFile.Id, oldFile.MovieFile.MovieId);
-                }
+                _service.Invalidate(file.Id, file.MovieId);
             }
         }
 
@@ -57,8 +57,8 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
             var current = message.Movie?.MovieMetadata?.Value;
 
             if (old != null && current != null &&
-                (string.Equals(old.ForeignId, current.ForeignId, StringComparison.OrdinalIgnoreCase) == false ||
-                 string.Equals(old.TpdbId, current.TpdbId, StringComparison.OrdinalIgnoreCase) == false))
+                (!string.Equals(old.ForeignId, current.ForeignId, StringComparison.OrdinalIgnoreCase) ||
+                 !string.Equals(old.TpdbId, current.TpdbId, StringComparison.OrdinalIgnoreCase)))
             {
                 _service.InvalidateMovie(message.Movie.Id);
             }

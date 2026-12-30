@@ -103,14 +103,14 @@ namespace Whisparr.Api.V5.Wanted
         [Produces("application/json")]
         public MovieResource DismissPossibleDuplicate([FromBody] PossibleDuplicateDismissResource resource)
         {
-            if (resource == null)
+            if (resource?.MovieId == null || resource.LibraryMovieId == null || resource.MovieFileId == null)
             {
                 return null;
             }
 
-            _possibleDuplicateService.Dismiss(resource.MovieId, resource.LibraryMovieId, resource.MovieFileId);
+            _possibleDuplicateService.Dismiss(resource.MovieId.Value, resource.LibraryMovieId.Value, resource.MovieFileId.Value);
 
-            var movie = _movieService.GetMovie(resource.MovieId);
+            var movie = _movieService.GetMovie(resource.MovieId.Value);
             var result = MapToResource(movie);
             AttachPossibleDuplicates(new List<MovieResource> { result }, new List<Movie> { movie });
 
