@@ -3,10 +3,10 @@ import Icon from 'Components/Icon';
 import Label from 'Components/Label';
 import Link from 'Components/Link/Link';
 import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
-import MonitorToggleButton from 'Components/MonitorToggleButton';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import Popover from 'Components/Tooltip/Popover';
+import YearMonitorToggleButton from 'Components/YearMonitorToggleButton';
 import { icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import Movie from 'Movie/Movie';
@@ -107,12 +107,9 @@ function PerformerDetailsYear(props: Readonly<PerformerDetailsYearProps>) {
     <div className={styles.year}>
       <div className={styles.header}>
         <div className={styles.hearerLeft}>
-          <MonitorToggleButton
+          <YearMonitorToggleButton
             className={styles.monitorToggleButton}
-            monitored={movies.every((m: Movie) => m.monitored)}
-            tooltip={translate('PerformerYearMonitorTooltip')}
-            isSaving={false}
-            size={24}
+            works={movies}
             onPress={onMonitorYearPress}
           />
           <span className={styles.yearNumber}>{year}</span>

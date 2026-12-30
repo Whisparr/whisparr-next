@@ -5,9 +5,10 @@ import { icons } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import styles from './MonitorToggleButton.module.css';
 
-interface MonitorToggleButtonProps {
+export interface MonitorToggleButtonProps {
   className?: string;
   monitored: boolean;
+  partiallyMonitored?: boolean;
   moviesMonitored?: boolean;
   javMonitored?: boolean;
   type?: string;
@@ -64,6 +65,7 @@ function MonitorToggleButton(props: Readonly<MonitorToggleButtonProps>) {
   const {
     className = styles.toggleButton,
     monitored,
+    partiallyMonitored = false,
     moviesMonitored = false,
     javMonitored = false,
     type,
@@ -109,6 +111,8 @@ function MonitorToggleButton(props: Readonly<MonitorToggleButtonProps>) {
         ? { monitored: icons.FILM, unmonitored: icons.FILMUNMONITOR }
         : { monitored: icons.SCENE, unmonitored: icons.SCENEUNMONITOR };
     iconName = monitoredValue ? iconSet.monitored : iconSet.unmonitored;
+  } else if (partiallyMonitored) {
+    iconName = icons.PARTIALLY_MONITORED;
   } else if (monitoredValue) {
     iconName = icons.MONITORED;
   }

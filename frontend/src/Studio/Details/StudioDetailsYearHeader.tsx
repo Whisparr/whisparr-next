@@ -8,9 +8,9 @@ import Menu from 'Components/Menu/Menu';
 import MenuButton from 'Components/Menu/MenuButton';
 import MenuContent from 'Components/Menu/MenuContent';
 import MenuItem from 'Components/Menu/MenuItem';
-import MonitorToggleButton from 'Components/MonitorToggleButton';
 import SpinnerIcon from 'Components/SpinnerIcon';
 import Popover from 'Components/Tooltip/Popover';
+import YearMonitorToggleButton from 'Components/YearMonitorToggleButton';
 import { align, icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
 import Movie from 'Movie/Movie';
 import formatBytes from 'Utilities/Number/formatBytes';
@@ -108,11 +108,7 @@ function StudioDetailsYearHeader({
   return (
     <div className={styles.header}>
       <div className={styles.left}>
-        <MonitorToggleButton
-          monitored={monitoredMovieCount === totalMovieCount}
-          size={24}
-          onPress={onMonitorYearPress}
-        />
+        <YearMonitorToggleButton works={works} onPress={onMonitorYearPress} />
         <span className={styles.seasonNumber}>{year}</span>
         <Popover
           className={styles.movieCountTooltip}
