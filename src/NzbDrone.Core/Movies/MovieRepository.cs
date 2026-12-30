@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using Dapper;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Datastore;
@@ -80,6 +81,66 @@ namespace NzbDrone.Core.Movies
         // Codes are compared with case and the usual separators removed, the same as JavCode.Normalize
         private const string SearchTitlesOrCodeSql = SearchTitlesSql +
             " OR REPLACE(REPLACE(REPLACE(REPLACE(UPPER(\"MovieMetadata\".\"Code\"), '-', ''), ' ', ''), '_', ''), '.', '') LIKE @CodePrefix";
+
+        private const string SqliteFileCandidatesSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
+            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
+            "AND EXISTS (SELECT 1 FROM json_each(\"Movies\".\"PossibleDuplicates\") AS elem " +
+            "WHERE CAST(json_extract(elem.value, '$.movieFileId') AS INTEGER) = @MovieFileId)";
+
+        private const string SqliteLibraryCandidatesSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
+            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
+            "AND EXISTS (SELECT 1 FROM json_each(\"Movies\".\"PossibleDuplicates\") AS elem " +
+            "WHERE CAST(json_extract(elem.value, '$.libraryMovieId') AS INTEGER) = @LibraryMovieId)";
+
+        private const string SqliteFileAndLibraryCandidatesSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
+            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
+            "AND EXISTS (SELECT 1 FROM json_each(\"Movies\".\"PossibleDuplicates\") AS elem " +
+            "WHERE CAST(json_extract(elem.value, '$.movieFileId') AS INTEGER) = @MovieFileId " +
+            "OR CAST(json_extract(elem.value, '$.libraryMovieId') AS INTEGER) = @LibraryMovieId)";
+
+        private const string PostgresFileCandidatesSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
+            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
+            "AND EXISTS (SELECT 1 FROM jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem " +
+            "WHERE (elem.value->>'movieFileId')::int = @MovieFileId)";
+
+        private const string PostgresLibraryCandidatesSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
+            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
+            "AND EXISTS (SELECT 1 FROM jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem " +
+            "WHERE (elem.value->>'libraryMovieId')::int = @LibraryMovieId)";
+
+        private const string PostgresFileAndLibraryCandidatesSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
+            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
+            "AND EXISTS (SELECT 1 FROM jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem " +
+            "WHERE (elem.value->>'movieFileId')::int = @MovieFileId " +
+            "OR (elem.value->>'libraryMovieId')::int = @LibraryMovieId)";
+
+        private const string SqliteSceneIdsSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" " +
+            "JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
+            "WHERE \"Movies\".\"MovieFileId\" = 0 AND " +
+            "(LOWER(\"MovieMetadata\".\"ForeignId\") IN (SELECT value FROM json_each(@SceneIds)) " +
+            "OR LOWER(\"MovieMetadata\".\"TpdbId\") IN (SELECT value FROM json_each(@SceneIds)))";
+
+        private const string PostgresSceneIdsSql =
+            "SELECT \"Movies\".\"Id\" FROM \"Movies\" " +
+            "JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
+            "WHERE \"Movies\".\"MovieFileId\" = 0 AND " +
+            "(LOWER(\"MovieMetadata\".\"ForeignId\") IN (SELECT jsonb_array_elements_text(@SceneIds::jsonb)) " +
+            "OR LOWER(\"MovieMetadata\".\"TpdbId\") IN (SELECT jsonb_array_elements_text(@SceneIds::jsonb)))";
+
+        private const string SqliteClearPossibleDuplicatesSql =
+            "UPDATE \"Movies\" SET \"PossibleDuplicates\" = NULL, \"PossibleDuplicatesCheckedAt\" = NULL " +
+            "WHERE \"Id\" IN (SELECT value FROM json_each(@Ids))";
+
+        private const string PostgresClearPossibleDuplicatesSql =
+            "UPDATE \"Movies\" SET \"PossibleDuplicates\" = NULL, \"PossibleDuplicatesCheckedAt\" = NULL " +
+            "WHERE \"Id\" IN (SELECT jsonb_array_elements_text(@Ids::jsonb)::int)";
 
         // MovieFiles.MediaInfo holds the full ffprobe dump (~7KB a row) that no paged consumer
         // renders, so the file columns are listed explicitly instead of "MovieFiles".*. Built
@@ -693,41 +754,32 @@ namespace NzbDrone.Core.Movies
             }
 
             var isPostgres = _database.DatabaseType == DatabaseType.PostgreSQL;
+            var sql = (isPostgres, movieFileId.HasValue, libraryMovieId.HasValue) switch
+            {
+                (true, true, true) => PostgresFileAndLibraryCandidatesSql,
+                (true, true, false) => PostgresFileCandidatesSql,
+                (true, false, true) => PostgresLibraryCandidatesSql,
+                (false, true, true) => SqliteFileAndLibraryCandidatesSql,
+                (false, true, false) => SqliteFileCandidatesSql,
+                (false, false, true) => SqliteLibraryCandidatesSql,
+                _ => throw new InvalidOperationException("At least one id is required")
+            };
+
             var parameters = new DynamicParameters();
-            var predicates = new List<string>();
 
             if (movieFileId.HasValue)
             {
                 parameters.Add("MovieFileId", movieFileId.Value);
-                predicates.Add(isPostgres
-                    ? "(elem.value->>'movieFileId')::int = @MovieFileId"
-                    : "CAST(json_extract(elem.value, '$.movieFileId') AS INTEGER) = @MovieFileId");
             }
 
             if (libraryMovieId.HasValue)
             {
                 parameters.Add("LibraryMovieId", libraryMovieId.Value);
-                predicates.Add(isPostgres
-                    ? "(elem.value->>'libraryMovieId')::int = @LibraryMovieId"
-                    : "CAST(json_extract(elem.value, '$.libraryMovieId') AS INTEGER) = @LibraryMovieId");
             }
-
-            var elements = isPostgres
-                ? "jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb)"
-                : "json_each(\"Movies\".\"PossibleDuplicates\")";
-
-            var sql = "SELECT \"Movies\".\"Id\" FROM \"Movies\" " +
-                      "WHERE \"Movies\".\"MovieFileId\" = 0 " +
-                      "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL " +
-                      "AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
-                      $"AND EXISTS (SELECT 1 FROM {elements} AS elem WHERE {string.Join(" OR ", predicates)})";
 
             using var conn = _database.OpenConnection();
 
-            // Only fixed dialect literals and parameter names are concatenated; all values are bound.
-#pragma warning disable S2077
             return conn.Query<int>(sql, parameters).ToList();
-#pragma warning restore S2077
         }
 
         public List<int> FindMissingMovieIdsBySceneIds(IReadOnlyCollection<string> sceneIds)
@@ -737,27 +789,13 @@ namespace NzbDrone.Core.Movies
                 return new List<int>();
             }
 
+            var sql = _database.DatabaseType == DatabaseType.PostgreSQL ? PostgresSceneIdsSql : SqliteSceneIdsSql;
             var parameters = new DynamicParameters();
-            var placeholders = new List<string>();
-
-            for (var i = 0; i < sceneIds.Count; i++)
-            {
-                parameters.Add($"id{i}", sceneIds.ElementAt(i).ToLowerInvariant());
-                placeholders.Add($"@id{i}");
-            }
-
-            var ids = string.Join(", ", placeholders);
-            var sql = "SELECT \"Movies\".\"Id\" FROM \"Movies\" " +
-                      "JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
-                      $"WHERE \"Movies\".\"MovieFileId\" = 0 AND " +
-                      $"(LOWER(\"MovieMetadata\".\"ForeignId\") IN ({ids}) OR LOWER(\"MovieMetadata\".\"TpdbId\") IN ({ids}))";
+            parameters.Add("SceneIds", JsonSerializer.Serialize(sceneIds.Select(s => s.ToLowerInvariant()).ToList()));
 
             using var conn = _database.OpenConnection();
 
-            // Only generated @idN parameter names are concatenated; all values are bound.
-#pragma warning disable S2077
             return conn.Query<int>(sql, parameters).ToList();
-#pragma warning restore S2077
         }
 
         public void ClearPossibleDuplicatesCheckedAt(IReadOnlyCollection<int> movieIds)
@@ -767,21 +805,13 @@ namespace NzbDrone.Core.Movies
                 return;
             }
 
+            var sql = _database.DatabaseType == DatabaseType.PostgreSQL ? PostgresClearPossibleDuplicatesSql : SqliteClearPossibleDuplicatesSql;
             var parameters = new DynamicParameters();
-            var placeholders = new List<string>();
-
-            for (var i = 0; i < movieIds.Count; i++)
-            {
-                parameters.Add($"p{i}", movieIds.ElementAt(i));
-                placeholders.Add($"@p{i}");
-            }
+            parameters.Add("Ids", JsonSerializer.Serialize(movieIds.ToList()));
 
             using var conn = _database.OpenConnection();
 
-            // Only generated @pN parameter names are concatenated; all values are bound.
-#pragma warning disable S2077
-            conn.Execute($"UPDATE \"Movies\" SET \"PossibleDuplicates\" = NULL, \"PossibleDuplicatesCheckedAt\" = NULL WHERE \"Id\" IN ({string.Join(", ", placeholders)})", parameters);
-#pragma warning restore S2077
+            conn.Execute(sql, parameters);
         }
 
         public List<Movie> SearchMovies(string cleanTitle, string foreignId)
