@@ -8,6 +8,7 @@ namespace NzbDrone.Core.ImportLists.ImportExclusions
         Performer,
         Tag,
         Collection,
-        Jav
+        Jav,
+        Network
     }
 }

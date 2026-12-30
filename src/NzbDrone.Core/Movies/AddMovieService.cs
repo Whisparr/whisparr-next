@@ -325,15 +325,26 @@ namespace NzbDrone.Core.Movies
                 if (newMovie.MovieMetadata?.Value?.Studio != null)
                 {
                     // StudioForeignId is the active scene source's studio id (StashId under StashDB).
+                    var studioResource = newMovie.MovieMetadata.Value.Studio;
                     var studioForeignId = newMovie.MovieMetadata.Value.StudioForeignId;
                     var excludedStudio = _importListExclusionService.IsExcluded(studioForeignId, ImportExclusionType.Studio);
-                    if (excludedStudio)
+
+                    // Network is the parent studio's name; a studio credited directly to the network has no network,
+                    // so its own title is checked as well.
+                    var network = studioResource.Network.IsNotNullOrWhiteSpace() ? studioResource.Network : studioResource.Title;
+                    var excludedNetwork = !excludedStudio &&
+                                          network.IsNotNullOrWhiteSpace() &&
+                                          _importListExclusionService.IsExcludedByName(network, ImportExclusionType.Network);
+
+                    if (excludedStudio || excludedNetwork)
                     {
                         if (_configService.WhisparrAlwaysExcludeStudiosTag.IsNullOrWhiteSpace())
                         {
-                            newExclusion.Reason = ImportExclusionReason.StudioExclusion;
+                            newExclusion.Reason = excludedNetwork ? ImportExclusionReason.NetworkExclusion : ImportExclusionReason.StudioExclusion;
                             _importListExclusionService.AddExclusion(newExclusion);
-                            throw new ExcludedException($"Studio: [{newMovie.MovieMetadata.Value.Studio.Title}] has been excluded");
+                            throw new ExcludedException(excludedNetwork
+                                ? $"Network: [{network}] has been excluded"
+                                : $"Studio: [{studioResource.Title}] has been excluded");
                         }
                         else
                         {
@@ -344,7 +355,14 @@ namespace NzbDrone.Core.Movies
                             }
 
                             newMovie.Monitored = false;
-                            _logger.Info("Studio: [{0}] has been excluded. Marking movie as unmonitored.", newMovie.MovieMetadata.Value.Studio.Title);
+                            if (excludedNetwork)
+                            {
+                                _logger.Info("Network: [{0}] has been excluded. Marking movie as unmonitored.", network);
+                            }
+                            else
+                            {
+                                _logger.Info("Studio: [{0}] has been excluded. Marking movie as unmonitored.", studioResource.Title);
+                            }
                         }
                     }
                     else

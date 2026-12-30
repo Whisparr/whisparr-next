@@ -1488,6 +1488,7 @@
   "NegateHelpText": "If checked, the custom format will not apply if this {implementationName} condition matches.",
   "NetCore": ".NET",
   "Network": "Network",
+  "NetworkForeignIdHelpText": "The name of the network to exclude (as shown on the studio), not its UUID.",
   "Never": "Never",
   "New": "New",
   "NewNonExcluded": "New Non-Excluded",

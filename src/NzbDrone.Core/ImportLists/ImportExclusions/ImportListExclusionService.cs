@@ -15,6 +15,7 @@ namespace NzbDrone.Core.ImportLists.ImportExclusions
         List<int> AllIds();
         List<string> AllForeignIds();
         bool IsExcluded(string foreignId, ImportExclusionType type);
+        bool IsExcludedByName(string name, ImportExclusionType type);
         ImportListExclusion AddExclusion(ImportListExclusion exclusion);
         List<ImportListExclusion> AddExclusions(List<ImportListExclusion> exclusions);
         PagingSpec<ImportListExclusion> Paged(PagingSpec<ImportListExclusion> pagingSpec);
@@ -77,6 +78,11 @@ namespace NzbDrone.Core.ImportLists.ImportExclusions
         public bool IsExcluded(string foreignId, ImportExclusionType type)
         {
             return _exclusionRepository.IsExcluded(foreignId, type);
+        }
+
+        public bool IsExcludedByName(string name, ImportExclusionType type)
+        {
+            return _exclusionRepository.IsExcludedByName(name, type);
         }
 
         public void RemoveExclusion(ImportListExclusion exclusion)

@@ -9,6 +9,7 @@ namespace NzbDrone.Core.ImportLists.ImportExclusions
     public interface IImportListExclusionRepository : IBasicRepository<ImportListExclusion>
     {
         bool IsExcluded(string foreignId, ImportExclusionType type);
+        bool IsExcludedByName(string name, ImportExclusionType type);
         ImportListExclusion GetByForeignId(string foreignId);
         List<ImportListExclusion> AllByType(ImportExclusionType type);
         List<string> AllForeignIds();
@@ -25,6 +26,15 @@ namespace NzbDrone.Core.ImportLists.ImportExclusions
         public bool IsExcluded(string foreignId, ImportExclusionType type)
         {
             return Query(x => x.ForeignId == foreignId).Any(x => x.Type == type);
+        }
+
+        public bool IsExcludedByName(string name, ImportExclusionType type)
+        {
+            using var conn = _database.OpenConnection();
+
+            return conn.QuerySingleOrDefault<int?>(
+                "SELECT \"Id\" FROM \"ImportExclusions\" WHERE UPPER(\"ForeignId\") = UPPER(@Name) AND \"Type\" = @Type",
+                new { Name = name, Type = (int)type }).HasValue;
         }
 
         public ImportListExclusion GetByForeignId(string foreignId)
