@@ -73,7 +73,7 @@ namespace Whisparr.Api.V5.Wanted
 
             var tags = movieTags?.Any() == true ? new HashSet<int>(movieTags) : null;
 
-            PagingSpec<Movie> paged = null;
+            var paged = new PagingSpec<Movie> { Records = new List<Movie>() };
 
             var resource = pagingSpec.ApplyToPage(
                 spec =>
