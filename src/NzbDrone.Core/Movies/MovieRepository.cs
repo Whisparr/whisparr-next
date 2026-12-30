@@ -82,43 +82,25 @@ namespace NzbDrone.Core.Movies
         private const string SearchTitlesOrCodeSql = SearchTitlesSql +
             " OR REPLACE(REPLACE(REPLACE(REPLACE(UPPER(\"MovieMetadata\".\"Code\"), '-', ''), ' ', ''), '_', ''), '.', '') LIKE @CodePrefix";
 
-        private const string SqliteFileCandidatesSql =
+        private const string CandidatesSelectPrefix =
             "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
             "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
-            "AND EXISTS (SELECT 1 FROM json_each(\"Movies\".\"PossibleDuplicates\") AS elem " +
-            "WHERE CAST(json_extract(elem.value, '$.movieFileId') AS INTEGER) = @MovieFileId)";
+            "AND EXISTS (SELECT 1 FROM ";
 
-        private const string SqliteLibraryCandidatesSql =
-            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
-            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
-            "AND EXISTS (SELECT 1 FROM json_each(\"Movies\".\"PossibleDuplicates\") AS elem " +
-            "WHERE CAST(json_extract(elem.value, '$.libraryMovieId') AS INTEGER) = @LibraryMovieId)";
+        private const string SqliteElements = "json_each(\"Movies\".\"PossibleDuplicates\") AS elem WHERE ";
+        private const string PostgresElements = "jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem WHERE ";
+        private const string SqliteFilePredicate = "CAST(json_extract(elem.value, '$.movieFileId') AS INTEGER) = @MovieFileId";
+        private const string SqliteLibraryPredicate = "CAST(json_extract(elem.value, '$.libraryMovieId') AS INTEGER) = @LibraryMovieId";
+        private const string PostgresFilePredicate = "(elem.value->>'movieFileId')::int = @MovieFileId";
+        private const string PostgresLibraryPredicate = "(elem.value->>'libraryMovieId')::int = @LibraryMovieId";
 
-        private const string SqliteFileAndLibraryCandidatesSql =
-            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
-            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
-            "AND EXISTS (SELECT 1 FROM json_each(\"Movies\".\"PossibleDuplicates\") AS elem " +
-            "WHERE CAST(json_extract(elem.value, '$.movieFileId') AS INTEGER) = @MovieFileId " +
-            "OR CAST(json_extract(elem.value, '$.libraryMovieId') AS INTEGER) = @LibraryMovieId)";
-
-        private const string PostgresFileCandidatesSql =
-            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
-            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
-            "AND EXISTS (SELECT 1 FROM jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem " +
-            "WHERE (elem.value->>'movieFileId')::int = @MovieFileId)";
-
-        private const string PostgresLibraryCandidatesSql =
-            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
-            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
-            "AND EXISTS (SELECT 1 FROM jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem " +
-            "WHERE (elem.value->>'libraryMovieId')::int = @LibraryMovieId)";
-
-        private const string PostgresFileAndLibraryCandidatesSql =
-            "SELECT \"Movies\".\"Id\" FROM \"Movies\" WHERE \"Movies\".\"MovieFileId\" = 0 " +
-            "AND \"Movies\".\"PossibleDuplicates\" IS NOT NULL AND \"Movies\".\"PossibleDuplicates\" <> '[]' " +
-            "AND EXISTS (SELECT 1 FROM jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem " +
-            "WHERE (elem.value->>'movieFileId')::int = @MovieFileId " +
-            "OR (elem.value->>'libraryMovieId')::int = @LibraryMovieId)";
+        // Compile-time constant SQL: every fragment is a literal and every value is bound.
+        private const string SqliteFileCandidatesSql = CandidatesSelectPrefix + SqliteElements + SqliteFilePredicate + ")";
+        private const string SqliteLibraryCandidatesSql = CandidatesSelectPrefix + SqliteElements + SqliteLibraryPredicate + ")";
+        private const string SqliteFileAndLibraryCandidatesSql = CandidatesSelectPrefix + SqliteElements + SqliteFilePredicate + " OR " + SqliteLibraryPredicate + ")";
+        private const string PostgresFileCandidatesSql = CandidatesSelectPrefix + PostgresElements + PostgresFilePredicate + ")";
+        private const string PostgresLibraryCandidatesSql = CandidatesSelectPrefix + PostgresElements + PostgresLibraryPredicate + ")";
+        private const string PostgresFileAndLibraryCandidatesSql = CandidatesSelectPrefix + PostgresElements + PostgresFilePredicate + " OR " + PostgresLibraryPredicate + ")";
 
         private const string SqliteSceneIdsSql =
             "SELECT \"Movies\".\"Id\" FROM \"Movies\" " +

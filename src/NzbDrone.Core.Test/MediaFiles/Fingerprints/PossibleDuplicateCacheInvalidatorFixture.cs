@@ -13,24 +13,6 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
     [TestFixture]
     public class PossibleDuplicateCacheInvalidatorFixture : CoreTest<PossibleDuplicateCacheInvalidator>
     {
-        private static Movie MovieWithIds(int id, string foreignId, string tpdbId = null)
-        {
-            return new Movie
-            {
-                Id = id,
-                MovieMetadata = new MovieMetadata
-                {
-                    ForeignId = foreignId,
-                    TpdbId = tpdbId
-                }
-            };
-        }
-
-        private static MovieFile File(int id, int movieId)
-        {
-            return new MovieFile { Id = id, MovieId = movieId };
-        }
-
         [Test]
         public void should_invalidate_on_file_deleted()
         {
@@ -111,6 +93,24 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
 
             Mocker.GetMock<IPossibleDuplicateService>()
                 .Verify(s => s.InvalidateMovie(3), Times.Once);
+        }
+
+        private static Movie MovieWithIds(int id, string foreignId, string tpdbId = null)
+        {
+            return new Movie
+            {
+                Id = id,
+                MovieMetadata = new MovieMetadata
+                {
+                    ForeignId = foreignId,
+                    TpdbId = tpdbId
+                }
+            };
+        }
+
+        private static MovieFile File(int id, int movieId)
+        {
+            return new MovieFile { Id = id, MovieId = movieId };
         }
     }
 }

@@ -85,60 +85,6 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
                 .Callback<IList<Movie>>(movies => _duplicateSaves.Add(movies.ToList()));
         }
 
-        private Movie Missing(int id, string foreignId, string tpdbId = null)
-        {
-            var movie = new Movie
-            {
-                Id = id,
-                MovieFileId = 0,
-                Monitored = true,
-                MovieMetadata = new MovieMetadata
-                {
-                    ForeignId = foreignId,
-                    TpdbId = tpdbId,
-                    ItemType = ItemType.Scene
-                }
-            };
-
-            _movies.Add(movie);
-
-            return movie;
-        }
-
-        private MovieFile File(int id, int movieId, string osHash = "os-1", string pHash = null, int runtimeSeconds = 3600)
-        {
-            var file = new MovieFile
-            {
-                Id = id,
-                MovieId = movieId,
-                OsHash = osHash,
-                PHash = pHash,
-                MediaInfo = new MediaInfoModel { RunTime = TimeSpan.FromSeconds(runtimeSeconds) },
-                FingerprintCandidates = new List<FingerprintCandidateResult>(),
-                FingerprintCandidatesCheckedAt = DateTime.UtcNow
-            };
-
-            _files.Add(file);
-
-            return file;
-        }
-
-        private static FingerprintLookupResult Matched(params (string SceneId, string Algorithm, int Distance, int Submissions, int? Duration)[] candidates)
-        {
-            return new FingerprintLookupResult
-            {
-                Status = FingerprintLookupStatus.Matched,
-                Candidates = candidates.Select(c => new FingerprintCandidateResult
-                {
-                    SceneId = c.SceneId,
-                    Algorithm = c.Algorithm,
-                    Distance = c.Distance,
-                    Submissions = c.Submissions,
-                    Duration = c.Duration
-                }).ToList()
-            };
-        }
-
         [Test]
         public void should_flag_missing_scene_when_cached_library_file_matches_foreign_id()
         {
@@ -421,6 +367,60 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
             _localOnlyFlags.Should().OnlyContain(localOnly => localOnly);
             missing.PossibleDuplicates.Should().ContainSingle();
             _duplicateSaves.Should().ContainSingle();
+        }
+
+        private static FingerprintLookupResult Matched(params (string SceneId, string Algorithm, int Distance, int Submissions, int? Duration)[] candidates)
+        {
+            return new FingerprintLookupResult
+            {
+                Status = FingerprintLookupStatus.Matched,
+                Candidates = candidates.Select(c => new FingerprintCandidateResult
+                {
+                    SceneId = c.SceneId,
+                    Algorithm = c.Algorithm,
+                    Distance = c.Distance,
+                    Submissions = c.Submissions,
+                    Duration = c.Duration
+                }).ToList()
+            };
+        }
+
+        private Movie Missing(int id, string foreignId, string tpdbId = null)
+        {
+            var movie = new Movie
+            {
+                Id = id,
+                MovieFileId = 0,
+                Monitored = true,
+                MovieMetadata = new MovieMetadata
+                {
+                    ForeignId = foreignId,
+                    TpdbId = tpdbId,
+                    ItemType = ItemType.Scene
+                }
+            };
+
+            _movies.Add(movie);
+
+            return movie;
+        }
+
+        private MovieFile File(int id, int movieId, string osHash = "os-1", string pHash = null, int runtimeSeconds = 3600)
+        {
+            var file = new MovieFile
+            {
+                Id = id,
+                MovieId = movieId,
+                OsHash = osHash,
+                PHash = pHash,
+                MediaInfo = new MediaInfoModel { RunTime = TimeSpan.FromSeconds(runtimeSeconds) },
+                FingerprintCandidates = new List<FingerprintCandidateResult>(),
+                FingerprintCandidatesCheckedAt = DateTime.UtcNow
+            };
+
+            _files.Add(file);
+
+            return file;
         }
     }
 }

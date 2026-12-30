@@ -763,36 +763,6 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             Db.Update(metadata);
         }
 
-        private Movie GivenMissingMovie(string foreignId, string tpdbId = null, bool monitored = true, DateTime? checkedAt = null)
-        {
-            if (!_profileRepository.All().Any())
-            {
-                _profileRepository.Insert(new QualityProfile
-                {
-                    Items = Qualities.QualityFixture.GetDefaultQualities(Quality.Bluray1080p),
-                    FormatItems = CustomFormatsTestHelpers.GetDefaultFormatItems(),
-                    MinFormatScore = 0,
-                    Cutoff = Quality.Bluray1080p.Id,
-                    Name = "TestProfile"
-                });
-            }
-
-            var metadata = Db.Insert(Builder<MovieMetadata>.CreateNew()
-                .With(m => m.Id = 0)
-                .With(m => m.ForeignId = foreignId)
-                .With(m => m.TpdbId = tpdbId)
-                .With(m => m.Title = foreignId)
-                .BuildNew());
-
-            return Subject.Insert(Builder<Movie>.CreateNew()
-                .With(m => m.Id = 0)
-                .With(m => m.MovieMetadataId = metadata.Id)
-                .With(m => m.MovieFileId = 0)
-                .With(m => m.Monitored = monitored)
-                .With(m => m.PossibleDuplicatesCheckedAt = checkedAt)
-                .BuildNew());
-        }
-
         [Test]
         public void should_find_missing_movie_ids_by_scene_id_case_insensitively()
         {
@@ -863,6 +833,36 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
 
             queued.Select(m => m.Id).Should().BeEquivalentTo(new[] { neverChecked.Id, stale.Id });
             Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddDays(-7), 1).Should().HaveCount(1);
+        }
+
+        private Movie GivenMissingMovie(string foreignId, string tpdbId = null, bool monitored = true, DateTime? checkedAt = null)
+        {
+            if (!_profileRepository.All().Any())
+            {
+                _profileRepository.Insert(new QualityProfile
+                {
+                    Items = Qualities.QualityFixture.GetDefaultQualities(Quality.Bluray1080p),
+                    FormatItems = CustomFormatsTestHelpers.GetDefaultFormatItems(),
+                    MinFormatScore = 0,
+                    Cutoff = Quality.Bluray1080p.Id,
+                    Name = "TestProfile"
+                });
+            }
+
+            var metadata = Db.Insert(Builder<MovieMetadata>.CreateNew()
+                .With(m => m.Id = 0)
+                .With(m => m.ForeignId = foreignId)
+                .With(m => m.TpdbId = tpdbId)
+                .With(m => m.Title = foreignId)
+                .BuildNew());
+
+            return Subject.Insert(Builder<Movie>.CreateNew()
+                .With(m => m.Id = 0)
+                .With(m => m.MovieMetadataId = metadata.Id)
+                .With(m => m.MovieFileId = 0)
+                .With(m => m.Monitored = monitored)
+                .With(m => m.PossibleDuplicatesCheckedAt = checkedAt)
+                .BuildNew());
         }
     }
 }

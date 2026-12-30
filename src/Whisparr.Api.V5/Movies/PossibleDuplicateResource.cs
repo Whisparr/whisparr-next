@@ -6,31 +6,6 @@ using Whisparr.Http.REST;
 
 namespace Whisparr.Api.V5.Movies
 {
-    public class PossibleDuplicateResource : RestResource
-    {
-        public int LibraryMovieId { get; set; }
-        public string LibraryTitle { get; set; }
-        public string LibraryTitleSlug { get; set; }
-        public string LibraryStudioTitle { get; set; }
-        public string LibraryReleaseDate { get; set; }
-        public int LibraryRuntime { get; set; }
-        public string LibraryForeignId { get; set; }
-        public string LibraryTpdbId { get; set; }
-        public string LibraryStashId { get; set; }
-        public bool LibraryMonitored { get; set; }
-
-        public int MovieFileId { get; set; }
-        public QualityModel Quality { get; set; }
-        public long Size { get; set; }
-        public MatchTier MatchTier { get; set; }
-
-        public string Algorithm { get; set; }
-        public int Distance { get; set; }
-        public int Submissions { get; set; }
-        public int? CandidateDuration { get; set; }
-        public double? FileDurationSeconds { get; set; }
-    }
-
     public static class PossibleDuplicateResourceMapper
     {
         public static PossibleDuplicateResource ToResource(this PossibleDuplicateMatch model, Movie libraryMovie)
@@ -66,5 +41,30 @@ namespace Whisparr.Api.V5.Movies
                 FileDurationSeconds = model.FileDurationSeconds
             };
         }
+    }
+
+    public class PossibleDuplicateResource : RestResource
+    {
+        public int LibraryMovieId { get; set; }
+        public string LibraryTitle { get; set; }
+        public string LibraryTitleSlug { get; set; }
+        public string LibraryStudioTitle { get; set; }
+        public string LibraryReleaseDate { get; set; }
+        public int LibraryRuntime { get; set; }
+        public string LibraryForeignId { get; set; }
+        public string LibraryTpdbId { get; set; }
+        public string LibraryStashId { get; set; }
+        public bool LibraryMonitored { get; set; }
+
+        public int MovieFileId { get; set; }
+        public QualityModel Quality { get; set; }
+        public long Size { get; set; }
+        public MatchTier MatchTier { get; set; }
+
+        public string Algorithm { get; set; }
+        public int Distance { get; set; }
+        public int Submissions { get; set; }
+        public int? CandidateDuration { get; set; }
+        public double? FileDurationSeconds { get; set; }
     }
 }

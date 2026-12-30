@@ -81,6 +81,31 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
             return outcome;
         }
 
+        // The fingerprint id is a scene's ForeignId, or the TpdbId of a TPDB movie (whose ForeignId is "tpdbid:<id>")
+        internal static bool IsFingerprintOf(Movie movie, string sceneId)
+        {
+            return string.Equals(sceneId, movie.ForeignId, StringComparison.OrdinalIgnoreCase) ||
+                   (!string.IsNullOrEmpty(movie.TpdbId) && string.Equals(sceneId, movie.TpdbId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static List<FingerprintCandidateResult> UsableCandidates(FingerprintLookupResult lookup)
+        {
+            if (lookup == null || lookup.Status != FingerprintLookupStatus.Matched || lookup.Candidates == null)
+            {
+                return new List<FingerprintCandidateResult>();
+            }
+
+            return lookup.Candidates
+                .Where(c => c != null && !string.IsNullOrWhiteSpace(c.SceneId))
+                .Where(c => IsOsHash(c) || c.Distance <= MaxPHashDistance)
+                .ToList();
+        }
+
+        internal static bool IsOsHash(FingerprintCandidateResult candidate)
+        {
+            return string.Equals(candidate.Algorithm, OsHashAlgorithm, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static FileMatchOutcome EvaluateWithoutParser(List<FingerprintCandidateResult> usable, Dictionary<string, Movie> library, List<FingerprintCandidate> candidates, double? fileDurationSeconds)
         {
             var outcome = new FileMatchOutcome { Tier = MatchTier.Unknown, NeedsReview = true, Candidates = candidates };
@@ -184,31 +209,6 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                 Conflict = true,
                 Candidates = candidates
             };
-        }
-
-        // The fingerprint id is a scene's ForeignId, or the TpdbId of a TPDB movie (whose ForeignId is "tpdbid:<id>")
-        internal static bool IsFingerprintOf(Movie movie, string sceneId)
-        {
-            return string.Equals(sceneId, movie.ForeignId, StringComparison.OrdinalIgnoreCase) ||
-                   (!string.IsNullOrEmpty(movie.TpdbId) && string.Equals(sceneId, movie.TpdbId, StringComparison.OrdinalIgnoreCase));
-        }
-
-        internal static List<FingerprintCandidateResult> UsableCandidates(FingerprintLookupResult lookup)
-        {
-            if (lookup == null || lookup.Status != FingerprintLookupStatus.Matched || lookup.Candidates == null)
-            {
-                return new List<FingerprintCandidateResult>();
-            }
-
-            return lookup.Candidates
-                .Where(c => c != null && !string.IsNullOrWhiteSpace(c.SceneId))
-                .Where(c => IsOsHash(c) || c.Distance <= MaxPHashDistance)
-                .ToList();
-        }
-
-        internal static bool IsOsHash(FingerprintCandidateResult candidate)
-        {
-            return string.Equals(candidate.Algorithm, OsHashAlgorithm, StringComparison.OrdinalIgnoreCase);
         }
 
         private List<FingerprintCandidate> Build(List<FingerprintCandidateResult> usable, Dictionary<string, Movie> library)
