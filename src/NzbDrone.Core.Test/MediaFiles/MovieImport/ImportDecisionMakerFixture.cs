@@ -287,7 +287,11 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
 
             var decision = decisions.Should().ContainSingle().Subject;
             decision.Approved.Should().BeFalse();
-            decision.Rejections.Should().Contain(r => r.Message.Contains("Runtime of"));
+            decision.Rejections.Should().Contain(r =>
+                r.Reason == ImportRejectionReason.RuntimeMismatch &&
+                r.Message == "Runtime of 263 expected but 255 Found" &&
+                r.ExpectedRuntime == 263 &&
+                r.FoundRuntime == 255);
         }
 
         [Test]
@@ -304,7 +308,35 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
 
             var decision = decisions.Should().ContainSingle().Subject;
             decision.Approved.Should().BeFalse();
-            decision.Rejections.Should().Contain(r => r.Message.Contains("Runtime of"));
+            decision.Rejections.Should().Contain(r =>
+                r.Reason == ImportRejectionReason.RuntimeMismatch &&
+                r.Message == "Runtime of 263 expected but 261 Found" &&
+                r.ExpectedRuntime == 263 &&
+                r.FoundRuntime == 261);
+        }
+
+        [Test]
+        public void should_reject_with_corrupt_file_reason_when_media_info_runtime_is_negative()
+        {
+            var movie = GivenMovieWithRuntime(ItemType.Scene, 263);
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.GetMovie(movie.Id))
+                  .Returns(movie);
+            GivenAugmentationWithMediaInfo(TimeSpan.FromMinutes(-1));
+            GivenRuntimeValidation(true);
+            GivenAllowMultiFileMovies(false);
+            GivenSpecifications(_pass1, _pass2, _pass3);
+            GivenVideoFiles(new List<string> { @"C:\Test\Unsorted\Bad.Boys.2006.mkv".AsOsAgnostic() });
+
+            var decisions = Subject.GetImportDecisions(_videoFiles, movie, false);
+
+            var decision = decisions.Should().ContainSingle().Subject;
+            decision.Approved.Should().BeFalse();
+            decision.Rejections.Should().ContainSingle(r =>
+                r.Reason == ImportRejectionReason.CorruptFile &&
+                r.Message == "Corrupt file detected as Media Information was not able to be extracted." &&
+                r.ExpectedRuntime == null &&
+                r.FoundRuntime == null);
         }
 
         [Test]

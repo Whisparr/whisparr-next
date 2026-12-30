@@ -55,6 +55,14 @@ test('already imported is informational and unsafe files or errors are danger', 
     name: icons.DANGER,
     kind: kinds.DANGER,
   });
+  assert.deepEqual(
+    getRejectionIcon(rejection(RejectionReason.RuntimeMismatch)),
+    { name: icons.DANGER, kind: kinds.DANGER }
+  );
+  assert.deepEqual(getRejectionIcon(rejection(RejectionReason.CorruptFile)), {
+    name: icons.DANGER,
+    kind: kinds.DANGER,
+  });
 });
 
 test('temporary rejections keep the clock on the popover line', () => {

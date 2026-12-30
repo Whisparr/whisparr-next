@@ -44,6 +44,8 @@ const SEVERITY_BY_REASON: Partial<Record<RejectionReason, RejectionSeverity>> =
     [RejectionReason.UnableToParse]: 'danger',
     [RejectionReason.Error]: 'danger',
     [RejectionReason.DecisionError]: 'danger',
+    [RejectionReason.RuntimeMismatch]: 'danger',
+    [RejectionReason.CorruptFile]: 'danger',
   };
 
 const SEVERITY_ICON: Record<RejectionSeverity, RejectionIcon> = {
