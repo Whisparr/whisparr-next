@@ -25,6 +25,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> FindByForeignIds(List<string> foreignIds);
         Movie FindByTpdbId(string tpdbid);
         List<Movie> FindByTpdbId(List<string> tpdbids);
+        Movie FindByStashId(string stashId);
         Movie FindByTmdbId(int tmdbid);
         List<Movie> FindByTmdbId(List<int> tmdbids);
         List<Movie> FindByStudioAndDate(string studioForeignId, string date);
@@ -61,6 +62,7 @@ namespace NzbDrone.Core.Movies
         List<MovieTitleMatch> GetStudioTitles(string studioForeignId);
         List<MovieTitleMatch> GetMovieTitlesEndingWith(string lastWord);
         List<Movie> GetExisting(List<int> ids);
+        List<Movie> GetMoviesAfterId(int afterId, int limit);
     }
 
     public class MovieRepository : BasicRepository<Movie>, IMovieRepository
@@ -303,6 +305,11 @@ namespace NzbDrone.Core.Movies
         public Movie FindByTpdbId(string tpdbid)
         {
             return Query(x => x.MovieMetadata.Value.TpdbId == tpdbid).FirstOrDefault();
+        }
+
+        public Movie FindByStashId(string stashId)
+        {
+            return Query(x => x.MovieMetadata.Value.StashId == stashId).FirstOrDefault();
         }
 
         public List<Movie> FindByTpdbId(List<string> tpdbids)
@@ -834,6 +841,22 @@ namespace NzbDrone.Core.Movies
             var byId = movies.ToDictionary(m => m.Id);
 
             return ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+        }
+
+        // Keyset page over the Movies primary key. Reading only IDs first keeps the
+        // MovieMetadata TOAST columns out of the scan, then HydratePagedPage resolves
+        // just this slice without loading all alternative titles.
+        public List<Movie> GetMoviesAfterId(int afterId, int limit)
+        {
+            List<int> ids;
+            using (var conn = _database.OpenConnection())
+            {
+                ids = conn.Query<int>(
+                    "SELECT \"Id\" FROM \"Movies\" WHERE \"Id\" > @AfterId ORDER BY \"Id\" LIMIT @Limit",
+                    new { AfterId = afterId, Limit = limit }).ToList();
+            }
+
+            return ids.Count == 0 ? new List<Movie>() : HydratePagedPage(ids);
         }
 
         // The index renders the file's quality, so the paged index needs MovieFile hydrated.

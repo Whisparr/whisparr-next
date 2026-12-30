@@ -439,6 +439,39 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
         }
 
         [Test]
+        public void should_find_movie_by_tpdb_id_and_stash_id()
+        {
+            var profile = GivenProfile();
+            var movie = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var metadata = Db.All<MovieMetadata>().Single(m => m.Id == movie.MovieMetadataId);
+            metadata.TpdbId = "tpdb-uuid";
+            metadata.StashId = "stash-uuid";
+            Db.Update(metadata);
+
+            Subject.FindByTpdbId("tpdb-uuid").Id.Should().Be(movie.Id);
+            Subject.FindByStashId("stash-uuid").Id.Should().Be(movie.Id);
+            Subject.FindByStashId("missing").Should().BeNull();
+        }
+
+        [Test]
+        public void should_get_movies_in_ascending_id_order_after_cursor()
+        {
+            var profile = GivenProfile();
+            var first = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var second = GivenPagedMovie(profile.Id, movieFileId: 0);
+            var third = GivenPagedMovie(profile.Id, movieFileId: 0);
+
+            var page1 = Subject.GetMoviesAfterId(0, 2);
+            page1.Select(m => m.Id).Should().ContainInOrder(first.Id, second.Id);
+            page1.Should().OnlyContain(m => m.MovieMetadata.Value != null);
+
+            var page2 = Subject.GetMoviesAfterId(second.Id, 2);
+            page2.Select(m => m.Id).Should().ContainSingle().Which.Should().Be(third.Id);
+
+            Subject.GetMoviesAfterId(third.Id, 2).Should().BeEmpty();
+        }
+
+        [Test]
         public void should_get_titles_of_only_the_studios_scenes()
         {
             var profile = GivenProfile();
