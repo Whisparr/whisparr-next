@@ -4,12 +4,14 @@ import { useSelect } from 'App/SelectContext';
 import CheckInput from 'Components/Form/CheckInput';
 import Icon from 'Components/Icon';
 import IconButton from 'Components/Link/IconButton';
+import Link from 'Components/Link/Link';
 import MovieTagList from 'Components/MovieTagList';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
 import Tooltip from 'Components/Tooltip/Tooltip';
 import { useShowMovieMonitorToggleButton } from 'Helpers/Hooks/useShowMovieMonitorToggleButton';
 import { icons, kinds } from 'Helpers/Props';
+import { networkPath } from 'Network/networkPath';
 import QUalityProfileName from 'Settings/Profiles/Quality/QualityProfileName';
 import StudioDetailsLinks from 'Studio/Details/StudioDetailsLinks';
 import EditStudioModal from 'Studio/Edit/EditStudioModal';
@@ -149,7 +151,7 @@ function StudioIndexRow(props: Readonly<StudioIndexRowProps>) {
     if (name === 'network') {
       cells.push(
         <TableRowCell key={name} className={styles[name]}>
-          {network}
+          {network ? <Link to={networkPath(network)}>{network}</Link> : null}
         </TableRowCell>
       );
       return;

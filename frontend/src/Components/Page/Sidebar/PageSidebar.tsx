@@ -119,6 +119,10 @@ let LINKS: SidebarItem[] = [
         title: () => translate('AddNew'),
         to: '/add/new/studio',
       },
+      {
+        title: () => translate('Networks'),
+        to: '/networks',
+      },
     ],
   },
 
@@ -380,8 +384,8 @@ function PageSidebar({
         return '/movies';
       }
 
-      // force Studios highlight when viewing a studio
-      if (pathname.includes('/studio/')) {
+      // force Studios highlight when viewing a studio or network
+      if (pathname.includes('/studio/') || pathname.startsWith('/network')) {
         return '/studios';
       }
 

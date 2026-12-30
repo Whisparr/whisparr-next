@@ -8,6 +8,7 @@ import useApiQuery from 'Helpers/Hooks/useApiQuery';
 import useInitialTermParam from 'Helpers/Hooks/useInitialTermParam';
 import useLookupHasJav from 'Helpers/Hooks/useLookupHasJav';
 import selectSettings from 'Helpers/selectSettings';
+import { invalidateNetworkQueries } from 'Network/invalidateNetworkQueries';
 import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
 import Studio from 'Studio/Studio';
 import { useSystemStatusData } from 'System/Status/useSystemStatus';
@@ -138,6 +139,7 @@ export function useAddNewStudioModalContent(studio: Studio) {
     mutationOptions: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ['/studio/paged'] });
+        invalidateNetworkQueries(queryClient);
         queryClient.invalidateQueries({ queryKey: ['/lookup/studio'] });
       },
     },

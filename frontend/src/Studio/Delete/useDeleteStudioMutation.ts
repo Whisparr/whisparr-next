@@ -1,5 +1,6 @@
 import { queryClient } from 'App/queryClient';
 import useApiMutation from 'Helpers/Hooks/useApiMutation';
+import { invalidateNetworkQueries } from 'Network/invalidateNetworkQueries';
 
 interface DeleteStudioPayload {
   id: number;
@@ -18,6 +19,7 @@ export function useDeleteStudioMutation() {
     mutationOptions: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ['/studio/paged'] });
+        invalidateNetworkQueries(queryClient);
       },
     },
   });

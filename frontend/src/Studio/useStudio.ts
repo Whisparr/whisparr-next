@@ -1,6 +1,7 @@
 import { queryClient } from 'App/queryClient';
 import useApiMutation from 'Helpers/Hooks/useApiMutation';
 import useApiQuery from 'Helpers/Hooks/useApiQuery';
+import { invalidateNetworkQueries } from 'Network/invalidateNetworkQueries';
 import fetchJson from 'Utilities/Fetch/fetchJson';
 import getQueryPath from 'Utilities/Fetch/getQueryPath';
 import Studio from './Studio';
@@ -20,6 +21,7 @@ export function useSaveStudio() {
       onSuccess: (data) => {
         queryClient.setQueryData([`/studio/${data.foreignId}`], data);
         queryClient.invalidateQueries({ queryKey: ['/studio/paged'] });
+        invalidateNetworkQueries(queryClient);
       },
     },
   });

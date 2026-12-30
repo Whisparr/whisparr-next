@@ -12,6 +12,8 @@ import Collection from 'Collection/Collection';
 import NotFound from 'Components/NotFound';
 import MovieDetails from 'Movie/Details/MovieDetails';
 import MovieIndex from 'Movie/Index/MovieIndex';
+import NetworkDetails from 'Network/NetworkDetails';
+import Networks from 'Network/Networks';
 import AddNewPerformer from 'Performer/AddPerformer/AddNewPerformer';
 import PerformerDetails from 'Performer/Details/PerformerDetails';
 import PerformerIndex from 'Performer/Index/PerformerIndex';
@@ -79,6 +81,10 @@ function AppRoutes() {
       <Route path="/performers" element={<PerformerIndex />} />
 
       <Route path="/studios" element={<StudioIndex />} />
+
+      <Route path="/networks" element={<Networks />} />
+
+      <Route path="/network/:networkName" element={<NetworkDetails />} />
 
       <Route path="/search" element={<LibrarySearch />} />
 
