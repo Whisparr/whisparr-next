@@ -32,9 +32,10 @@ namespace NzbDrone.Core.ImportLists.ImportExclusions
         {
             using var conn = _database.OpenConnection();
 
-            return conn.QuerySingleOrDefault<int?>(
-                "SELECT \"Id\" FROM \"ImportExclusions\" WHERE UPPER(\"ForeignId\") = UPPER(@Name) AND \"Type\" = @Type",
-                new { Name = name, Type = (int)type }).HasValue;
+            // Let Dapper map "Type" to the enum for each dialect (integer on SQLite, text on Postgres).
+            return conn.Query<ImportListExclusion>(
+                "SELECT * FROM \"ImportExclusions\" WHERE UPPER(\"ForeignId\") = UPPER(@Name)",
+                new { Name = name }).Any(x => x.Type == type);
         }
 
         public ImportListExclusion GetByForeignId(string foreignId)
