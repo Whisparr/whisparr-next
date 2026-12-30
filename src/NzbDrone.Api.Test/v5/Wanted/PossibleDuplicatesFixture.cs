@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
+using Microsoft.AspNetCore.Mvc;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Datastore;
@@ -87,8 +88,8 @@ namespace NzbDrone.Api.Test.v5.Wanted
                 });
 
             Mocker.GetMock<IMovieService>()
-                .Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>()))
-                .Returns<IEnumerable<int>>(ids => new List<Movie> { _missing, _library }.Where(m => ids.Contains(m.Id)).ToList());
+                .Setup(s => s.FindByIds(It.IsAny<List<int>>()))
+                .Returns<List<int>>(ids => new List<Movie> { _missing, _library }.Where(m => ids.Contains(m.Id)).ToList());
 
             Mocker.GetMock<IMovieService>()
                 .Setup(s => s.GetMovie(2))
@@ -169,12 +170,16 @@ namespace NzbDrone.Api.Test.v5.Wanted
 
             Subject.GetMissingMovies(new PagingRequestResource { Page = 1, PageSize = 10 })
                 .Records.Single().PossibleDuplicates.Should().BeNullOrEmpty();
+
+            // GetMovies throws ModelNotFoundException on a deleted library scene; FindByIds skips it.
+            Mocker.GetMock<IMovieService>()
+                .Verify(s => s.GetMovies(It.IsAny<IEnumerable<int>>()), Times.Never);
         }
 
         [Test]
         public void should_persist_dismissal_for_selected_pair()
         {
-            var resource = Subject.DismissPossibleDuplicate(new PossibleDuplicateDismissResource
+            var result = Subject.DismissPossibleDuplicate(new PossibleDuplicateDismissResource
             {
                 MovieId = 2,
                 LibraryMovieId = 1,
@@ -184,7 +189,17 @@ namespace NzbDrone.Api.Test.v5.Wanted
             Mocker.GetMock<IPossibleDuplicateService>()
                 .Verify(s => s.Dismiss(2, 1, 10), Times.Once);
 
-            resource.Id.Should().Be(2);
+            result.Value.Id.Should().Be(2);
+        }
+
+        [Test]
+        public void should_reject_invalid_dismissal_request()
+        {
+            var result = Subject.DismissPossibleDuplicate(new PossibleDuplicateDismissResource());
+
+            result.Result.Should().BeOfType<BadRequestResult>();
+            Mocker.GetMock<IPossibleDuplicateService>()
+                .Verify(s => s.Dismiss(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
         }
     }
 }

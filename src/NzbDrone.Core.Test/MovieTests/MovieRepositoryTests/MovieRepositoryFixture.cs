@@ -805,7 +805,28 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             Subject.ClearPossibleDuplicatesCheckedAt(new[] { movie.Id });
 
             stored = Subject.Get(movie.Id);
-            stored.PossibleDuplicates.Should().BeNull();
+            stored.PossibleDuplicates.Should().BeNullOrEmpty();
+            stored.PossibleDuplicatesCheckedAt.Should().BeNull();
+            Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddDays(1), 100).Should().ContainSingle(m => m.Id == movie.Id);
+        }
+
+        [Test]
+        public void should_preserve_dismissed_matches_when_invalidating_cached_duplicates()
+        {
+            var movie = GivenMissingMovie("scene-b");
+
+            movie.PossibleDuplicates = new List<NzbDrone.Core.MediaFiles.Fingerprints.PossibleDuplicateMatch>
+            {
+                new() { LibraryMovieId = 1, MovieFileId = 10, Algorithm = "OSHASH", Dismissed = true },
+                new() { LibraryMovieId = 2, MovieFileId = 20, Algorithm = "OSHASH" }
+            };
+            movie.PossibleDuplicatesCheckedAt = DateTime.UtcNow;
+            Subject.SavePossibleDuplicates(new List<Movie> { movie });
+
+            Subject.ClearPossibleDuplicatesCheckedAt(new[] { movie.Id });
+
+            var stored = Subject.Get(movie.Id);
+            stored.PossibleDuplicates.Should().ContainSingle(d => d.LibraryMovieId == 1 && d.MovieFileId == 10 && d.Dismissed);
             stored.PossibleDuplicatesCheckedAt.Should().BeNull();
             Subject.GetMoviesNeedingPossibleDuplicatesCheck(DateTime.UtcNow.AddDays(1), 100).Should().ContainSingle(m => m.Id == movie.Id);
         }

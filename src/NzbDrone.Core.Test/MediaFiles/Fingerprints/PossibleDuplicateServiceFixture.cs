@@ -369,6 +369,18 @@ namespace NzbDrone.Core.Test.MediaFiles.Fingerprints
             _duplicateSaves.Should().ContainSingle();
         }
 
+        [Test]
+        public void should_skip_import_candidate_scan_when_no_files_need_refresh()
+        {
+            var missing = Missing(2, "scene-b");
+
+            Subject.CheckMovies(new[] { missing.Id });
+
+            Mocker.GetMock<IImportFileRepository>()
+                .Verify(r => r.GetFilesWithCandidates(), Times.Never);
+            _lookups.Should().BeEmpty();
+        }
+
         private static FingerprintLookupResult Matched(params (string SceneId, string Algorithm, int Distance, int Submissions, int? Duration)[] candidates)
         {
             return new FingerprintLookupResult

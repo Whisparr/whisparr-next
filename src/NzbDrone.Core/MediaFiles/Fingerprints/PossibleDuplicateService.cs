@@ -357,6 +357,13 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
 
         private int SeedFromImportFileCandidates(DateTime checkedAt, int maxFiles)
         {
+            var files = _mediaFileRepository.GetFilesNeedingFingerprintCandidates(0, maxFiles);
+
+            if (files.Count == 0)
+            {
+                return 0;
+            }
+
             var byHash = BuildImportCandidateMap();
 
             if (byHash.Count == 0)
@@ -366,7 +373,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
 
             var seeded = new List<MovieFile>();
 
-            foreach (var file in _mediaFileRepository.GetFilesNeedingFingerprintCandidates(0, maxFiles))
+            foreach (var file in files)
             {
                 if (TrySeedFile(file, byHash, checkedAt))
                 {

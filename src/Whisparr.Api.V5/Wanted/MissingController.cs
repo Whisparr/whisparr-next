@@ -73,8 +73,17 @@ namespace Whisparr.Api.V5.Wanted
 
             var tags = movieTags?.Any() == true ? new HashSet<int>(movieTags) : null;
 
-            var resource = pagingSpec.ApplyToPage(spec => _movieService.MoviesWithoutFiles(spec, tags), v => MapToResource(v));
-            AttachPossibleDuplicates(resource.Records, pagingSpec.Records);
+            PagingSpec<Movie> paged = null;
+
+            var resource = pagingSpec.ApplyToPage(
+                spec =>
+                {
+                    paged = _movieService.MoviesWithoutFiles(spec, tags);
+                    return paged;
+                },
+                v => MapToResource(v));
+
+            AttachPossibleDuplicates(resource.Records, paged.Records);
 
             return resource;
         }
@@ -101,16 +110,22 @@ namespace Whisparr.Api.V5.Wanted
 
         [HttpPost("possible-duplicates/dismiss")]
         [Produces("application/json")]
-        public MovieResource DismissPossibleDuplicate([FromBody] PossibleDuplicateDismissResource resource)
+        public ActionResult<MovieResource> DismissPossibleDuplicate([FromBody] PossibleDuplicateDismissResource resource)
         {
             if (resource?.MovieId == null || resource.LibraryMovieId == null || resource.MovieFileId == null)
             {
-                return null;
+                return BadRequest();
             }
 
             _possibleDuplicateService.Dismiss(resource.MovieId.Value, resource.LibraryMovieId.Value, resource.MovieFileId.Value);
 
-            var movie = _movieService.GetMovie(resource.MovieId.Value);
+            var movie = _movieService.FindByIds(new List<int> { resource.MovieId.Value }).FirstOrDefault();
+
+            if (movie == null)
+            {
+                return NotFound();
+            }
+
             var result = MapToResource(movie);
             AttachPossibleDuplicates(new List<MovieResource> { result }, new List<Movie> { movie });
 
@@ -135,7 +150,9 @@ namespace Whisparr.Api.V5.Wanted
                 return;
             }
 
-            var library = _movieService.GetMovies(ids).ToDictionary(m => m.Id);
+            // FindByIds skips deleted library scenes instead of throwing ModelNotFoundException
+            // as GetMovies(ids) would on a stale cached match.
+            var library = _movieService.FindByIds(ids).ToDictionary(m => m.Id);
             var byMovieId = new Dictionary<int, List<PossibleDuplicateResource>>();
 
             foreach (var (movieId, matches) in active)

@@ -116,12 +116,24 @@ namespace NzbDrone.Core.Movies
             "(LOWER(\"MovieMetadata\".\"ForeignId\") IN (SELECT jsonb_array_elements_text(@SceneIds::jsonb)) " +
             "OR LOWER(\"MovieMetadata\".\"TpdbId\") IN (SELECT jsonb_array_elements_text(@SceneIds::jsonb)))";
 
+        // Invalidation drops cached matches but keeps dismissed pairs so "Keep Both Monitored"
+        // survives a metadata refresh or a new hash candidate for the same scene.
         private const string SqliteClearPossibleDuplicatesSql =
-            "UPDATE \"Movies\" SET \"PossibleDuplicates\" = NULL, \"PossibleDuplicatesCheckedAt\" = NULL " +
+            "UPDATE \"Movies\" SET " +
+            "\"PossibleDuplicates\" = CASE WHEN json_type(\"Movies\".\"PossibleDuplicates\") = 'array' " +
+            "THEN COALESCE((SELECT json_group_array(elem.value) " +
+            "FROM json_each(\"Movies\".\"PossibleDuplicates\") AS elem " +
+            "WHERE COALESCE(json_extract(elem.value, '$.dismissed'), 0) = 1), '[]') ELSE '[]' END, " +
+            "\"PossibleDuplicatesCheckedAt\" = NULL " +
             "WHERE \"Id\" IN (SELECT value FROM json_each(@Ids))";
 
         private const string PostgresClearPossibleDuplicatesSql =
-            "UPDATE \"Movies\" SET \"PossibleDuplicates\" = NULL, \"PossibleDuplicatesCheckedAt\" = NULL " +
+            "UPDATE \"Movies\" SET " +
+            "\"PossibleDuplicates\" = CASE WHEN jsonb_typeof(\"Movies\".\"PossibleDuplicates\"::jsonb) = 'array' " +
+            "THEN COALESCE((SELECT jsonb_agg(elem.value) " +
+            "FROM jsonb_array_elements(\"Movies\".\"PossibleDuplicates\"::jsonb) AS elem " +
+            "WHERE COALESCE((elem.value->>'dismissed')::boolean, false) = true), '[]'::jsonb)::text ELSE '[]' END, " +
+            "\"PossibleDuplicatesCheckedAt\" = NULL " +
             "WHERE \"Id\" IN (SELECT jsonb_array_elements_text(@Ids::jsonb)::int)";
 
         // MovieFiles.MediaInfo holds the full ffprobe dump (~7KB a row) that no paged consumer
