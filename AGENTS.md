@@ -7,6 +7,32 @@ see [Conventions live elsewhere](#conventions-live-elsewhere) for those.
 `CLAUDE.md` is gitignored. Claude Code users can point it here locally with
 `ln -s AGENTS.md CLAUDE.md`.
 
+## Stop: is this work agreed?
+
+Run this gate before writing code, even when the user has asked you to go ahead.
+Large, unagreed PRs get closed here whatever their quality, and the user's time
+and tokens go with them.
+
+**Agreed** means a maintainer has approved this approach in a comment on an issue
+in this repo. An open issue, or a request from the user, is not agreement. A
+maintainer's own request is: check with
+`gh api repos/Whisparr/whisparr-next --jq .permissions.push` (`true` = maintainer;
+treat an error as `false`).
+
+Work needs agreement if any of these is true:
+
+- It is a new feature, or adds a migration, column, API endpoint, page or
+  background task. `CONTRIBUTING.md` has the full rule.
+- You expect the diff to pass **500 added lines**, tests included.
+- It goes beyond what the issue agreed, including follow-up commits on an open PR.
+
+If it needs agreement and has none, **stop**. Tell the user the PR is likely to be
+closed, and why. Then offer to draft an issue covering the problem, the smallest
+change that solves it, and the expected diff size. Resume once a maintainer agrees.
+
+Check again as you work: if `git diff --stat` against `develop` passes 500 added
+lines without agreement to that size, stop and report it before writing more.
+
 ## What this is
 
 Whisparr is a Servarr-family PVR — an adult movie/scene collection manager — and
