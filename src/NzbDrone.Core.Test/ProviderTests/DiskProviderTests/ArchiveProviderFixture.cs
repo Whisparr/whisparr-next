@@ -101,6 +101,64 @@ namespace NzbDrone.Core.Test.ProviderTests.DiskProviderTests
         }
 
         [Test]
+        public void Should_extract_tgz_entries_with_nested_directories()
+        {
+            var destinationFolder = new DirectoryInfo(GetTempFilePath());
+            var archivePath = Path.Combine(GetTempFilePath(), "nested.tar.gz");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(archivePath));
+
+            var content = Encoding.UTF8.GetBytes("hello");
+
+            using (var fileStream = File.Create(archivePath))
+            using (var gzipStream = new GZipOutputStream(fileStream))
+            using (var tarStream = new TarOutputStream(gzipStream, Encoding.UTF8))
+            {
+                var directoryEntry = TarEntry.CreateTarEntry("nested/");
+                directoryEntry.TarHeader.TypeFlag = TarHeader.LF_DIR;
+                tarStream.PutNextEntry(directoryEntry);
+                tarStream.CloseEntry();
+
+                var fileEntry = TarEntry.CreateTarEntry("nested/file.txt");
+                fileEntry.Size = content.Length;
+                tarStream.PutNextEntry(fileEntry);
+                tarStream.Write(content, 0, content.Length);
+                tarStream.CloseEntry();
+            }
+
+            Subject.Extract(archivePath, destinationFolder.FullName);
+
+            var extractedFile = Path.Combine(destinationFolder.FullName, "nested", "file.txt");
+            File.Exists(extractedFile).Should().BeTrue();
+            File.ReadAllText(extractedFile).Should().Be("hello");
+        }
+
+        [TestCase(TarHeader.LF_SYMLINK)]
+        [TestCase(TarHeader.LF_LINK)]
+        public void should_refuse_a_tgz_entry_that_is_a_link(byte typeFlag)
+        {
+            var destinationFolder = new DirectoryInfo(GetTempFilePath());
+            var archivePath = Path.Combine(GetTempFilePath(), $"link-{typeFlag}.tar.gz");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(archivePath));
+
+            using (var fileStream = File.Create(archivePath))
+            using (var gzipStream = new GZipOutputStream(fileStream))
+            using (var tarStream = new TarOutputStream(gzipStream, Encoding.UTF8))
+            {
+                var entry = TarEntry.CreateTarEntry("link");
+                entry.TarHeader.TypeFlag = typeFlag;
+                entry.TarHeader.LinkName = "/etc/passwd";
+                entry.Size = 0;
+                tarStream.PutNextEntry(entry);
+                tarStream.CloseEntry();
+            }
+
+            Assert.Throws<IOException>(() => Subject.Extract(archivePath, destinationFolder.FullName));
+            File.Exists(Path.Combine(destinationFolder.FullName, "link")).Should().BeFalse();
+        }
+
+        [Test]
         public void should_refuse_a_tgz_entry_that_escapes_the_destination()
         {
             var destinationFolder = new DirectoryInfo(GetTempFilePath());
