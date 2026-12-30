@@ -12,32 +12,16 @@ import DetailsPosters from 'Components/DetailsPosters';
 import FieldSet from 'Components/FieldSet';
 import Link from 'Components/Link/Link';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
-import MenuContent from 'Components/Menu/MenuContent';
-import ViewMenu from 'Components/Menu/ViewMenu';
-import ViewMenuItem from 'Components/Menu/ViewMenuItem';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
-import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
-import PageToolbarSection from 'Components/Page/Toolbar/PageToolbarSection';
-import PageToolbarSeparator from 'Components/Page/Toolbar/PageToolbarSeparator';
-import { type PosterOptionChange } from 'Components/PosterOptionsForm';
 import TablePager from 'Components/Table/TablePager';
 import useApiQuery from 'Helpers/Hooks/useApiQuery';
-import { align, icons, kinds } from 'Helpers/Props';
+import { kinds } from 'Helpers/Props';
 import Movie from 'Movie/Movie';
-import {
-  setStudioDetailsPosterOption,
-  setStudioDetailsView,
-  useStudioDetailsOption,
-} from 'Studio/Details/studioDetailsOptionsStore';
-import {
-  setStudioScenesExpanded,
-  toggleStudioScenesExpanded,
-  useStudioScenesOption,
-} from 'Studio/Details/studioScenesOptionsStore';
 import StudioWorksList from 'Studio/Details/StudioWorksList';
-import { buildStudioWorksData } from 'Studio/Details/useStudioDetails';
+import StudioWorksViewToolbar from 'Studio/Details/StudioWorksViewToolbar';
+import { useStudioWorksView } from 'Studio/Details/useStudioWorksView';
 import StudioIndexPosters from 'Studio/Index/Posters/StudioIndexPosters';
 import Studio from 'Studio/Studio';
 import translate from 'Utilities/String/translate';
@@ -60,16 +44,10 @@ function NetworkDetails() {
   }, []);
 
   const [studioPage, setStudioPage] = useState(1);
-  const [isPosterOptionsModalOpen, setIsPosterOptionsModalOpen] =
-    useState(false);
 
   useEffect(() => {
     setStudioPage(1);
   }, [networkName]);
-
-  const worksView = useStudioDetailsOption('view');
-  const posterOptions = useStudioDetailsOption('posterOptions');
-  const expandedState = useStudioScenesOption('expandedState');
 
   const studiosQuery = useApiQuery<StudioPagedResponse>({
     path: '/studio/paged',
@@ -93,65 +71,23 @@ function NetworkDetails() {
   const studioPages = Math.max(1, Math.ceil(studioTotal / STUDIO_PAGE_SIZE));
 
   const allWorks = useMemo(() => worksQuery.data ?? [], [worksQuery.data]);
-  const { allExpanded, expandIcon, initialExpandedState, worksByYear, years } =
-    useMemo(
-      () => buildStudioWorksData(allWorks, expandedState),
-      [allWorks, expandedState]
-    );
-
-  const isPopulated = worksByYear.length > 0;
-  const posterWorks = useMemo(
-    () => worksByYear.flatMap((entry) => entry.works),
-    [worksByYear]
-  );
-
-  useEffect(() => {
-    if (!allWorks.length) {
-      return;
-    }
-
-    if (
-      JSON.stringify(initialExpandedState) !== JSON.stringify(expandedState)
-    ) {
-      setStudioScenesExpanded(initialExpandedState);
-    }
-  }, [allWorks.length, expandedState, initialExpandedState]);
-
-  const handleWorksViewSelect = useCallback((view: string) => {
-    setStudioDetailsView(view);
-  }, []);
-
-  const handlePosterOptionsPress = useCallback(() => {
-    setIsPosterOptionsModalOpen(true);
-  }, []);
-
-  const handlePosterOptionsModalClose = useCallback(() => {
-    setIsPosterOptionsModalOpen(false);
-  }, []);
-
-  const handlePosterOptionChange = useCallback(
-    ({ name, value }: PosterOptionChange) => {
-      setStudioDetailsPosterOption({ [name]: value });
-    },
-    []
-  );
-
-  const handleExpandAllPress = useCallback(() => {
-    const newExpandedState: Record<number, boolean> = {};
-    years.forEach((year) => {
-      newExpandedState[year] = !allExpanded;
-    });
-    setStudioScenesExpanded(newExpandedState);
-  }, [allExpanded, years]);
-
-  const handleYearExpandPress = useCallback(
-    (year: number, expand: boolean) => {
-      if (expand !== !!expandedState[year]) {
-        toggleStudioScenesExpanded(year);
-      }
-    },
-    [expandedState]
-  );
+  const {
+    worksView,
+    posterOptions,
+    expandedState,
+    isPosterOptionsModalOpen,
+    allExpanded,
+    expandIcon,
+    isPopulated,
+    posterWorks,
+    worksByYear,
+    handleWorksViewSelect,
+    handlePosterOptionsPress,
+    handlePosterOptionsModalClose,
+    handlePosterOptionChange,
+    handleExpandAllPress,
+    handleYearExpandPress,
+  } = useStudioWorksView(allWorks);
 
   const handleFirstStudioPagePress = useCallback(() => setStudioPage(1), []);
   const handlePreviousStudioPagePress = useCallback(
@@ -170,43 +106,14 @@ function NetworkDetails() {
   return (
     <PageContent title={networkName}>
       <PageToolbar>
-        <PageToolbarSection alignContent="right">
-          {worksView === 'posters' ? (
-            <>
-              <PageToolbarButton
-                label={translate('Options')}
-                iconName={icons.POSTER}
-                onPress={handlePosterOptionsPress}
-              />
-              <PageToolbarSeparator />
-            </>
-          ) : null}
-          <ViewMenu alignMenu={align.RIGHT}>
-            <MenuContent>
-              <ViewMenuItem
-                name="table"
-                selectedView={worksView}
-                onPress={handleWorksViewSelect}
-              >
-                {translate('Table')}
-              </ViewMenuItem>
-              <ViewMenuItem
-                name="posters"
-                selectedView={worksView}
-                onPress={handleWorksViewSelect}
-              >
-                {translate('Posters')}
-              </ViewMenuItem>
-            </MenuContent>
-          </ViewMenu>
-          {worksView === 'table' ? (
-            <PageToolbarButton
-              label={allExpanded ? 'Collapse All' : 'Expand All'}
-              iconName={expandIcon}
-              onPress={handleExpandAllPress}
-            />
-          ) : null}
-        </PageToolbarSection>
+        <StudioWorksViewToolbar
+          worksView={worksView}
+          allExpanded={allExpanded}
+          expandIcon={expandIcon}
+          onWorksViewSelect={handleWorksViewSelect}
+          onPosterOptionsPress={handlePosterOptionsPress}
+          onExpandAllPress={handleExpandAllPress}
+        />
       </PageToolbar>
 
       <PageContentBody ref={setBodyRef}>

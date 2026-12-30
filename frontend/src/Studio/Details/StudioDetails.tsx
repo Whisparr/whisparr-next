@@ -1,5 +1,5 @@
 import find from 'lodash/find';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import Alert from 'Components/Alert';
 import DetailsPosterOptionsModal from 'Components/DetailsPosterOptionsModal';
@@ -10,9 +10,6 @@ import Label from 'Components/Label';
 import Link from 'Components/Link/Link';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Measure from 'Components/Measure';
-import MenuContent from 'Components/Menu/MenuContent';
-import ViewMenu from 'Components/Menu/ViewMenu';
-import ViewMenuItem from 'Components/Menu/ViewMenuItem';
 import MonitorToggleButton from 'Components/MonitorToggleButton';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
@@ -20,11 +17,10 @@ import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
 import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
 import PageToolbarSection from 'Components/Page/Toolbar/PageToolbarSection';
 import PageToolbarSeparator from 'Components/Page/Toolbar/PageToolbarSeparator';
-import { PosterOptionChange } from 'Components/PosterOptionsForm';
 import posterPlaceholder from 'Components/posterPlaceholder';
 import Tooltip from 'Components/Tooltip/Tooltip';
 import { useMovieMonitorAvailability } from 'Helpers/Hooks/useMovieMonitorAvailability';
-import { align, icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
+import { icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
 import { networkPath } from 'Network/networkPath';
 import OrganizePreviewModal from 'Organize/OrganizePreviewModal';
 import useOrganizeAvailability from 'Organize/useOrganizeAvailability';
@@ -37,21 +33,16 @@ import StudioLogo from 'Studio/StudioLogo';
 import formatBytes from 'Utilities/Number/formatBytes';
 import translate from 'Utilities/String/translate';
 import StudioDetailsLinks from './StudioDetailsLinks';
-import {
-  setStudioDetailsPosterOption,
-  setStudioDetailsView,
-  useStudioDetailsOption,
-} from './studioDetailsOptionsStore';
-import { setStudioScenesExpanded } from './studioScenesOptionsStore';
 import StudioTags from './StudioTags';
 import StudioWorksList from './StudioWorksList';
+import StudioWorksViewToolbar from './StudioWorksViewToolbar';
 import {
-  buildStudioWorksData,
   ensureImageType,
   useStudioDetails,
   useStudioDetailsWorks,
   useStudioTags,
 } from './useStudioDetails';
+import { useStudioWorksView } from './useStudioWorksView';
 import styles from './StudioDetails.module.css';
 
 function getFanartUrl(images: Image[]): string | undefined {
@@ -65,8 +56,6 @@ function StudioDetails() {
     useStudioDetailsWorks(studioForeignId as string);
 
   const [scrollContainer, setScrollContainer] = useState<Element | null>(null);
-  const [isPosterOptionsModalOpen, setIsPosterOptionsModalOpen] =
-    useState(false);
   const [isOrganizeModalOpen, setIsOrganizeModalOpen] = useState(false);
   const { canRename, title: organizeTitle } = useOrganizeAvailability(allWorks);
   const handleOrganizePress = useCallback(() => {
@@ -75,23 +64,6 @@ function StudioDetails() {
   const handleOrganizeModalClose = useCallback(() => {
     setIsOrganizeModalOpen(false);
   }, []);
-  const worksView = useStudioDetailsOption('view');
-  const posterOptions = useStudioDetailsOption('posterOptions');
-  const handleWorksViewSelect = useCallback((view: string) => {
-    setStudioDetailsView(view);
-  }, []);
-  const handlePosterOptionsPress = useCallback(() => {
-    setIsPosterOptionsModalOpen(true);
-  }, []);
-  const handlePosterOptionsModalClose = useCallback(() => {
-    setIsPosterOptionsModalOpen(false);
-  }, []);
-  const handlePosterOptionChange = useCallback(
-    ({ name, value }: PosterOptionChange) => {
-      setStudioDetailsPosterOption({ [name]: value });
-    },
-    []
-  );
   const contentBodyRef = useCallback((el: HTMLDivElement | null) => {
     setScrollContainer(el);
   }, []);
@@ -99,7 +71,6 @@ function StudioDetails() {
   const {
     studio,
     safeForWorkMode,
-    expandedState,
     isDeleteMovieModalOpen,
     isEditMovieModalOpen,
     isManualRefresh,
@@ -110,7 +81,6 @@ function StudioDetails() {
     handleDeleteMoviePress,
     handleEditMovieModalClose,
     handleEditMoviePress,
-    handleExpandPress,
     handleTitleMeasure,
     onMonitorTogglePress,
     onJavTogglePress,
@@ -139,52 +109,25 @@ function StudioDetails() {
   const isRefreshing = isStudioRefreshing || isManualRefresh;
   const isSearching = false;
   const {
+    worksView,
+    posterOptions,
+    expandedState,
+    isPosterOptionsModalOpen,
     allExpanded,
     expandIcon,
-    initialExpandedState,
+    isPopulated,
+    posterWorks,
     runningYears,
     worksByYear,
-    years,
-  } = useMemo(
-    () => buildStudioWorksData(allWorks, expandedState),
-    [allWorks, expandedState]
-  );
+    handleWorksViewSelect,
+    handlePosterOptionsPress,
+    handlePosterOptionsModalClose,
+    handlePosterOptionChange,
+    handleExpandAllPress,
+    handleYearExpandPress,
+  } = useStudioWorksView(allWorks);
 
-  const isPopulated = worksByYear.length > 0;
-  const posterWorks = useMemo(
-    () => worksByYear.flatMap((entry) => entry.works),
-    [worksByYear]
-  );
   const moviesError = studioDetailsError;
-
-  useEffect(() => {
-    if (!allWorks.length) {
-      return;
-    }
-
-    if (
-      JSON.stringify(initialExpandedState) !== JSON.stringify(expandedState)
-    ) {
-      setStudioScenesExpanded(initialExpandedState);
-    }
-  }, [allWorks.length, expandedState, initialExpandedState]);
-
-  const handleExpandAllPress = useCallback(() => {
-    const newExpandedState: Record<number, boolean> = {};
-    years.forEach((year) => {
-      newExpandedState[year] = !allExpanded;
-    });
-    setStudioScenesExpanded(newExpandedState);
-  }, [allExpanded, years]);
-
-  const handleYearExpandPress = useCallback(
-    (year: number, expand: boolean) => {
-      if (expand !== !!expandedState[year]) {
-        handleExpandPress(year);
-      }
-    },
-    [expandedState, handleExpandPress]
-  );
 
   if (!studio) {
     if (isStudioDetailsFetching) {
@@ -252,44 +195,14 @@ function StudioDetails() {
           />
         </PageToolbarSection>
 
-        <PageToolbarSection alignContent="right">
-          {worksView === 'posters' ? (
-            <>
-              <PageToolbarButton
-                label={translate('Options')}
-                iconName={icons.POSTER}
-                onPress={handlePosterOptionsPress}
-              />
-              <PageToolbarSeparator />
-            </>
-          ) : null}
-          <ViewMenu alignMenu={align.RIGHT}>
-            <MenuContent>
-              <ViewMenuItem
-                name="table"
-                selectedView={worksView}
-                onPress={handleWorksViewSelect}
-              >
-                {translate('Table')}
-              </ViewMenuItem>
-              <ViewMenuItem
-                name="posters"
-                selectedView={worksView}
-                onPress={handleWorksViewSelect}
-              >
-                {translate('Posters')}
-              </ViewMenuItem>
-            </MenuContent>
-          </ViewMenu>
-
-          {worksView === 'table' ? (
-            <PageToolbarButton
-              label={allExpanded ? 'Collapse All' : 'Expand All'}
-              iconName={expandIcon}
-              onPress={handleExpandAllPress}
-            />
-          ) : null}
-        </PageToolbarSection>
+        <StudioWorksViewToolbar
+          worksView={worksView}
+          allExpanded={allExpanded}
+          expandIcon={expandIcon}
+          onWorksViewSelect={handleWorksViewSelect}
+          onPosterOptionsPress={handlePosterOptionsPress}
+          onExpandAllPress={handleExpandAllPress}
+        />
       </PageToolbar>
 
       {/* MAIN PAGE CONTENT */}
