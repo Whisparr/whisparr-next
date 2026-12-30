@@ -3,7 +3,7 @@ using NzbDrone.Core.Datastore.Migration.Framework;
 
 namespace NzbDrone.Core.Datastore.Migration
 {
-    [Migration(325)]
+    [Migration(326)]
     public class add_tpdb_id_index : NzbDroneMigrationBase
     {
         protected override void MainDbUpgrade()
