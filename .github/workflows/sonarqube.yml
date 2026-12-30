@@ -15,6 +15,71 @@ env:
   VERSION_FALLBACK: 5.0.0
 
 jobs:
+  # Lets source-only fork PRs through without a human. It reads the changed file
+  # names from the API and never checks out head code.
+  #
+  # This is an allowlist of files that `dotnet build` compiles or ignores but
+  # never executes. It holds only while nothing in the build runs repo source:
+  # before adding an inline MSBuild task, an <Exec> of a built project, or an
+  # in-repo analyzer or source generator, remove `.cs` from the list. Likewise
+  # `frontend/` if the analyze job ever runs a node toolchain. Never add project
+  # files, *.props, *.targets, *.config, *.rsp, .editorconfig or .github/.
+  classify-fork-changes:
+    name: Classify fork changes
+    if: >-
+      github.repository == 'Whisparr/whisparr-next' &&
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      source_only: ${{ steps.classify.outputs.source_only }}
+    steps:
+      - name: Check changed files against the allowlist
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The same commit the analyze job checks out, so a later push can't
+          # swap in different files.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          allowed='^(src/.+\.cs|frontend/src/.+\.(ts|tsx|css)|src/NzbDrone\.Core/Localization/Core/[A-Za-z_-]+\.json)$'
+
+          needs_approval() {
+            echo "Needs approval: $1"
+            echo "source_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          response=$(gh api "repos/$REPO/compare/$BASE_SHA...$HEAD_SHA") ||
+            needs_approval "could not list the changed files"
+          count=$(jq '.files | length' <<< "$response") ||
+            needs_approval "could not read the changed files"
+
+          # The compare API returns at most 300 files and doesn't say when it
+          # has left some out.
+          if (( count == 0 || count >= 300 )); then
+            needs_approval "$count files listed, which is empty or may be incomplete"
+          fi
+
+          # Renames are checked under both names, so moving a build file counts.
+          paths=$(jq -r '.files[] | .filename, (.previous_filename // empty)' <<< "$response") ||
+            needs_approval "could not read the changed files"
+          # grep exits 1 only when every path matched; 2 is an error.
+          status=0
+          other=$(grep -vE "$allowed" <<< "$paths") || status=$?
+          if (( status != 1 )); then
+            needs_approval "files outside the allowlist:"$'\n'"$other"
+          fi
+
+          echo "All $count changed files are on the allowlist"
+          echo "source_only=true" >> "$GITHUB_OUTPUT"
+
   # Approval gate for fork PRs.
   #
   # SonarQube's .NET scanner needs SONAR_TOKEN at both `begin` and `end`, and C#
@@ -25,15 +90,17 @@ jobs:
   # shape that actions/checkout now refuses by default (see
   # https://gh.io/securely-using-pull_request_target).
   #
-  # There is no way to analyse fork code automatically AND safely: a public
-  # repo never exposes secrets to `pull_request` from a fork, by design. So the
-  # unsafe checkout below is allowed only behind a human. The built-in "require
-  # approval for fork pull requests" setting does NOT cover pull_request_target,
-  # so the gate has to be an Environment with required reviewers.
+  # A public repo never exposes secrets to `pull_request` from a fork, by
+  # design. So the unsafe checkout below is allowed only behind a human, or when
+  # classify-fork-changes finds nothing in the PR that a build could execute. The
+  # built-in "require approval for fork pull requests" setting does NOT cover
+  # pull_request_target, so the gate has to be an Environment with required
+  # reviewers.
   #
   # This job holds the environment and nothing else - it never checks out head
-  # code, so it is safe to run before approval. Same-repo PRs, pushes and manual
-  # dispatch skip it entirely and analysis proceeds unattended as before.
+  # code, so it is safe to run before approval. Same-repo PRs, pushes, manual
+  # dispatch and source-only fork PRs skip it. If the classifier fails or can't
+  # decide, this job runs and waits for a human.
   #
   # REVIEWERS: the payload for a build-time attack lives in the build files, not
   # in the C# you would normally read. Before approving a fork run, read any
@@ -48,7 +115,10 @@ jobs:
   # job. Each one widens what a reviewer is implicitly approving.
   approve-fork-analysis:
     name: Approve fork analysis
+    needs: [classify-fork-changes]
     if: >-
+      !cancelled() &&
+      needs.classify-fork-changes.outputs.source_only != 'true' &&
       github.repository == 'Whisparr/whisparr-next' &&
       github.event_name == 'pull_request_target' &&
       github.event.pull_request.head.repo.full_name != github.repository
@@ -70,14 +140,19 @@ jobs:
 
   analyze:
     name: Build and Analyze
-    needs: [approve-fork-analysis]
+    needs: [classify-fork-changes, approve-fork-analysis]
     # prevent runs outside default repo
-    # 'skipped' is the same-repo / push / dispatch path, where no gate applies.
+    # Same-repo PRs, pushes and dispatch have no gate. A fork PR needs a positive
+    # result from a human or the classifier: never accept 'skipped' here, since a
+    # job is also skipped when something before it goes wrong.
     if: >-
       !cancelled() &&
       github.repository == 'Whisparr/whisparr-next' &&
-      (needs.approve-fork-analysis.result == 'success' ||
-       needs.approve-fork-analysis.result == 'skipped')
+      (github.event_name != 'pull_request_target' ||
+       github.event.pull_request.head.repo.full_name == github.repository ||
+       needs.approve-fork-analysis.result == 'success' ||
+       (needs.classify-fork-changes.result == 'success' &&
+        needs.classify-fork-changes.outputs.source_only == 'true'))
     runs-on: windows-latest
     # pull_request_target hands the job a write-scoped GITHUB_TOKEN by default.
     # Analysis only ever needs to read the tree, plus `actions: read` to pull
@@ -93,14 +168,14 @@ jobs:
           distribution: "zulu"
       # v7 refuses to check out fork PR code under pull_request_target or
       # workflow_run unless allow-unsafe-pr-checkout is set. It is set below,
-      # behind the approve-fork-analysis gate, so this job is unaffected -- but
+      # behind the fork gate (classify/approve), so this job is unaffected -- but
       # that input is load-bearing now, not decorative. Do not remove it while
       # this workflow keeps its pull_request_target trigger.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-          # Gated by approve-fork-analysis above. Do not enable this checkout
+          # Gated by the two fork jobs above. Do not enable this checkout
           # anywhere that is not behind that gate.
           allow-unsafe-pr-checkout: true
       # Both caches below rotate weekly. An immutable key is always an exact
@@ -243,7 +318,7 @@ jobs:
       # leg, which runs under `pull_request` with no secrets in scope -- so fork
       # test code never executes while this job holds SONAR_TOKEN. What crosses
       # the boundary is an XML report, i.e. data the scanner parses, not code it
-      # runs. That keeps the approve-fork-analysis gate covering exactly what it
+      # runs. That keeps the fork gate covering exactly what it
       # covered before: `dotnet build`, and nothing more.
       #
       # The two workflows are independent runs of the same commit with no
