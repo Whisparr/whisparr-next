@@ -181,16 +181,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
         public ManualImportScanResult ScanMediaFiles(string path, string downloadId, int? movieId, bool filterExistingFiles, int pageSize, int maxSizeMb, string cursor)
         {
-            if (downloadId.IsNotNullOrWhiteSpace())
+            if (downloadId.IsNotNullOrWhiteSpace() && !TryResolveTrackedPath(downloadId, ref path))
             {
-                var trackedDownload = _trackedDownloadService.Find(downloadId);
-
-                if (trackedDownload?.ImportItem == null)
-                {
-                    return new ManualImportScanResult();
-                }
-
-                path = trackedDownload.ImportItem.OutputPath.FullPath;
+                return new ManualImportScanResult();
             }
 
             var decodedCursor = ManualImportScanCursor.Decode(cursor, path);
@@ -198,20 +191,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
             if (!_diskProvider.FolderExists(path))
             {
-                if (!_diskProvider.FileExists(path))
-                {
-                    return result;
-                }
-
-                if (decodedCursor != null && string.Compare(decodedCursor.LastPath, path, StringComparison.Ordinal) >= 0)
-                {
-                    return result;
-                }
-
-                var rootFolder = Path.GetDirectoryName(path);
-                result.Items.Add(ProcessFile(rootFolder, rootFolder, path, downloadId));
-                AttachUpstreamCandidates(result.Items);
-                return result;
+                return ScanSingleFile(path, downloadId, decodedCursor, result);
             }
 
             var limit = pageSize > 0 ? Math.Clamp(pageSize, 1, 500) : Math.Clamp(_configService.ManualImportScanPageSize, 1, 500);
@@ -223,6 +203,62 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 .OrderBy(file => file, StringComparer.Ordinal)
                 .ToList();
 
+            var (selected, totalBytes) = SelectBoundedFiles(candidates, limit, maxBytes);
+
+            if (selected.Count == 0)
+            {
+                return result;
+            }
+
+            var lastSelected = selected[^1];
+            var hasMore = candidates.Any(file => string.Compare(file, lastSelected, StringComparison.Ordinal) > 0);
+            result.HasMore = hasMore;
+            result.Truncated = hasMore;
+            result.ReturnedBytes = totalBytes;
+            result.NextCursor = hasMore ? ManualImportScanCursor.Encode(path, lastSelected) : null;
+
+            foreach (var folderGroup in selected.GroupBy(Path.GetDirectoryName))
+            {
+                result.Items.AddRange(ProcessSlicedFolder(path, folderGroup.Key, folderGroup.ToList(), downloadId, movieId, filterExistingFiles));
+            }
+
+            result.Items = result.Items.OrderBy(i => i.Path, StringComparer.Ordinal).ToList();
+
+            AttachUpstreamCandidates(result.Items);
+
+            return result;
+        }
+
+        private bool TryResolveTrackedPath(string downloadId, ref string path)
+        {
+            var trackedDownload = _trackedDownloadService.Find(downloadId);
+
+            if (trackedDownload?.ImportItem == null)
+            {
+                return false;
+            }
+
+            path = trackedDownload.ImportItem.OutputPath.FullPath;
+            return true;
+        }
+
+        private ManualImportScanResult ScanSingleFile(string path, string downloadId, ManualImportScanCursor cursor, ManualImportScanResult result)
+        {
+            if (!_diskProvider.FileExists(path) ||
+                (cursor != null && string.Compare(cursor.LastPath, path, StringComparison.Ordinal) >= 0))
+            {
+                return result;
+            }
+
+            var rootFolder = Path.GetDirectoryName(path);
+            result.Items.Add(ProcessFile(rootFolder, rootFolder, path, downloadId));
+            AttachUpstreamCandidates(result.Items);
+
+            return result;
+        }
+
+        private (List<string> Selected, long TotalBytes) SelectBoundedFiles(List<string> candidates, int limit, long maxBytes)
+        {
             var selected = new List<string>();
             long totalBytes = 0;
 
@@ -249,28 +285,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 totalBytes += size;
             }
 
-            if (selected.Count == 0)
-            {
-                return result;
-            }
-
-            var lastSelected = selected.Last();
-            var hasMore = candidates.Any(file => string.Compare(file, lastSelected, StringComparison.Ordinal) > 0);
-            result.HasMore = hasMore;
-            result.Truncated = hasMore;
-            result.ReturnedBytes = totalBytes;
-            result.NextCursor = hasMore ? ManualImportScanCursor.Encode(path, lastSelected) : null;
-
-            foreach (var folderGroup in selected.GroupBy(Path.GetDirectoryName))
-            {
-                result.Items.AddRange(ProcessSlicedFolder(path, folderGroup.Key, folderGroup.ToList(), downloadId, movieId, filterExistingFiles));
-            }
-
-            result.Items = result.Items.OrderBy(i => i.Path, StringComparer.Ordinal).ToList();
-
-            AttachUpstreamCandidates(result.Items);
-
-            return result;
+            return (selected, totalBytes);
         }
 
         public ManualImportTargets GetTargets()
@@ -354,7 +369,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         private List<ManualImportItem> ProcessSlicedFolder(string rootFolder, string baseFolder, List<string> files, string downloadId, int? movieId, bool filterExistingFiles)
         {
             var (movie, possibleMovies, downloadClientItem) = ResolveFolderContext(rootFolder, baseFolder, downloadId, movieId);
-            var directoryInfo = new DirectoryInfo(baseFolder);
+            var folderName = GetFolderName(baseFolder);
 
             if (movie == null)
             {
@@ -363,10 +378,15 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                             .ToList();
             }
 
-            var folderInfo = Parser.Parser.ParseMovieTitle(directoryInfo.Name);
+            var folderInfo = Parser.Parser.ParseMovieTitle(folderName);
             var decisions = _importDecisionMaker.GetImportDecisions(files, movie, downloadClientItem, folderInfo, SceneSource(movie, baseFolder), filterExistingFiles);
 
-            return decisions.Select(decision => MapItem(decision, rootFolder, downloadId, directoryInfo.Name)).ToList();
+            return decisions.Select(decision => MapItem(decision, rootFolder, downloadId, folderName)).ToList();
+        }
+
+        private static string GetFolderName(string folder)
+        {
+            return Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? string.Empty;
         }
 
         // One upstream lookup for every file of the request the parser could not match.
@@ -582,8 +602,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             DownloadClientItem downloadClientItem = null;
             Movie movie = null;
             List<Movie> possibleMovies = null;
-
-            var directoryInfo = new DirectoryInfo(baseFolder);
+            var folderName = GetFolderName(baseFolder);
 
             if (movieId.HasValue)
             {
@@ -591,31 +610,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             }
             else
             {
-                try
-                {
-                    var hasSubfolders = _diskScanService.FilterPaths(rootFolder, _diskProvider.GetDirectories(baseFolder)).Any();
-
-                    // Check if the subfolder is a better match
-                    // Allow {Studio}/{Movie Title} structure
-                    if (!hasSubfolders)
-                    {
-                        movie = _parsingService.GetMovie(directoryInfo.Name);
-                        if (movie != null && movie.Title.CleanStudioTitle().Equals(directoryInfo.Name.CleanStudioTitle()))
-                        {
-                            // Check if the folder was a studio
-                            var isStudioName = _studioService.FindAllByTitle(movie.Title).Any();
-                            if (isStudioName)
-                            {
-                                movie = null;
-                            }
-                        }
-                    }
-                }
-                catch (MultipleMoviesFoundException e)
-                {
-                    possibleMovies = e.Movies.DistinctBy(m => m.Id).Take(25).ToList();
-                    _logger.Warn(e, "Unable to match movie by title");
-                }
+                (movie, possibleMovies) = ResolveMovieFromFolderName(rootFolder, baseFolder, folderName);
             }
 
             if (downloadId.IsNotNullOrWhiteSpace())
@@ -632,10 +627,41 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return (movie, possibleMovies, downloadClientItem);
         }
 
+        private (Movie Movie, List<Movie> PossibleMovies) ResolveMovieFromFolderName(string rootFolder, string baseFolder, string folderName)
+        {
+            try
+            {
+                var hasSubfolders = _diskScanService.FilterPaths(rootFolder, _diskProvider.GetDirectories(baseFolder)).Any();
+
+                // Check if the subfolder is a better match
+                // Allow {Studio}/{Movie Title} structure
+                if (!hasSubfolders)
+                {
+                    var movie = _parsingService.GetMovie(folderName);
+
+                    if (movie != null && movie.Title.CleanStudioTitle().Equals(folderName.CleanStudioTitle()) &&
+                        _studioService.FindAllByTitle(movie.Title).Any())
+                    {
+                        // The folder was a studio, not a movie
+                        movie = null;
+                    }
+
+                    return (movie, null);
+                }
+            }
+            catch (MultipleMoviesFoundException e)
+            {
+                _logger.Warn(e, "Unable to match movie by title");
+                return (null, e.Movies.DistinctBy(m => m.Id).Take(25).ToList());
+            }
+
+            return (null, null);
+        }
+
         private List<ManualImportItem> ProcessFolder(string rootFolder, string baseFolder, string downloadId, int? movieId, bool filterExistingFiles)
         {
             var (movie, possibleMovies, downloadClientItem) = ResolveFolderContext(rootFolder, baseFolder, downloadId, movieId);
-            var directoryInfo = new DirectoryInfo(baseFolder);
+            var folderName = GetFolderName(baseFolder);
 
             if (movie == null)
             {
@@ -659,11 +685,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 return processedFiles.Concat(processedFolders).Where(i => i != null).ToList();
             }
 
-            var folderInfo = Parser.Parser.ParseMovieTitle(directoryInfo.Name);
+            var folderInfo = Parser.Parser.ParseMovieTitle(folderName);
             var movieFiles = _diskScanService.FilterPaths(rootFolder, _diskScanService.GetVideoFiles(baseFolder).ToList());
             var decisions = _importDecisionMaker.GetImportDecisions(movieFiles, movie, downloadClientItem, folderInfo, SceneSource(movie, baseFolder), filterExistingFiles);
 
-            return decisions.Select(decision => MapItem(decision, rootFolder, downloadId, directoryInfo.Name)).ToList();
+            return decisions.Select(decision => MapItem(decision, rootFolder, downloadId, folderName)).ToList();
         }
 
         private ManualImportItem ProcessFile(string rootFolder, string baseFolder, string file, string downloadId, Movie movie = null, List<Movie> folderPossibleMovies = null)
@@ -940,10 +966,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             }
 
             var mount = _diskProvider.GetMount(rootPath);
+            var mountRoot = mount?.RootDirectory;
             var label = _diskProvider.GetVolumeLabel(rootPath) ?? mount?.VolumeLabel;
 
-            return (mount?.RootDirectory.IsNotNullOrWhiteSpace() == true && mount.RootDirectory.PathEquals(targetDisk)) ||
-                   (label.IsNotNullOrWhiteSpace() && label.Equals(targetDisk, StringComparison.OrdinalIgnoreCase));
+            return (!string.IsNullOrWhiteSpace(mountRoot) && mountRoot.PathEquals(targetDisk)) ||
+                   (!string.IsNullOrWhiteSpace(label) && label.Equals(targetDisk, StringComparison.OrdinalIgnoreCase));
         }
 
         public void Execute(ManualImportCommand message)

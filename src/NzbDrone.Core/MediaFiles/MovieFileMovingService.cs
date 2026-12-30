@@ -215,11 +215,6 @@ namespace NzbDrone.Core.MediaFiles
             return movieFile;
         }
 
-        private void EnsureMovieFolder(MovieFile movieFile, LocalMovie localMovie, string filePath)
-        {
-            EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
-        }
-
         // Adds a part suffix for a newly imported stack member. Gated on the setting,
         // the movie type, a file-name match (never the whole source path, which
         // over-matches folder names like ".../whisparr/..."), and a real sibling

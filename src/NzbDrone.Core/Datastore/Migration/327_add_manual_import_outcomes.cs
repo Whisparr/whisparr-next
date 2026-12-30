@@ -18,7 +18,7 @@ namespace NzbDrone.Core.Datastore.Migration
                 .WithColumn("ExpectedRuntime").AsDouble().Nullable()
                 .WithColumn("FoundRuntime").AsDouble().Nullable()
                 .WithColumn("MovieFileId").AsInt32().Nullable()
-                .WithColumn("UpdatedAt").AsDateTime().NotNullable();
+                .WithColumn("UpdatedAt").AsDateTimeOffset().NotNullable();
 
             Create.UniqueConstraint("UX_ManualImportOutcomes_CommandId_Path")
                 .OnTable("ManualImportOutcomes")
