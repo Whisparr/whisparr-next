@@ -73,17 +73,8 @@ namespace Whisparr.Api.V5.Wanted
 
             var tags = movieTags?.Any() == true ? new HashSet<int>(movieTags) : null;
 
-            var paged = new PagingSpec<Movie> { Records = new List<Movie>() };
-
-            var resource = pagingSpec.ApplyToPage(
-                spec =>
-                {
-                    paged = _movieService.MoviesWithoutFiles(spec, tags);
-                    return paged;
-                },
-                v => MapToResource(v));
-
-            AttachPossibleDuplicates(resource.Records, paged.Records);
+            var resource = pagingSpec.ApplyToPage(spec => _movieService.MoviesWithoutFiles(spec, tags), v => MapToResource(v));
+            AttachPossibleDuplicates(resource.Records, resource.Records.Select(r => r.Id).ToList());
 
             return resource;
         }
@@ -103,7 +94,7 @@ namespace Whisparr.Api.V5.Wanted
 
             var movies = _possibleDuplicateService.CheckMovies(ids);
             var resources = MapToResource(movies);
-            AttachPossibleDuplicates(resources, movies);
+            AttachPossibleDuplicates(resources, movies.Select(m => m.Id).ToList());
 
             return resources;
         }
@@ -127,14 +118,21 @@ namespace Whisparr.Api.V5.Wanted
             }
 
             var result = MapToResource(movie);
-            AttachPossibleDuplicates(new List<MovieResource> { result }, new List<Movie> { movie });
+            AttachPossibleDuplicates(new List<MovieResource> { result }, new[] { movie.Id });
 
             return result;
         }
 
-        private void AttachPossibleDuplicates(List<MovieResource> resources, IReadOnlyCollection<Movie> movies)
+        private void AttachPossibleDuplicates(List<MovieResource> resources, IReadOnlyCollection<int> movieIds)
         {
-            var active = movies.ToDictionary(
+            if (movieIds.Count == 0)
+            {
+                return;
+            }
+
+            // Reload by id so cached matches come from the database without depending on
+            // PagingSpec.Records mutation or throwing on deleted rows.
+            var active = _movieService.FindByIds(movieIds.ToList()).ToDictionary(
                 m => m.Id,
                 m => (m.PossibleDuplicates ?? new List<PossibleDuplicateMatch>())
                     .Where(d => !d.Dismissed)
