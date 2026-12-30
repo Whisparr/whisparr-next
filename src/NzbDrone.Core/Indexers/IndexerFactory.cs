@@ -41,12 +41,12 @@ namespace NzbDrone.Core.Indexers
 
         public override IEnumerable<IndexerDefinition> GetDefaultDefinitions()
         {
-            return base.GetDefaultDefinitions().Select(SetDefaultFailDownloads);
+            return base.GetDefaultDefinitions().Select(ApplyDefaultSettings);
         }
 
         public override IEnumerable<IndexerDefinition> GetPresetDefinitions(IndexerDefinition providerDefinition)
         {
-            return base.GetPresetDefinitions(providerDefinition).Select(SetDefaultFailDownloads);
+            return base.GetPresetDefinitions(providerDefinition).Select(ApplyDefaultSettings);
         }
 
         public override void SetProviderCharacteristics(IIndexer provider, IndexerDefinition definition)
@@ -162,11 +162,17 @@ namespace NzbDrone.Core.Indexers
             return result;
         }
 
-        private IndexerDefinition SetDefaultFailDownloads(IndexerDefinition definition)
+        private IndexerDefinition ApplyDefaultSettings(IndexerDefinition definition)
         {
             var provider = _providers.First(v => v.GetType().Name == definition.Implementation);
 
             ((IIndexerSettings)definition.Settings).FailDownloads = [.. provider.DefaultFailDownloads.Select(f => (int)f)];
+
+            // Only for newly created definitions: existing saved settings keep their own value.
+            if (definition.Settings is ITorrentIndexerSettings torrentSettings)
+            {
+                torrentSettings.RejectTorrentFilesWithBlockedExtensionsWhileGrabbing = true;
+            }
 
             return definition;
         }

@@ -213,7 +213,7 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.TorrentClientBaseTests
         }
 
         [Test]
-        public async Task should_grab_the_release_when_the_torrent_file_list_cannot_be_parsed()
+        public void should_blocklist_and_throw_when_the_torrent_file_list_cannot_be_parsed()
         {
             var remoteMovie = CreateRemoteMovie();
             var indexer = CreateIndexerWithFailDownloads(FailDownloads.Executables);
@@ -222,10 +222,83 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.TorrentClientBaseTests
                   .Setup(s => s.GetFileNamesFromTorrentFile(It.IsAny<byte[]>()))
                   .Throws(new MonoTorrent.TorrentException("Invalid torrent"));
 
+            Assert.ThrowsAsync<ReleaseBlockedException>(async () => await Subject.Download(remoteMovie, indexer));
+
+            Mocker.GetMock<IBlocklistService>()
+                  .Verify(s => s.Block(remoteMovie, It.IsAny<string>()), Times.Once());
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_blocklist_and_throw_when_torrent_contains_archive_instead_of_video()
+        {
+            var remoteMovie = CreateRemoteMovie();
+            var indexer = CreateIndexerWithFailDownloads(FailDownloads.Executables, FailDownloads.PotentiallyDangerous, FailDownloads.Archives);
+
+            GivenTorrentFiles("Droned.1998.1080p.WEB-DL-DRONE.zip");
+
+            Assert.ThrowsAsync<ReleaseBlockedException>(async () => await Subject.Download(remoteMovie, indexer));
+
+            Mocker.GetMock<IBlocklistService>()
+                  .Verify(s => s.Block(remoteMovie, It.Is<string>(msg => msg.Contains(".zip"))), Times.Once());
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_blocklist_and_throw_when_torrent_contains_rar_parts_and_archives_are_selected()
+        {
+            var remoteMovie = CreateRemoteMovie();
+            var indexer = CreateIndexerWithFailDownloads(FailDownloads.Archives);
+
+            GivenTorrentFiles("Droned.1998.1080p.WEB-DL-DRONE.r00", "Droned.1998.1080p.WEB-DL-DRONE.rar");
+
+            Assert.ThrowsAsync<ReleaseBlockedException>(async () => await Subject.Download(remoteMovie, indexer));
+
+            Mocker.GetMock<IBlocklistService>()
+                  .Verify(s => s.Block(remoteMovie, It.IsAny<string>()), Times.Once());
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_allow_rar_parts_when_archives_are_not_selected()
+        {
+            var remoteMovie = CreateRemoteMovie();
+            var indexer = CreateIndexerWithFailDownloads(FailDownloads.Executables, FailDownloads.PotentiallyDangerous);
+
+            GivenTorrentFiles("Droned.1998.1080p.WEB-DL-DRONE.r00", "Droned.1998.1080p.WEB-DL-DRONE.rar");
+
+            Assert.DoesNotThrowAsync(async () => await Subject.Download(remoteMovie, indexer));
+        }
+
+        [Test]
+        public async Task should_not_blocklist_archives_when_archives_are_not_selected()
+        {
+            var remoteMovie = CreateRemoteMovie();
+            var indexer = CreateIndexerWithFailDownloads(FailDownloads.Executables, FailDownloads.PotentiallyDangerous);
+
+            GivenTorrentFiles("Droned.1998.1080p.WEB-DL-DRONE.zip", "tracker-promo.url");
+
             await Subject.Download(remoteMovie, indexer);
 
             Mocker.GetMock<IBlocklistService>()
                   .Verify(s => s.Block(It.IsAny<RemoteMovie>(), It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void should_blocklist_and_throw_when_extension_is_disguised_with_bidi_control()
+        {
+            var remoteMovie = CreateRemoteMovie();
+            var indexer = CreateIndexerWithFailDownloads(FailDownloads.Executables, FailDownloads.PotentiallyDangerous);
+
+            GivenTorrentFiles("Droned.1998.1080p.mkv\u202Eexe");
+
+            Assert.ThrowsAsync<ReleaseBlockedException>(async () => await Subject.Download(remoteMovie, indexer));
+
+            Mocker.GetMock<IBlocklistService>()
+                  .Verify(s => s.Block(remoteMovie, It.IsAny<string>()), Times.Once());
 
             ExceptionVerification.ExpectedWarns(1);
         }

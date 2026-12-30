@@ -77,7 +77,7 @@ namespace NzbDrone.Core.Extras
                 var extension = Path.GetExtension(file);
                 var matchingExtension = wantedExtensions.FirstOrDefault(e => e.Equals(extension));
 
-                if (matchingExtension == null)
+                if (matchingExtension == null || ImportFileSafety.Check(_diskProvider, file) != null)
                 {
                     continue;
                 }

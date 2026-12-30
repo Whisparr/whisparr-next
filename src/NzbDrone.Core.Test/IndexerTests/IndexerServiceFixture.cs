@@ -56,6 +56,15 @@ namespace NzbDrone.Core.Test.IndexerTests
 
             definitions.Single(d => d.Implementation == nameof(FileList)).Settings.As<FileListSettings>().FailDownloads
                 .Should().BeEmpty();
+
+            definitions.Single(d => d.Implementation == nameof(FileList)).Settings.As<FileListSettings>()
+                .RejectTorrentFilesWithBlockedExtensionsWhileGrabbing.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_not_change_grab_time_setting_on_saved_indexer_settings()
+        {
+            new FileListSettings().RejectTorrentFilesWithBlockedExtensionsWhileGrabbing.Should().BeFalse();
         }
 
         [Test]
