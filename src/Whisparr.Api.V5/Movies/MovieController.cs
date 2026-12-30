@@ -224,62 +224,47 @@ namespace Whisparr.Api.V5.Movies
                 return GetMovieCursorPage(cursor, limit);
             }
 
-            var moviesResources = new List<MovieResource>();
+            if (!hasExactId)
+            {
+                return BadRequest("A lookup parameter (tmdbId, tpdbId, foreignId, stashId) or paging parameter (cursor, limit) is required.");
+            }
 
+            var moviesResources = new List<MovieResource>();
+            var movie = FindMovieByExactId(tmdbId, tpdbId, foreignId, stashId);
+
+            if (movie != null)
+            {
+                moviesResources.AddIfNotNull(MapToResource(movie));
+            }
+
+            return moviesResources;
+        }
+
+        private Movie FindMovieByExactId(int? tmdbId, string tpdbId, string foreignId, string stashId)
+        {
             if (tmdbId.HasValue)
             {
-                if (tmdbId.Value > 0)
-                {
-                    var movie = _moviesService.FindByTmdbId(tmdbId.Value);
-
-                    if (movie != null)
-                    {
-                        moviesResources.AddIfNotNull(MapToResource(movie));
-                    }
-                }
-
-                return moviesResources;
+                return tmdbId.Value > 0 ? _moviesService.FindByTmdbId(tmdbId.Value) : null;
             }
 
             if (tpdbId.IsNotNullOrWhiteSpace())
             {
                 var bareTpdbId = StripIdPrefix(tpdbId, "tpdbid:", "tpdb:");
-                var movie = _moviesService.FindByTpdbId(bareTpdbId) ?? _moviesService.FindByForeignId(tpdbId);
-
-                if (movie != null)
-                {
-                    moviesResources.AddIfNotNull(MapToResource(movie));
-                }
-
-                return moviesResources;
+                return _moviesService.FindByTpdbId(bareTpdbId) ?? _moviesService.FindByForeignId(tpdbId);
             }
 
             if (foreignId.IsNotNullOrWhiteSpace())
             {
-                var movie = _moviesService.FindByForeignId(foreignId);
-
-                if (movie != null)
-                {
-                    moviesResources.AddIfNotNull(MapToResource(movie));
-                }
-
-                return moviesResources;
+                return _moviesService.FindByForeignId(foreignId);
             }
 
             if (stashId.IsNotNullOrWhiteSpace())
             {
                 var bareStashId = StripIdPrefix(stashId, "stashid:", "stash:");
-                var movie = _moviesService.FindByStashId(bareStashId) ?? _moviesService.FindByForeignId(bareStashId);
-
-                if (movie != null)
-                {
-                    moviesResources.AddIfNotNull(MapToResource(movie));
-                }
-
-                return moviesResources;
+                return _moviesService.FindByStashId(bareStashId) ?? _moviesService.FindByForeignId(bareStashId);
             }
 
-            return BadRequest("A lookup parameter (tmdbId, tpdbId, foreignId, stashId) or paging parameter (cursor, limit) is required.");
+            return null;
         }
 
         private ActionResult<List<MovieResource>> GetMovieCursorPage(string cursor, int? limit)
@@ -299,42 +284,6 @@ namespace Whisparr.Api.V5.Movies
             }
 
             return Ok(resources);
-        }
-
-        private static string StripIdPrefix(string value, params string[] prefixes)
-        {
-            var trimmed = value.Trim();
-
-            foreach (var prefix in prefixes)
-            {
-                if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    return trimmed[prefix.Length..].Trim();
-                }
-            }
-
-            return trimmed;
-        }
-
-        private List<MovieResource> MapMoviePage(List<Movie> movies)
-        {
-            if (movies.Count == 0)
-            {
-                return new List<MovieResource>();
-            }
-
-            var availDelay = _configService.AvailabilityDelay;
-            var movieStats = _movieStatisticsService.MovieStatistics(movies.Select(m => m.Id).ToList());
-            var sdict = movieStats.ToDictionary(x => x.MovieId);
-
-            var resources = movies.Select(m => m.ToResource(availDelay, _qualityUpgradableSpecification)).ToList();
-            LinkMovieStatistics(resources, sdict);
-            MapCoversToLocal(resources);
-
-            var rootFolders = _rootFolderService.All();
-            resources.ForEach(m => m.RootFolderPath = _rootFolderService.GetBestRootFolderPath(m.Path, rootFolders));
-
-            return resources;
         }
 
         // Hidden from Swagger: base class route GET {id:int} conflicts with GetMovieById's GET {id}.
@@ -790,6 +739,14 @@ namespace Whisparr.Api.V5.Movies
             return resource;
         }
 
+        private static string StripIdPrefix(string value, params string[] prefixes)
+        {
+            var trimmed = value.Trim();
+            var prefix = prefixes.FirstOrDefault(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+            return prefix == null ? trimmed : trimmed[prefix.Length..].Trim();
+        }
+
         private static void LinkMovieStatistics(MovieResource resource, MovieStatistics movieStatistics)
         {
             if (resource == null || movieStatistics == null)
@@ -1050,6 +1007,27 @@ namespace Whisparr.Api.V5.Movies
                 TotalRecords = paged.TotalRecords
             };
             return Ok(result);
+        }
+
+        private List<MovieResource> MapMoviePage(List<Movie> movies)
+        {
+            if (movies.Count == 0)
+            {
+                return new List<MovieResource>();
+            }
+
+            var availDelay = _configService.AvailabilityDelay;
+            var movieStats = _movieStatisticsService.MovieStatistics(movies.Select(m => m.Id).ToList());
+            var sdict = movieStats.ToDictionary(x => x.MovieId);
+
+            var resources = movies.Select(m => m.ToResource(availDelay, _qualityUpgradableSpecification)).ToList();
+            LinkMovieStatistics(resources, sdict);
+            MapCoversToLocal(resources);
+
+            var rootFolders = _rootFolderService.All();
+            resources.ForEach(m => m.RootFolderPath = _rootFolderService.GetBestRootFolderPath(m.Path, rootFolders));
+
+            return resources;
         }
     }
 }
