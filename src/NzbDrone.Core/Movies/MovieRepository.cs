@@ -62,7 +62,7 @@ namespace NzbDrone.Core.Movies
         List<MovieTitleMatch> GetStudioTitles(string studioForeignId);
         List<MovieTitleMatch> GetMovieTitlesEndingWith(string lastWord);
         List<Movie> GetExisting(List<int> ids);
-        List<Movie> GetMoviesAfterId(int afterId, int limit);
+        MovieKeysetPage GetMoviesAfterId(int afterId, int limit);
     }
 
     public class MovieRepository : BasicRepository<Movie>, IMovieRepository
@@ -844,19 +844,39 @@ namespace NzbDrone.Core.Movies
         }
 
         // Keyset page over the Movies primary key. Reading only IDs first keeps the
-        // MovieMetadata TOAST columns out of the scan, then HydratePagedPage resolves
-        // just this slice without loading all alternative titles.
-        public List<Movie> GetMoviesAfterId(int afterId, int limit)
+        // MovieMetadata TOAST columns out of the scan and lets the cursor advance past
+        // orphaned rows; hydration then uses Builder() so the page carries the same
+        // alternative titles and media info as exact-id lookups.
+        public MovieKeysetPage GetMoviesAfterId(int afterId, int limit)
         {
             List<int> ids;
             using (var conn = _database.OpenConnection())
             {
                 ids = conn.Query<int>(
                     "SELECT \"Id\" FROM \"Movies\" WHERE \"Id\" > @AfterId ORDER BY \"Id\" LIMIT @Limit",
-                    new { AfterId = afterId, Limit = limit }).ToList();
+                    new { AfterId = afterId, Limit = limit + 1 }).ToList();
             }
 
-            return ids.Count == 0 ? new List<Movie>() : HydratePagedPage(ids);
+            var hasMore = ids.Count > limit;
+            if (hasMore)
+            {
+                ids.RemoveAt(limit);
+            }
+
+            var result = new MovieKeysetPage
+            {
+                NextCursorId = hasMore && ids.Count > 0 ? ids[^1] : null
+            };
+
+            if (ids.Count == 0)
+            {
+                return result;
+            }
+
+            var byId = Query(Builder().Where<Movie>(m => ids.Contains(m.Id))).ToDictionary(m => m.Id);
+            result.Movies = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+
+            return result;
         }
 
         // The index renders the file's quality, so the paged index needs MovieFile hydrated.

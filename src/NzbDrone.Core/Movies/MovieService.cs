@@ -88,7 +88,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> SearchMovies(string query);
         List<MovieTitleMatch> SearchMovieTitles(string query);
         HashSet<int> AllMovieWithCollectionsTmdbIds();
-        List<Movie> GetMoviesAfterId(int afterId, int limit);
+        MovieKeysetPage GetMoviesAfterId(int afterId, int limit);
     }
 
     public class MovieService : IMovieService, IHandle<MovieFileAddedEvent>,
@@ -160,7 +160,7 @@ namespace NzbDrone.Core.Movies
         }
 
         /// <summary> Get up to <paramref name="limit"/> movies in ascending Id order after a keyset cursor. </summary>
-        public List<Movie> GetMoviesAfterId(int afterId, int limit)
+        public MovieKeysetPage GetMoviesAfterId(int afterId, int limit)
         {
             return _movieRepository.GetMoviesAfterId(afterId, limit);
         }

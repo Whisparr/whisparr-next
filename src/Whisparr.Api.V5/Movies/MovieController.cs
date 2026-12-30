@@ -290,19 +290,12 @@ namespace Whisparr.Api.V5.Movies
             }
 
             var pageSize = Math.Clamp(limit ?? 500, 1, 1000);
-            var movies = _moviesService.GetMoviesAfterId(afterId, pageSize + 1);
-            var hasMore = movies.Count > pageSize;
+            var page = _moviesService.GetMoviesAfterId(afterId, pageSize);
+            var resources = MapMoviePage(page.Movies);
 
-            if (hasMore)
+            if (page.NextCursorId.HasValue)
             {
-                movies.RemoveAt(pageSize);
-            }
-
-            var resources = MapMoviePage(movies);
-
-            if (hasMore && movies.Count > 0)
-            {
-                Response.Headers[MovieCursor.HeaderName] = MovieCursor.Encode(movies[^1].Id);
+                Response.Headers[MovieCursor.HeaderName] = MovieCursor.Encode(page.NextCursorId.Value);
             }
 
             return Ok(resources);

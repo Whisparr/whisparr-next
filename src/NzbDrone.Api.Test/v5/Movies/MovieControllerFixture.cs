@@ -149,13 +149,13 @@ namespace NzbDrone.Api.Test.v5.Movies
         [Test]
         public void should_return_first_cursor_page_with_next_cursor_header()
         {
-            var movies = new List<Movie>
-            {
-                CreateMovie(1),
-                CreateMovie(2),
-                CreateMovie(3)
-            };
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMoviesAfterId(0, 3)).Returns(movies);
+            Mocker.GetMock<IMovieService>()
+                .Setup(s => s.GetMoviesAfterId(0, 2))
+                .Returns(new MovieKeysetPage
+                {
+                    Movies = new List<Movie> { CreateMovie(1), CreateMovie(2) },
+                    NextCursorId = 2
+                });
 
             var result = Subject.AllMovie(limit: 2);
 
@@ -172,7 +172,9 @@ namespace NzbDrone.Api.Test.v5.Movies
         public void should_follow_cursor_and_omit_header_on_last_page()
         {
             var cursor = MovieCursor.Encode(2);
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMoviesAfterId(2, 3)).Returns(new List<Movie> { CreateMovie(3) });
+            Mocker.GetMock<IMovieService>()
+                .Setup(s => s.GetMoviesAfterId(2, 2))
+                .Returns(new MovieKeysetPage { Movies = new List<Movie> { CreateMovie(3) } });
 
             var result = Subject.AllMovie(cursor: cursor, limit: 2);
 
@@ -185,8 +187,8 @@ namespace NzbDrone.Api.Test.v5.Movies
         public void should_not_emit_cursor_when_page_size_is_exact_multiple_of_limit()
         {
             Mocker.GetMock<IMovieService>()
-                .Setup(s => s.GetMoviesAfterId(0, 3))
-                .Returns(new List<Movie> { CreateMovie(1), CreateMovie(2) });
+                .Setup(s => s.GetMoviesAfterId(0, 2))
+                .Returns(new MovieKeysetPage { Movies = new List<Movie> { CreateMovie(1), CreateMovie(2) } });
 
             var result = Subject.AllMovie(limit: 2);
 
@@ -201,14 +203,14 @@ namespace NzbDrone.Api.Test.v5.Movies
         public void should_clamp_cursor_page_limit(int requested, int expectedLimit)
         {
             Mocker.GetMock<IMovieService>()
-                .Setup(s => s.GetMoviesAfterId(0, expectedLimit + 1))
-                .Returns(new List<Movie>());
+                .Setup(s => s.GetMoviesAfterId(0, expectedLimit))
+                .Returns(new MovieKeysetPage());
 
             var result = Subject.AllMovie(limit: requested);
 
             var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
             ok.Value.Should().BeOfType<List<MovieResource>>().Subject.Should().BeEmpty();
-            Mocker.GetMock<IMovieService>().Verify(s => s.GetMoviesAfterId(0, expectedLimit + 1), Times.Once());
+            Mocker.GetMock<IMovieService>().Verify(s => s.GetMoviesAfterId(0, expectedLimit), Times.Once());
         }
 
         private static Movie CreateMovie(int id)
