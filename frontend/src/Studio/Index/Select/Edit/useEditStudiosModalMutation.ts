@@ -1,6 +1,5 @@
 import { queryClient } from 'App/queryClient';
 import useApiMutation from 'Helpers/Hooks/useApiMutation';
-import { invalidateNetworkQueries } from 'Network/invalidateNetworkQueries';
 import Studio, { StudioVisibility } from 'Studio/Studio';
 
 interface StudioEditorPayload {
@@ -28,7 +27,6 @@ export function useEditStudiosModalMutation() {
         // Invalidate every studio paged query regardless of its paging, sort
         // or filter params.
         queryClient.invalidateQueries({ queryKey: ['/studio/paged'] });
-        invalidateNetworkQueries(queryClient);
       },
     },
   });

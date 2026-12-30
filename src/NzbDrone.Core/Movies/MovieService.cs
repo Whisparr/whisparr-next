@@ -46,7 +46,6 @@ namespace NzbDrone.Core.Movies
         List<Movie> FindByTitleCandidates(List<string> titles, out List<string> otherTitles);
         Movie FindScene(ParsedMovieInfo parsedMovieInfo, bool interactiveSearch = false, SearchCriteriaBase searchCriteria = null);
         List<Movie> GetByStudioForeignId(string studioForeignId);
-        List<Movie> GetByNetwork(string network);
         Movie FindFuzzyMovieByYear(string title, int year);
         Movie FindFuzzyMovieByTitle(string title, Movie candidate);
         List<Movie> FindMoviesByTitleSuffix(string title);
@@ -445,11 +444,6 @@ namespace NzbDrone.Core.Movies
         public List<Movie> GetByStudioForeignId(string studioForeignId)
         {
             return _movieRepository.GetByStudioForeignId(studioForeignId);
-        }
-
-        public List<Movie> GetByNetwork(string network)
-        {
-            return _movieRepository.GetByNetwork(network);
         }
 
         /// <summary> Get a list of all movies with the performer foreign ID in the repository. </summary>

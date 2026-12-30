@@ -20,7 +20,7 @@ import YearInfo from './YearInfo';
 import styles from './StudioDetailsYearHeader.module.css';
 
 interface StudioDetailsYearHeaderProps {
-  studioId?: number;
+  studioId: number;
   year: number;
   works: Movie[];
   isExpanded: boolean;
@@ -157,7 +157,7 @@ function StudioDetailsYearHeader({
               {translate('Refresh')}
             </MenuItem>
             <MenuItem
-              isDisabled={isSearching || monitoredMovieCount === 0 || !studioId}
+              isDisabled={isSearching || monitoredMovieCount === 0}
               onPress={onSearchPress}
             >
               <SpinnerIcon
@@ -190,7 +190,7 @@ function StudioDetailsYearHeader({
             }
             size={24}
             isSpinning={isSearching}
-            isDisabled={isSearching || monitoredMovieCount === 0 || !studioId}
+            isDisabled={isSearching || monitoredMovieCount === 0}
             onPress={onSearchPress}
           />
         </div>

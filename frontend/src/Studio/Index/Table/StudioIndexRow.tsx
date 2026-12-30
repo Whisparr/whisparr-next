@@ -11,7 +11,7 @@ import Column from 'Components/Table/Column';
 import Tooltip from 'Components/Tooltip/Tooltip';
 import { useShowMovieMonitorToggleButton } from 'Helpers/Hooks/useShowMovieMonitorToggleButton';
 import { icons, kinds } from 'Helpers/Props';
-import { networkPath } from 'Network/networkPath';
+import { networkLink } from 'Network/networkLink';
 import QUalityProfileName from 'Settings/Profiles/Quality/QualityProfileName';
 import StudioDetailsLinks from 'Studio/Details/StudioDetailsLinks';
 import EditStudioModal from 'Studio/Edit/EditStudioModal';
@@ -151,7 +151,7 @@ function StudioIndexRow(props: Readonly<StudioIndexRowProps>) {
     if (name === 'network') {
       cells.push(
         <TableRowCell key={name} className={styles[name]}>
-          {network ? <Link to={networkPath(network)}>{network}</Link> : null}
+          {network ? <Link to={networkLink(network)}>{network}</Link> : null}
         </TableRowCell>
       );
       return;

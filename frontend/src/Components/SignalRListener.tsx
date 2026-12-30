@@ -198,13 +198,10 @@ function invalidatePerformerPagedQueryCache() {
 function invalidateStudioPagedQueryCache() {
   queryClient.invalidateQueries({
     predicate: (query) => {
-      const key = query.queryKey[0];
-
       return (
-        typeof key === 'string' &&
-        (key.startsWith('/studio/paged') ||
-          key.startsWith('/studio/network') ||
-          key === '/studio/networks')
+        Array.isArray(query.queryKey) &&
+        typeof query.queryKey[0] === 'string' &&
+        query.queryKey[0].startsWith('/studio/paged')
       );
     },
   });

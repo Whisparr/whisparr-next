@@ -30,7 +30,6 @@ namespace NzbDrone.Core.Movies
         List<Movie> FindByTmdbId(List<int> tmdbids);
         List<Movie> FindByStudioAndDate(string studioForeignId, string date);
         List<Movie> GetByStudioForeignId(string studioForeignId);
-        List<Movie> GetByNetwork(string network);
         bool StudioHasSceneReleasedOn(string studioForeignId, DateTime day);
         List<Movie> FindByYear(ItemType itemType, int year);
         List<Movie> GetByPerformerForeignId(string performerForeignId);
@@ -76,12 +75,6 @@ namespace NzbDrone.Core.Movies
         // Codes are compared with case and the usual separators removed, the same as JavCode.Normalize
         private const string SearchTitlesOrCodeSql = SearchTitlesSql +
             " OR REPLACE(REPLACE(REPLACE(REPLACE(UPPER(\"MovieMetadata\".\"Code\"), '-', ''), ' ', ''), '_', ''), '.', '') LIKE @CodePrefix";
-
-        private const string NetworkWorksFromClause =
-            "FROM \"Movies\" " +
-            "INNER JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
-            "INNER JOIN \"Studios\" ON \"MovieMetadata\".\"StudioForeignId\" = \"Studios\".\"ForeignId\" " +
-            "WHERE \"Studios\".\"Network\" = @Network";
 
         // MovieFiles.MediaInfo holds the full ffprobe dump (~7KB a row) that no paged consumer
         // renders, so the file columns are listed explicitly instead of "MovieFiles".*. Built
@@ -242,27 +235,6 @@ namespace NzbDrone.Core.Movies
                 .Where<MovieMetadata>(x => x.StudioForeignId == studioForeignId);
 
             return PagedQuery(builder).AsList();
-        }
-
-        public List<Movie> GetByNetwork(string network)
-        {
-            List<int> ids;
-            using (var conn = _database.OpenConnection())
-            {
-                ids = conn.Query<int>(
-                    "SELECT \"Movies\".\"Id\" " + NetworkWorksFromClause +
-                    " ORDER BY \"MovieMetadata\".\"ReleaseDateUtc\" DESC, \"Movies\".\"Id\" DESC",
-                    new { Network = network }).ToList();
-            }
-
-            if (ids.Count == 0)
-            {
-                return new List<Movie>();
-            }
-
-            var byId = Get(ids).ToDictionary(m => m.Id);
-
-            return ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
         }
 
         // ReleaseDateUtc holds midnight UTC of the release day. The bounds are UTC so the parameter converter doesn't shift them.

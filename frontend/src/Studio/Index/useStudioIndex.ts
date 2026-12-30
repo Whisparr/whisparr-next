@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import ModelBase from 'App/ModelBase';
 import { useSelect } from 'App/SelectContext';
 import { useCustomFiltersList } from 'Filters/useCustomFilters';
-import usePage from 'Helpers/Hooks/usePage';
+import usePage, { resetPage } from 'Helpers/Hooks/usePage';
 import {
   setStudioIndexFilter,
   setStudioIndexSort,
@@ -43,9 +43,10 @@ function StudioSelectModeReinitializer({
  * - View mode toggling (table, posters, etc.)
  * - UI interactions (options modal, select mode, etc.)
  *
+ * @param options - Optional network name to narrow the index to one network
  * @returns An object containing studio data, state, and event handlers
  */
-export function useStudioIndex() {
+export function useStudioIndex({ network }: { network?: string } = {}) {
   const {
     sortKey,
     sortDirection,
@@ -74,11 +75,23 @@ export function useStudioIndex() {
       pageSize,
       sortKey,
       sortDirection,
+      network,
     },
     {
       placeholderData: (prev) => prev,
     }
   );
+
+  // Switching between the full studio index and a network (or between networks)
+  // must not carry over a page number from the previous list.
+  const previousNetworkRef = useRef(network);
+
+  useEffect(() => {
+    if (previousNetworkRef.current !== network) {
+      previousNetworkRef.current = network;
+      resetPage('studioIndex');
+    }
+  }, [network]);
 
   // UI state
   const scrollerRef = useRef<HTMLDivElement>(null);

@@ -29,7 +29,7 @@ import styles from './StudioWorksTable.module.css';
 const SCROLL_LEFT_VAR = '--studio-works-scroll-left';
 
 interface StudioWorksListProps {
-  studioId?: number;
+  studioId: number;
   worksByYear: StudioWorksYear[];
   expandedState: Record<number, boolean>;
   scrollContainer: Element | null;

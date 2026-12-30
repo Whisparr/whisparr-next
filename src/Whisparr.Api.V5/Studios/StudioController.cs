@@ -170,7 +170,30 @@ namespace Whisparr.Api.V5.Studios
                 return NotFound();
             }
 
-            return MapWorks(_moviesService.GetByStudioForeignId(studioForeignId));
+            var movies = _moviesService.GetByStudioForeignId(studioForeignId);
+            var movieResources = movies
+                .Select(m => MovieResourceMapper.ToResource(m, 0))
+                .Where(r => r != null)
+                .ToList();
+
+            var movieIds = movieResources.Select(r => r.Id).ToList();
+            var movieStats = _movieStatisticsService.MovieStatistics(movieIds);
+            foreach (var resource in movieResources)
+            {
+                var stats = movieStats.FirstOrDefault(s => s.MovieId == resource.Id);
+                if (stats != null)
+                {
+                    resource.SizeOnDisk = stats.SizeOnDisk;
+                    resource.HasFile = stats.SizeOnDisk > 0;
+                }
+            }
+
+            foreach (var movieResource in movieResources)
+            {
+                _coverMapper.ConvertToLocalUrls(movieResource.Id, movieResource.Images, movieResource.Added);
+            }
+
+            return movieResources;
         }
 
         /// <summary>Retrieves a list of studios by their external foreign IDs (e.g., from StashDb)</summary>
@@ -212,27 +235,6 @@ namespace Whisparr.Api.V5.Studios
                 SortDirection.Ascending);
 
             return GetPagedStudiosStandard(request, pageSpec);
-        }
-
-        /// <summary>Retrieves all distinct studio networks with their studio counts</summary>
-        [HttpGet("networks")]
-        [Produces("application/json")]
-        public List<StudioNetworkResource> GetNetworks()
-        {
-            return _studioService.GetNetworks().Select(StudioNetworkResource.ToResource).ToList();
-        }
-
-        /// <summary>Retrieves all scenes and movies for all studios in a network</summary>
-        [HttpGet("network/works")]
-        [Produces("application/json")]
-        public List<MovieResource> GetNetworkWorks([FromQuery] string network)
-        {
-            if (string.IsNullOrWhiteSpace(network))
-            {
-                throw new BadRequestException("network must be provided");
-            }
-
-            return MapWorks(_moviesService.GetByNetwork(network));
         }
 
         [HttpGet]
@@ -338,31 +340,6 @@ namespace Whisparr.Api.V5.Studios
             // Remove the studio now that the associated scenes have been removed
             _studioResourceCache.Remove(studio.ForeignId);
             _studioService.RemoveStudio(studio);
-        }
-
-        private List<MovieResource> MapWorks(List<Movie> movies)
-        {
-            var resources = movies
-                .Select(m => MovieResourceMapper.ToResource(m, 0))
-                .Where(r => r != null)
-                .ToList();
-
-            var statsByMovieId = _movieStatisticsService
-                .MovieStatistics(resources.Select(r => r.Id).ToList())
-                .ToDictionary(s => s.MovieId);
-
-            foreach (var resource in resources)
-            {
-                if (statsByMovieId.TryGetValue(resource.Id, out var stats))
-                {
-                    resource.SizeOnDisk = stats.SizeOnDisk;
-                    resource.HasFile = stats.SizeOnDisk > 0;
-                }
-
-                _coverMapper.ConvertToLocalUrls(resource.Id, resource.Images, resource.Added);
-            }
-
-            return resources;
         }
 
         private void MapCoversToLocal(Studio studio)
