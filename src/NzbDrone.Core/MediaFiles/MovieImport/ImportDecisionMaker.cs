@@ -221,7 +221,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
 
             foreach (var (path, unmappedFile) in pending)
             {
-                var target = FindHashTarget(path, unmappedFile, lookups);
+                var outcome = FindHashTarget(path, unmappedFile, lookups);
+                var target = outcome?.Target;
 
                 // A second file for an already-linked scene is a duplicate; leave it unmapped so the user sees it
                 if (target == null || linkedMovieIds.Contains(target.Id))
@@ -239,7 +240,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                     SceneSource = sceneSource,
                     MatchTier = MatchTier.Hash,
                     OsHash = unmappedFile.OsHash,
-                    HashedFileModifiedAt = unmappedFile.HashedFileModifiedAt
+                    HashedFileModifiedAt = unmappedFile.HashedFileModifiedAt,
+                    FingerprintCandidates = outcome.Candidates ?? new List<FingerprintCandidate>()
                 };
 
                 var decision = GetDecision(localMovie, downloadClientItem, false, null);
@@ -283,7 +285,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             }
         }
 
-        private Movie FindHashTarget(string path, MovieFile unmappedFile, Dictionary<string, FingerprintLookupResult> lookups)
+        private FileMatchOutcome FindHashTarget(string path, MovieFile unmappedFile, Dictionary<string, FingerprintLookupResult> lookups)
         {
             if (!lookups.TryGetValue(path, out var lookup))
             {
@@ -297,7 +299,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                 var outcome = _fileMatchEvaluator.Evaluate(null, lookup, seconds > 0 ? seconds : null, false);
 
                 // Hits never add scenes: only a scene already in the library qualifies
-                return outcome is { Tier: MatchTier.Hash, Target.Id: > 0 } ? outcome.Target : null;
+                return outcome is { Tier: MatchTier.Hash, Target.Id: > 0 } ? outcome : null;
             }
             catch (Exception ex)
             {
@@ -535,7 +537,25 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                         _logger.Warn($"{rejection} for {localMovie.Movie.ToString()}");
                         if (_configService.WhisparrValidateRuntime && !IsAllowedMultiFileStack(localMovie, isStackMember))
                         {
-                            decision = new ImportDecision(localMovie, new ImportRejection(ImportRejectionReason.Error, $"Runtime of {localMovie.Movie.MovieMetadata.Value.Runtime} expected but {runtime} Found"));
+                            // A crowd-backed fingerprint duration that agrees with the file outweighs a stale
+                            // metadata runtime; disagreement is handled by review rather than a fingerprint-only rejection.
+                            var evidence = FingerprintDurationEvidence.Best(localMovie.FingerprintCandidates, localMovie.Movie);
+                            var fileSeconds = localMovie.MediaInfo?.RunTime.TotalSeconds;
+
+                            // Only an exact hash identifies the same cut closely enough to outweigh metadata runtime.
+                            if (evidence == null || !evidence.IsExactHash || !FingerprintDurationEvidence.Agrees(evidence.Duration, fileSeconds))
+                            {
+                                decision = new ImportDecision(localMovie, new ImportRejection(ImportRejectionReason.Error, rejection));
+                            }
+                            else
+                            {
+                                _logger.Warn("Fingerprint duration {0}s from {1} {2} submission(s) confirms {3} for {4}",
+                                    evidence.Duration,
+                                    evidence.Submissions,
+                                    evidence.Algorithm,
+                                    localMovie.Movie.MovieMetadata.Value.Runtime,
+                                    localMovie.Movie);
+                            }
                         }
                     }
                 }

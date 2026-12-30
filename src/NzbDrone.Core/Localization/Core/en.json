@@ -886,6 +886,7 @@
   "FingerprintCandidates": "Fingerprint candidates",
   "FingerprintConflictRejection": "Fingerprint matches a different scene: {title}",
   "FingerprintDistance": "Distance {distance}",
+  "FingerprintDuration": "Duration {duration}",
   "FingerprintSubmissions": "{submissions} submissions",
   "FirstDayOfWeek": "First Day of Week",
   "Fixed": "Fixed",

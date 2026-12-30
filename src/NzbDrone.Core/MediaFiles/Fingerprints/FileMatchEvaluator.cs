@@ -109,8 +109,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                 .First();
 
             if (!library.TryGetValue(candidate.SceneId, out var movie) ||
-                !candidate.Duration.HasValue ||
-                Math.Abs(candidate.Duration.Value - fileDurationSeconds.Value) > MaxDurationDifferenceSeconds)
+                !FingerprintDurationEvidence.Agrees(candidate.Duration, fileDurationSeconds))
             {
                 return outcome;
             }
@@ -189,7 +188,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
         }
 
         // The fingerprint id is a scene's ForeignId, or the TpdbId of a TPDB movie (whose ForeignId is "tpdbid:<id>")
-        private static bool IsFingerprintOf(Movie movie, string sceneId)
+        internal static bool IsFingerprintOf(Movie movie, string sceneId)
         {
             return string.Equals(sceneId, movie.ForeignId, StringComparison.OrdinalIgnoreCase) ||
                    (!string.IsNullOrEmpty(movie.TpdbId) && string.Equals(sceneId, movie.TpdbId, StringComparison.OrdinalIgnoreCase));
