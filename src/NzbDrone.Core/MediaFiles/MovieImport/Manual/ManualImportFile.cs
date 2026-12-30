@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Qualities;
@@ -48,10 +49,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
         public override int GetHashCode()
         {
+            var comparer = StringComparer.FromComparison(DiskProviderBase.PathStringComparison);
+
             return HashCode.Combine(
-                Path != null ? Path.ToLowerInvariant() : null,
-                TargetRootFolder != null ? TargetRootFolder.ToLowerInvariant() : null,
-                TargetDisk != null ? TargetDisk.ToLowerInvariant() : null);
+                Path != null ? comparer.GetHashCode(Path.TrimEnd('/', '\\')) : 0,
+                TargetRootFolder != null ? comparer.GetHashCode(TargetRootFolder.TrimEnd('/', '\\')) : 0,
+                TargetDisk != null ? comparer.GetHashCode(TargetDisk.TrimEnd('/', '\\')) : 0);
         }
     }
 }

@@ -114,7 +114,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                 .ToList();
 
             var importResults = new List<ImportResult>();
-            var clearedMultiFileMovies = new HashSet<int>();
+            var clearedMultiFileMovies = new HashSet<(int MovieId, string TargetRoot)>();
 
             // Stacks are groups of approved decisions sharing one stripped base name.
             // Anything else (singletons, two separate encodes) keeps the old one-file path.
@@ -136,6 +136,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                     // files for the same movie; everything else stays one-file-per-movie.
                     var alreadyImported = importResults.Select(r => r.ImportDecision.LocalMovie)
                         .Any(m => m.Movie.Id == localMovie.Movie.Id &&
+                                  string.Equals(m.TargetRootFolderPath ?? string.Empty, localMovie.TargetRootFolderPath ?? string.Empty, StringComparison.OrdinalIgnoreCase) &&
                                   (string.Equals(m.Path, localMovie.Path, StringComparison.OrdinalIgnoreCase) ||
                                    !multiFileAllowed));
 
@@ -208,10 +209,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                         // sibling part that was just imported in this same batch.
                         // OldFiles is assigned before moving: the script importer
                         // reads it while the move runs.
-                        if (multiFileAllowed && !clearedMultiFileMovies.Contains(localMovie.Movie.Id))
+                        var clearedKey = (localMovie.Movie.Id, localMovie.TargetRootFolderPath ?? string.Empty);
+
+                        if (multiFileAllowed && !clearedMultiFileMovies.Contains(clearedKey))
                         {
                             oldFiles = _movieFileUpgrader.ClearExistingMovieFiles(localMovie.Movie);
-                            clearedMultiFileMovies.Add(localMovie.Movie.Id);
+                            clearedMultiFileMovies.Add(clearedKey);
                             localMovie.OldFiles = oldFiles;
                             oldFiles.AddRange(_movieFileUpgrader.MoveNewMovieFile(movieFile, localMovie, copyOnly).OldFiles);
                         }

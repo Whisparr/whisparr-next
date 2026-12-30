@@ -46,9 +46,11 @@ namespace NzbDrone.Core.MediaFiles
             var existingFile = localMovie.Movie.MovieFileId > 0 ? localMovie.Movie.MovieFile : null;
 
             var rootFolder = _diskProvider.GetParentFolder(localMovie.Movie.Path);
+            var hasTargetOverride = localMovie.TargetRootFolderPath.IsNotNullOrWhiteSpace();
 
             // If there are existing movie files and the root folder is missing, throw, so the old file isn't left behind during the import process.
-            if (existingFile != null && !_diskProvider.FolderExists(rootFolder))
+            // A target-root import validates the destination root in MovieFileMovingService instead.
+            if (existingFile != null && !hasTargetOverride && !_diskProvider.FolderExists(rootFolder))
             {
                 throw new RootFolderNotFoundException($"Root folder '{rootFolder}' was not found.");
             }
@@ -56,7 +58,9 @@ namespace NzbDrone.Core.MediaFiles
             if (existingFile != null)
             {
                 var movieFilePath = Path.Combine(localMovie.Movie.Path, existingFile.RelativePath);
-                var subfolder = rootFolder.GetRelativePath(_diskProvider.GetParentFolder(movieFilePath));
+                var subfolder = rootFolder.IsNotNullOrWhiteSpace()
+                    ? rootFolder.GetRelativePath(_diskProvider.GetParentFolder(movieFilePath))
+                    : string.Empty;
                 string recycleBinPath = null;
 
                 if (_diskProvider.FileExists(movieFilePath))

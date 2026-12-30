@@ -32,9 +32,8 @@ namespace NzbDrone.Core.Messaging.Commands
             var date = DateTime.UtcNow.AddDays(-1);
             var trimmedIds = Query(c => c.EndedAt < date).Select(c => c.Id).ToList();
 
-            _outcomeRepository.DeleteForCommands(trimmedIds);
-
             Delete(c => c.EndedAt < date);
+            _outcomeRepository.DeleteForCommands(trimmedIds);
         }
 
         public void OrphanStarted()

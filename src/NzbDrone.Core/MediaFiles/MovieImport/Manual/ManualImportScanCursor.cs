@@ -1,6 +1,7 @@
 using System;
 using System.Text.Json;
 using NzbDrone.Common.Disk;
+using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Exceptions;
 
 namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
@@ -12,7 +13,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
         public static string Encode(string rootPath, string lastPath)
         {
-            var json = JsonSerializer.Serialize(new ManualImportScanCursor { RootPath = rootPath, LastPath = lastPath });
+            var json = JsonSerializer.Serialize(new ManualImportScanCursor
+            {
+                RootPath = rootPath.CleanFilePath(),
+                LastPath = lastPath.CleanFilePath()
+            });
 
             return Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
         }
@@ -34,7 +39,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     throw new BadRequestException("Invalid manual import scan cursor.");
                 }
 
-                if (!string.Equals(decoded.RootPath, expectedRootPath, DiskProviderBase.PathStringComparison))
+                if (!string.Equals(decoded.RootPath.CleanFilePath(), expectedRootPath.CleanFilePath(), DiskProviderBase.PathStringComparison))
                 {
                     throw new BadRequestException("Manual import scan cursor belongs to a different folder.");
                 }

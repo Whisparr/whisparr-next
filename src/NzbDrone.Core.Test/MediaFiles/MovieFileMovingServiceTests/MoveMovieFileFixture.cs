@@ -95,7 +95,6 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieFileMovingServiceTests
         {
             var targetRoot = @"D:\Library".AsOsAgnostic();
             var expectedFile = System.IO.Path.Combine(targetRoot, "Scene Folder", "File Name.avi");
-            var originalMoviePath = _movie.Path;
 
             _localMovie.TargetRootFolderPath = targetRoot;
             _localMovie.Path = @"C:\Download\File Name.avi".AsOsAgnostic();
@@ -107,8 +106,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieFileMovingServiceTests
                   .Setup(s => s.GetMovieFolder(_movie, null))
                   .Returns("Scene Folder");
             Mocker.GetMock<IBuildFileNames>()
-                  .Setup(s => s.BuildFilePath(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-                  .Returns<string, string, string>((path, name, ext) => System.IO.Path.Combine(path, name + ext));
+                  .Setup(s => s.BuildFilePath(It.IsAny<Movie>(), It.IsAny<string>(), It.IsAny<string>()))
+                  .Returns<Movie, string, string>((movie, name, ext) => System.IO.Path.Combine(movie.Path, name + ext));
             Mocker.GetMock<IRootFolderService>()
                   .Setup(s => s.GetBestRootFolderPath(It.IsAny<string>(), null))
                   .Returns(targetRoot);
@@ -122,7 +121,9 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieFileMovingServiceTests
             Subject.MoveMovieFile(_movieFile, _localMovie);
 
             _movieFile.RelativePath.Should().Be("File Name.avi");
-            _movie.Path.Should().Be(originalMoviePath);
+            _movie.Path.Should().Be(System.IO.Path.Combine(targetRoot, "Scene Folder"));
+            _movie.RootFolderPath.Should().Be(targetRoot);
+            expectedFile.Should().Be(System.IO.Path.Combine(_movie.Path, _movieFile.RelativePath));
             Mocker.GetMock<IDiskTransferService>()
                   .Verify(v => v.TransferFile(It.IsAny<string>(), expectedFile, TransferMode.Move, false), Times.Once());
         }

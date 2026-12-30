@@ -25,7 +25,16 @@ namespace NzbDrone.Api.Test.v5.ManualImport
                   {
                       Id = 42,
                       Status = CommandStatus.Completed,
-                      Body = new ManualImportCommand { Files = new List<ManualImportFile> { new(), new() } }
+                      Body = new ManualImportCommand
+                      {
+                          Files = new List<ManualImportFile>
+                          {
+                              new() { Path = "/a.mp4" },
+                              new() { Path = "/b.mp4" },
+                              new() { Path = "/c.mp4" },
+                              new() { Path = "/c.mp4" }
+                          }
+                      }
                   });
 
             Mocker.GetMock<IManualImportOutcomeRepository>()
@@ -40,7 +49,7 @@ namespace NzbDrone.Api.Test.v5.ManualImport
             var result = Subject.GetOutcomes(42);
 
             result.Status.Should().Be("completed");
-            result.Total.Should().Be(2);
+            result.Total.Should().Be(3);
             result.Processed.Should().Be(3);
             result.Imported.Should().Be(1);
             result.Rejected.Should().Be(1);
@@ -51,6 +60,12 @@ namespace NzbDrone.Api.Test.v5.ManualImport
             result.Files[1].ExpectedRuntime.Should().Be(43);
             result.Files[1].FoundRuntime.Should().Be(28.25);
             result.Files[0].MovieFileId.Should().Be(9);
+        }
+
+        [Test]
+        public void get_outcomes_requires_command_id()
+        {
+            Assert.Throws<BadRequestException>(() => Subject.GetOutcomes(0));
         }
 
         [Test]

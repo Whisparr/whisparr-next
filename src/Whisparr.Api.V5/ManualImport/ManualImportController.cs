@@ -90,6 +90,11 @@ namespace Whisparr.Api.V5.ManualImport
         [Produces("application/json")]
         public ManualImportOutcomesResource GetOutcomes(int commandId)
         {
+            if (commandId <= 0)
+            {
+                throw new BadRequestException("commandId must be provided");
+            }
+
             CommandModel command;
 
             try
@@ -107,7 +112,9 @@ namespace Whisparr.Api.V5.ManualImport
             {
                 CommandId = commandId,
                 Status = command?.Status.ToString().ToLowerInvariant() ?? "unknown",
-                Total = command?.Body is ManualImportCommand manualImport ? manualImport.Files?.Count ?? outcomes.Count : outcomes.Count,
+                Total = command?.Body is ManualImportCommand manualImport
+                    ? manualImport.Files?.Select(f => f.Path).Distinct().Count() ?? outcomes.Count
+                    : outcomes.Count,
                 Processed = outcomes.Count,
                 Imported = outcomes.Count(o => o.Status == ManualImportOutcomeStatus.Imported),
                 Rejected = outcomes.Count(o => o.Status == ManualImportOutcomeStatus.Rejected),
@@ -138,7 +145,6 @@ namespace Whisparr.Api.V5.ManualImport
                 var processedItem = _manualImportService.ReprocessItem(item.Path, item.DownloadId, item.MovieId, item.ReleaseGroup, item.Quality, item.Languages, item.IndexerFlags, item.FingerprintConflictMovieId, item.TargetRootFolder, item.TargetDisk);
 
                 item.TargetRootFolder = processedItem.TargetRootFolder;
-                item.TargetDisk = item.TargetDisk;
 
                 item.Movie = processedItem.Movie.ToResource(0);
                 item.FingerprintConflictMovieId = processedItem.FingerprintConflictMovieId;

@@ -3,7 +3,7 @@ using NzbDrone.Core.Datastore.Migration.Framework;
 
 namespace NzbDrone.Core.Datastore.Migration
 {
-    [Migration(325)]
+    [Migration(327)]
     public class add_manual_import_outcomes : NzbDroneMigrationBase
     {
         protected override void MainDbUpgrade()
