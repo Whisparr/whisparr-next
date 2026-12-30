@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using NzbDrone.Common;
 using NzbDrone.Common.Extensions;
 
 namespace NzbDrone.Core.MediaFiles
@@ -10,15 +11,18 @@ namespace NzbDrone.Core.MediaFiles
     public static class FileExtensions
     {
         private static readonly Regex FileExtensionRegex = new (@"\.[a-z0-9]{2,4}$",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+            RegexOptions.IgnoreCase | RegexOptions.Compiled,
+            RegexDefaults.Timeout);
 
         // Unicode bidi overrides, direction marks and zero-width characters are commonly used
         // to disguise the real extension of a file ("movie.mkv\u202Eexe").
         private static readonly Regex DisguiseCharactersRegex = new ("[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled,
+            RegexDefaults.Timeout);
 
         private static readonly Regex RarPartExtensionRegex = new (@"^\.r[0-9]{2}$",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+            RegexOptions.IgnoreCase | RegexOptions.Compiled,
+            RegexDefaults.Timeout);
 
         private static readonly HashSet<string> UsenetExtensions = new HashSet<string>()
         {
