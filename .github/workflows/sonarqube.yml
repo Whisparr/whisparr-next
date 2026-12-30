@@ -247,10 +247,15 @@ jobs:
       # covered before: `dotnet build`, and nothing more.
       #
       # The two workflows are independent runs of the same commit with no
-      # ordering guarantee, hence the wait. Missing coverage is not fatal: some
-      # PRs never trigger build_v5.yml at all (it has paths-ignore for
-      # localization), and analysis without coverage still
-      # beats no analysis.
+      # ordering guarantee, hence the wait. build_v5's Windows test leg uploads
+      # coverage as soon as it finishes, often well before the rest of the
+      # matrix (e.g. a queued macOS runner) completes, so poll the artifacts
+      # directly instead of waiting for the whole run to reach `completed` --
+      # otherwise a slow unrelated leg can outlast the wait while coverage is
+      # already available, producing a spurious 0.0% new-code coverage.
+      # Missing coverage is not fatal: some PRs never trigger build_v5.yml at
+      # all (it has paths-ignore for localization), and analysis without
+      # coverage still beats no analysis.
       - name: Download coverage from build_v5
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -260,18 +265,21 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p coverage
-          deadline=$(( SECONDS + 1500 ))
+          deadline=$(( SECONDS + 1800 ))
           while (( SECONDS < deadline )); do
-            run_id=$(gh run list --repo "$REPO" --workflow build_v5.yml \
-              --commit "$HEAD_SHA" --limit 1 \
-              --json databaseId,status \
-              --jq '.[] | select(.status=="completed") | .databaseId' || true)
-            if [ -n "$run_id" ] && gh run download "$run_id" --repo "$REPO" \
-                 --pattern 'coverage-*' --dir coverage; then
-              echo "Coverage downloaded from build_v5 run $run_id"
-              find coverage -name 'coverage.opencover.xml'
-              exit 0
-            fi
+            run_ids=$(gh run list --repo "$REPO" --workflow build_v5.yml \
+              --commit "$HEAD_SHA" --limit 5 \
+              --json databaseId \
+              --jq '.[].databaseId' || true)
+            for run_id in $run_ids; do
+              if gh run download "$run_id" --repo "$REPO" \
+                   --pattern 'coverage-*' --dir coverage &&
+                 find coverage -name 'coverage.opencover.xml' -print -quit | grep -q .; then
+                echo "Coverage downloaded from build_v5 run $run_id"
+                find coverage -name 'coverage.opencover.xml'
+                exit 0
+              fi
+            done
             sleep 30
           done
           echo "::warning::No coverage artifact for $HEAD_SHA; analysing without it."
