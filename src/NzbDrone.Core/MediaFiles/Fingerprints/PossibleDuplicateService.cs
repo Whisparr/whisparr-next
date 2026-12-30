@@ -164,36 +164,43 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
                 afterId = files.Max(f => f.Id);
                 remaining -= files.Count;
 
-                var lookupFiles = files.Select(f => new FileFingerprint
-                {
-                    Key = f.Id.ToString(CultureInfo.InvariantCulture),
-                    OsHash = f.OsHash,
-                    PHash = f.PHash,
-                    Duration = GetFileDuration(f)
-                }).ToList();
-
-                var results = _fingerprintLookupClient.Lookup(lookupFiles, true);
-                var updated = new List<MovieFile>(files.Count);
-
-                foreach (var file in files)
-                {
-                    if (!results.TryGetValue(file.Id.ToString(CultureInfo.InvariantCulture), out var result) || result.Status == FingerprintLookupStatus.TryLater)
-                    {
-                        // Leave unstamped so a later pass retries.
-                        continue;
-                    }
-
-                    file.FingerprintCandidates = FileMatchEvaluator.UsableCandidates(result);
-                    file.FingerprintCandidatesCheckedAt = checkedAt;
-                    updated.Add(file);
-                }
-
-                if (updated.Count > 0)
-                {
-                    _mediaFileRepository.SaveFingerprintCandidates(updated);
-                    InvalidateMissingScenesForCandidates(updated.SelectMany(f => f.FingerprintCandidates ?? new List<FingerprintCandidateResult>()));
-                }
+                RefreshCandidateBatch(files, checkedAt);
             }
+        }
+
+        private void RefreshCandidateBatch(List<MovieFile> files, DateTime checkedAt)
+        {
+            var lookupFiles = files.Select(f => new FileFingerprint
+            {
+                Key = f.Id.ToString(CultureInfo.InvariantCulture),
+                OsHash = f.OsHash,
+                PHash = f.PHash,
+                Duration = GetFileDuration(f)
+            }).ToList();
+
+            var results = _fingerprintLookupClient.Lookup(lookupFiles, true);
+            var updated = new List<MovieFile>(files.Count);
+
+            foreach (var file in files)
+            {
+                if (!results.TryGetValue(file.Id.ToString(CultureInfo.InvariantCulture), out var result) || result.Status == FingerprintLookupStatus.TryLater)
+                {
+                    // Leave unstamped so a later pass retries.
+                    continue;
+                }
+
+                file.FingerprintCandidates = FileMatchEvaluator.UsableCandidates(result);
+                file.FingerprintCandidatesCheckedAt = checkedAt;
+                updated.Add(file);
+            }
+
+            if (updated.Count == 0)
+            {
+                return;
+            }
+
+            _mediaFileRepository.SaveFingerprintCandidates(updated);
+            InvalidateMissingScenesForCandidates(updated.SelectMany(f => f.FingerprintCandidates ?? new List<FingerprintCandidateResult>()));
         }
 
         private int SeedFromImportFileCandidates(DateTime checkedAt, int maxFiles)
@@ -326,60 +333,7 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
 
             foreach (var movie in movies)
             {
-                var ids = SceneIds(movie);
-                var dismissed = movie.PossibleDuplicates?.Where(d => d.Dismissed)
-                    .Select(d => $"{d.LibraryMovieId}:{d.MovieFileId}")
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var matches = new Dictionary<string, PossibleDuplicateMatch>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (var id in ids)
-                {
-                    if (!index.TryGetValue(id, out var hits))
-                    {
-                        continue;
-                    }
-
-                    foreach (var (file, candidate) in hits)
-                    {
-                        if (file.MovieId == movie.Id)
-                        {
-                            continue;
-                        }
-
-                        var duration = GetFileDuration(file);
-
-                        if (candidate.Duration.HasValue && duration.HasValue &&
-                            Math.Abs(candidate.Duration.Value - duration.Value) > FileMatchEvaluator.MaxDurationDifferenceSeconds)
-                        {
-                            continue;
-                        }
-
-                        var match = new PossibleDuplicateMatch
-                        {
-                            LibraryMovieId = file.MovieId,
-                            MovieFileId = file.Id,
-                            Algorithm = candidate.Algorithm,
-                            Distance = candidate.Distance,
-                            Submissions = candidate.Submissions,
-                            CandidateDuration = candidate.Duration,
-                            FileDurationSeconds = duration,
-                            Dismissed = dismissed.Contains($"{file.MovieId}:{file.Id}")
-                        };
-
-                        var key = $"{file.MovieId}:{file.Id}";
-
-                        if (!matches.TryGetValue(key, out var existing) || IsBetterMatch(match, existing))
-                        {
-                            matches[key] = match;
-                        }
-                    }
-                }
-
-                movie.PossibleDuplicates = matches.Values
-                    .OrderByDescending(m => string.Equals(m.Algorithm, FileMatchEvaluator.OsHashAlgorithm, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
-                    .ThenBy(m => m.Distance)
-                    .ThenByDescending(m => m.Submissions)
-                    .ToList();
+                movie.PossibleDuplicates = ComputeMatches(movie, index);
                 movie.PossibleDuplicatesCheckedAt = checkedAt;
                 updated.Add(movie);
             }
@@ -387,6 +341,72 @@ namespace NzbDrone.Core.MediaFiles.Fingerprints
             _movieRepository.SavePossibleDuplicates(updated);
 
             return updated;
+        }
+
+        private static List<PossibleDuplicateMatch> ComputeMatches(Movie movie, Dictionary<string, List<(MovieFile File, FingerprintCandidateResult Candidate)>> index)
+        {
+            var dismissed = movie.PossibleDuplicates?.Where(d => d.Dismissed)
+                .Select(d => $"{d.LibraryMovieId}:{d.MovieFileId}")
+                .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var matches = new Dictionary<string, PossibleDuplicateMatch>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var id in SceneIds(movie))
+            {
+                if (!index.TryGetValue(id, out var hits))
+                {
+                    continue;
+                }
+
+                foreach (var (file, candidate) in hits)
+                {
+                    var key = $"{file.MovieId}:{file.Id}";
+                    var match = BuildMatch(movie, file, candidate, dismissed.Contains(key));
+
+                    if (match == null)
+                    {
+                        continue;
+                    }
+
+                    if (!matches.TryGetValue(key, out var existing) || IsBetterMatch(match, existing))
+                    {
+                        matches[key] = match;
+                    }
+                }
+            }
+
+            return matches.Values
+                .OrderByDescending(m => string.Equals(m.Algorithm, FileMatchEvaluator.OsHashAlgorithm, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenBy(m => m.Distance)
+                .ThenByDescending(m => m.Submissions)
+                .ToList();
+        }
+
+        private static PossibleDuplicateMatch BuildMatch(Movie movie, MovieFile file, FingerprintCandidateResult candidate, bool dismissed)
+        {
+            if (file.MovieId == movie.Id)
+            {
+                return null;
+            }
+
+            var duration = GetFileDuration(file);
+
+            if (candidate.Duration.HasValue && duration.HasValue &&
+                Math.Abs(candidate.Duration.Value - duration.Value) > FileMatchEvaluator.MaxDurationDifferenceSeconds)
+            {
+                return null;
+            }
+
+            return new PossibleDuplicateMatch
+            {
+                LibraryMovieId = file.MovieId,
+                MovieFileId = file.Id,
+                Algorithm = candidate.Algorithm,
+                Distance = candidate.Distance,
+                Submissions = candidate.Submissions,
+                CandidateDuration = candidate.Duration,
+                FileDurationSeconds = duration,
+                Dismissed = dismissed
+            };
         }
 
         private Dictionary<string, List<(MovieFile File, FingerprintCandidateResult Candidate)>> BuildCandidateIndex()
