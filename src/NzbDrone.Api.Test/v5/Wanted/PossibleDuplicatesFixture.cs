@@ -201,5 +201,18 @@ namespace NzbDrone.Api.Test.v5.Wanted
             Mocker.GetMock<IPossibleDuplicateService>()
                 .Verify(s => s.Dismiss(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
         }
+
+        [Test]
+        public void should_return_not_found_when_dismissing_for_deleted_movie()
+        {
+            var result = Subject.DismissPossibleDuplicate(new PossibleDuplicateDismissResource
+            {
+                MovieId = 999,
+                LibraryMovieId = 1,
+                MovieFileId = 10
+            });
+
+            result.Result.Should().BeOfType<NotFoundResult>();
+        }
     }
 }
