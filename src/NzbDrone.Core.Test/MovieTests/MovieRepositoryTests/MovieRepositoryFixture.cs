@@ -11,6 +11,7 @@ using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.MediaInfo;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.AlternativeTitles;
+using NzbDrone.Core.Movies.Studios;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
@@ -631,6 +632,27 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
                 .Should().HaveCount(2);
         }
 
+        [Test]
+        public void should_page_works_by_studio_network_and_item_type()
+        {
+            var profile = GivenProfile();
+            Db.Insert(new Studio { ForeignId = "studio-a", Title = "Studio A", CleanTitle = "studioa", RootFolderPath = "/movies", Network = "Adult Time Originals" });
+            Db.Insert(new Studio { ForeignId = "studio-b", Title = "Studio B", CleanTitle = "studiob", RootFolderPath = "/movies", Network = "Adult Time Originals" });
+            Db.Insert(new Studio { ForeignId = "studio-c", Title = "Studio C", CleanTitle = "studioc", RootFolderPath = "/movies", Network = "Other Network" });
+
+            GivenNetworkWork(profile.Id, "Older Scene", ItemType.Scene, "studio-a", new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            var newerScene = GivenNetworkWork(profile.Id, "Newer Scene", ItemType.Scene, "studio-b", new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            var networkMovie = GivenNetworkWork(profile.Id, "Network Movie", ItemType.Movie, "studio-a", new DateTime(2023, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            GivenNetworkWork(profile.Id, "Other Scene", ItemType.Scene, "studio-c", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+            Subject.GetCountByNetwork("Adult Time Originals", ItemType.Scene).Should().Be(2);
+            Subject.GetIdsByNetwork("Adult Time Originals", ItemType.Scene, 0, 1).Should().Equal(newerScene.Id);
+            Subject.GetIdsByNetwork("Adult Time Originals", ItemType.Scene, 1, 1).Should().HaveCount(1);
+
+            Subject.GetCountByNetwork("Adult Time Originals", ItemType.Movie).Should().Be(1);
+            Subject.GetIdsByNetwork("Adult Time Originals", ItemType.Movie, 0, 10).Should().Equal(networkMovie.Id);
+        }
+
         // Cutoff is Bluray1080p, so anything below it is unmet.
         private static List<QualitiesBelowCutoff> GivenQualitiesBelowCutoff(QualityProfile profile)
         {
@@ -730,6 +752,17 @@ namespace NzbDrone.Core.Test.MovieTests.MovieRepositoryTests
             metadata.Title = title;
             metadata.CleanTitle = title.CleanMovieTitle();
             metadata.ItemType = itemType;
+            Db.Update(metadata);
+
+            return movie;
+        }
+
+        private Movie GivenNetworkWork(int qualityProfileId, string title, ItemType itemType, string studioForeignId, DateTime releaseDateUtc)
+        {
+            var movie = GivenTitledMovie(qualityProfileId, title, itemType);
+            var metadata = Db.All<MovieMetadata>().Single(m => m.Id == movie.MovieMetadataId);
+            metadata.StudioForeignId = studioForeignId;
+            metadata.ReleaseDateUtc = releaseDateUtc;
             Db.Update(metadata);
 
             return movie;

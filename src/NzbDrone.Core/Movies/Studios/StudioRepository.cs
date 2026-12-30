@@ -17,6 +17,7 @@ namespace NzbDrone.Core.Movies.Studios
         Dictionary<string, List<int>> AllCleanTitles();
         List<string> AllStudioForeignIds();
         List<int> AllStudioIdsByLastInfoSync();
+        List<StudioNetwork> GetNetworks();
     }
 
     public class StudioRepository : BasicRepository<Studio>, IStudioRepository
@@ -90,6 +91,17 @@ namespace NzbDrone.Core.Movies.Studios
             using (var conn = _database.OpenConnection())
             {
                 return conn.Query<int>("SELECT \"Id\" FROM \"Studios\" ORDER BY \"LastInfoSync\" ASC").ToList();
+            }
+        }
+
+        public List<StudioNetwork> GetNetworks()
+        {
+            using (var conn = _database.OpenConnection())
+            {
+                return conn.Query<StudioNetwork>(
+                    "SELECT \"Network\" AS \"Name\", COUNT(*) AS \"StudioCount\" FROM \"Studios\" " +
+                    "WHERE \"Network\" IS NOT NULL AND TRIM(\"Network\") != '' " +
+                    "GROUP BY \"Network\" ORDER BY \"Network\"").ToList();
             }
         }
 

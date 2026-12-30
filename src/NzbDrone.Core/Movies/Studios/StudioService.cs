@@ -26,6 +26,7 @@ namespace NzbDrone.Core.Movies.Studios
         List<Studio> GetAllStudios();
         List<string> AllStudioForeignIds();
         List<int> AllStudioIdsByLastInfoSync();
+        List<StudioNetwork> GetNetworks();
         Studio Update(Studio performer);
         List<Studio> Update(List<Studio> studios);
         Studio FindByTitle(string title);
@@ -183,6 +184,11 @@ namespace NzbDrone.Core.Movies.Studios
         public List<int> AllStudioIdsByLastInfoSync()
         {
             return _studioRepo.AllStudioIdsByLastInfoSync();
+        }
+
+        public List<StudioNetwork> GetNetworks()
+        {
+            return _studioRepo.GetNetworks();
         }
 
         public PagingSpec<Studio> Paged(PagingSpec<Studio> pagingSpec)

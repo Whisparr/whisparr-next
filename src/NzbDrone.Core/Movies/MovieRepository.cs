@@ -30,6 +30,8 @@ namespace NzbDrone.Core.Movies
         List<Movie> FindByTmdbId(List<int> tmdbids);
         List<Movie> FindByStudioAndDate(string studioForeignId, string date);
         List<Movie> GetByStudioForeignId(string studioForeignId);
+        List<int> GetIdsByNetwork(string network, ItemType itemType, int skip, int take);
+        int GetCountByNetwork(string network, ItemType itemType);
         bool StudioHasSceneReleasedOn(string studioForeignId, DateTime day);
         List<Movie> FindByYear(ItemType itemType, int year);
         List<Movie> GetByPerformerForeignId(string performerForeignId);
@@ -75,6 +77,12 @@ namespace NzbDrone.Core.Movies
         // Codes are compared with case and the usual separators removed, the same as JavCode.Normalize
         private const string SearchTitlesOrCodeSql = SearchTitlesSql +
             " OR REPLACE(REPLACE(REPLACE(REPLACE(UPPER(\"MovieMetadata\".\"Code\"), '-', ''), ' ', ''), '_', ''), '.', '') LIKE @CodePrefix";
+
+        private const string NetworkWorksFromClause =
+            "FROM \"Movies\" " +
+            "INNER JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
+            "INNER JOIN \"Studios\" ON \"MovieMetadata\".\"StudioForeignId\" = \"Studios\".\"ForeignId\" " +
+            "WHERE \"Studios\".\"Network\" = @Network AND \"MovieMetadata\".\"ItemType\" = @ItemType";
 
         // MovieFiles.MediaInfo holds the full ffprobe dump (~7KB a row) that no paged consumer
         // renders, so the file columns are listed explicitly instead of "MovieFiles".*. Built
@@ -235,6 +243,28 @@ namespace NzbDrone.Core.Movies
                 .Where<MovieMetadata>(x => x.StudioForeignId == studioForeignId);
 
             return PagedQuery(builder).AsList();
+        }
+
+        public List<int> GetIdsByNetwork(string network, ItemType itemType, int skip, int take)
+        {
+            using (var conn = _database.OpenConnection())
+            {
+                return conn.Query<int>(
+                    "SELECT \"Movies\".\"Id\" " + NetworkWorksFromClause +
+                    " ORDER BY \"MovieMetadata\".\"ReleaseDateUtc\" DESC, \"Movies\".\"Id\" DESC" +
+                    " LIMIT @Take OFFSET @Skip",
+                    new { Network = network, ItemType = itemType, Take = take, Skip = skip }).ToList();
+            }
+        }
+
+        public int GetCountByNetwork(string network, ItemType itemType)
+        {
+            using (var conn = _database.OpenConnection())
+            {
+                return conn.QuerySingle<int>(
+                    "SELECT COUNT(*) " + NetworkWorksFromClause,
+                    new { Network = network, ItemType = itemType });
+            }
         }
 
         // ReleaseDateUtc holds midnight UTC of the release day. The bounds are UTC so the parameter converter doesn't shift them.

@@ -58,6 +58,7 @@ namespace Whisparr.Api.V5.Studios
         private readonly IMovieStatisticsService _movieStatisticsService;
         private readonly IImportListExclusionService _exclusionService;
         private readonly ICached<StudioResource> _studioResourceCache;
+        private readonly IConfigService _configService;
         private readonly bool _useCache;
         private readonly Logger _logger;
 
@@ -83,6 +84,7 @@ namespace Whisparr.Api.V5.Studios
             _moviesService = moviesService;
             _movieStatisticsService = movieStatisticsService;
             _exclusionService = exclusionService;
+            _configService = configService;
             _useCache = configService.WhisparrCacheStudioAPI;
             _studioResourceCache = cacheManager.GetCache<StudioResource>(typeof(StudioResource), "studioResources");
             _logger = logger;
@@ -235,6 +237,45 @@ namespace Whisparr.Api.V5.Studios
                 SortDirection.Ascending);
 
             return GetPagedStudiosStandard(request, pageSpec);
+        }
+
+        /// <summary>Retrieves all distinct studio networks with their studio counts</summary>
+        [HttpGet("networks")]
+        [Produces("application/json")]
+        public List<StudioNetworkResource> GetNetworks()
+        {
+            return _studioService.GetNetworks().Select(StudioNetworkResource.ToResource).ToList();
+        }
+
+        /// <summary>Retrieves paged scenes or movies for all studios in a network</summary>
+        [HttpGet("network/works")]
+        [Produces("application/json")]
+        public PagingResource<MovieResource> GetNetworkWorks([FromQuery] string network, [FromQuery] ItemType itemType = ItemType.Scene, [FromQuery] int page = 1, [FromQuery] int pageSize = 25)
+        {
+            if (string.IsNullOrWhiteSpace(network))
+            {
+                throw new BadRequestException("network must be provided");
+            }
+
+            var safePage = Math.Max(1, page);
+            var safePageSize = Math.Clamp(pageSize, 1, 100);
+
+            var (movies, totalCount) = _moviesService.GetPagedByNetwork(network, itemType, safePage, safePageSize);
+            var availDelay = _configService.AvailabilityDelay;
+            var resources = movies.Select(m => m.ToResource(availDelay)).ToList();
+
+            foreach (var resource in resources)
+            {
+                _coverMapper.ConvertToLocalUrls(resource.Id, resource.Images, resource.Added);
+            }
+
+            return new PagingResource<MovieResource>
+            {
+                Page = safePage,
+                PageSize = safePageSize,
+                TotalRecords = totalCount,
+                Records = resources
+            };
         }
 
         [HttpGet]

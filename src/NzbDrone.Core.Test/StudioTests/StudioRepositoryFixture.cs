@@ -25,6 +25,14 @@ namespace NzbDrone.Core.Test.StudioTests
             return Subject.Insert(studio);
         }
 
+        private Studio GivenStudioWithNetwork(string title, string network)
+        {
+            var studio = GivenStudio(title, null);
+            studio.Network = network;
+
+            return Subject.Update(studio);
+        }
+
         [Test]
         public void should_map_clean_title_search_title_and_aliases_to_the_studio()
         {
@@ -72,6 +80,22 @@ namespace NzbDrone.Core.Test.StudioTests
             var studio = GivenStudio("Cosmid", null);
 
             Subject.FindByIds(new List<int> { studio.Id, studio.Id + 100 }).Should().ContainSingle(s => s.Id == studio.Id);
+        }
+
+        [Test]
+        public void should_group_studios_by_network_with_counts()
+        {
+            GivenStudioWithNetwork("Cosmid", "Adult Time Originals");
+            GivenStudioWithNetwork("Transfixed", "Adult Time Originals");
+            GivenStudioWithNetwork("Devils Film", "Vixen Media Group");
+            GivenStudio("Unassigned", null);
+            GivenStudioWithNetwork("Blank", "  ");
+
+            Subject.GetNetworks().Should().BeEquivalentTo(new[]
+            {
+                new StudioNetwork { Name = "Adult Time Originals", StudioCount = 2 },
+                new StudioNetwork { Name = "Vixen Media Group", StudioCount = 1 }
+            });
         }
     }
 }
