@@ -30,12 +30,16 @@ export enum RejectionReason {
   NotCustomFormatUpgrade = 'notCustomFormatUpgrade',
   NotCustomFormatUpgradeAfterRename = 'notCustomFormatUpgradeAfterRename',
   FingerprintConflict = 'fingerprintConflict',
+  RuntimeMismatch = 'runtimeMismatch',
+  CorruptFile = 'corruptFile',
 }
 
 interface Rejection {
   reason: string;
   reasonType?: RejectionReason;
   type: RejectionType;
+  expectedRuntime?: number;
+  foundRuntime?: number;
 }
 
 export default Rejection;

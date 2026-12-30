@@ -27,5 +27,7 @@ public enum ImportRejectionReason
     NotRevisionUpgrade,
     NotCustomFormatUpgrade,
     NotCustomFormatUpgradeAfterRename,
-    FingerprintConflict
+    FingerprintConflict,
+    RuntimeMismatch,
+    CorruptFile
 }

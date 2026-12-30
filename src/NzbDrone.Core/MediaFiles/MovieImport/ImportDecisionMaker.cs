@@ -523,18 +523,30 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
 
                 if (localMovie.MediaInfo?.RunTime != null && localMovie.MediaInfo.RunTime.TotalMinutes != 0 && localMovie.Movie.MovieMetadata.Value.Runtime > 0)
                 {
+                    var expectedRuntime = localMovie.Movie.MovieMetadata.Value.Runtime;
                     var runtime = localMovie.MediaInfo.RunTime.TotalMinutes;
                     var limit = GetRuntimeLimit(localMovie.Movie.MovieMetadata.Value.ItemType);
 
-                    if (runtime < localMovie.Movie.MovieMetadata.Value.Runtime - limit || runtime > localMovie.Movie.MovieMetadata.Value.Runtime + limit)
+                    if (runtime < expectedRuntime - limit || runtime > expectedRuntime + limit)
                     {
-                        var rejection = $"Runtime of {localMovie.Movie.MovieMetadata.Value.Runtime} expected but {runtime} Found";
+                        ImportRejection rejection;
+
                         if (runtime == -1)
                         {
-                            rejection = "Corrupt file detected as Media Information was not able to be extracted.";
+                            rejection = new ImportRejection(
+                                ImportRejectionReason.CorruptFile,
+                                "Corrupt file detected as Media Information was not able to be extracted.");
+                        }
+                        else
+                        {
+                            rejection = new ImportRejection(
+                                ImportRejectionReason.RuntimeMismatch,
+                                $"Runtime of {expectedRuntime} expected but {runtime} Found",
+                                expectedRuntime: expectedRuntime,
+                                foundRuntime: runtime);
                         }
 
-                        _logger.Warn($"{rejection} for {localMovie.Movie.ToString()}");
+                        _logger.Warn($"{rejection.Message} for {localMovie.Movie.ToString()}");
                         if (_configService.WhisparrValidateRuntime && !IsAllowedMultiFileStack(localMovie, isStackMember))
                         {
                             // A crowd-backed fingerprint duration that agrees with the file outweighs a stale
@@ -545,7 +557,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                             // Only an exact hash identifies the same cut closely enough to outweigh metadata runtime.
                             if (evidence == null || !evidence.IsExactHash || !FingerprintDurationEvidence.Agrees(evidence.Duration, fileSeconds))
                             {
-                                decision = new ImportDecision(localMovie, new ImportRejection(ImportRejectionReason.Error, rejection));
+                                decision = new ImportDecision(localMovie, rejection);
                             }
                             else
                             {
@@ -553,7 +565,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                                     evidence.Duration,
                                     evidence.Submissions,
                                     evidence.Algorithm,
-                                    localMovie.Movie.MovieMetadata.Value.Runtime,
+                                    expectedRuntime,
                                     localMovie.Movie);
                             }
                         }

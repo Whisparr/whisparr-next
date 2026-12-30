@@ -85,6 +85,8 @@ namespace Whisparr.Api.V5.ManualImport
         public string Reason { get; set; }
         public ImportRejectionReason ReasonType { get; set; }
         public RejectionType Type { get; set; }
+        public double? ExpectedRuntime { get; set; }
+        public double? FoundRuntime { get; set; }
     }
 
     public static class ImportRejectionResourceMapper
@@ -100,7 +102,9 @@ namespace Whisparr.Api.V5.ManualImport
             {
                 Reason = rejection.Message,
                 ReasonType = rejection.Reason,
-                Type = rejection.Type
+                Type = rejection.Type,
+                ExpectedRuntime = rejection.ExpectedRuntime,
+                FoundRuntime = rejection.FoundRuntime
             };
         }
     }
