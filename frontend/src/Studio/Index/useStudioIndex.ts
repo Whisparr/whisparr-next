@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import ModelBase from 'App/ModelBase';
 import { useSelect } from 'App/SelectContext';
 import { useCustomFiltersList } from 'Filters/useCustomFilters';
-import usePage, { resetPage } from 'Helpers/Hooks/usePage';
+import usePage from 'Helpers/Hooks/usePage';
+import { createNetworkPageTracker } from './networkPage';
 import {
   setStudioIndexFilter,
   setStudioIndexSort,
@@ -13,6 +14,8 @@ import {
   useStudioIndexOptions,
 } from './studioIndexOptionsStore';
 import { useStudioIndexQuery } from './useStudioIndexQuery';
+
+const trackNetworkPage = createNetworkPageTracker();
 
 function StudioSelectModeReinitializer({
   isSelectMode,
@@ -57,7 +60,10 @@ export function useStudioIndex({ network }: { network?: string } = {}) {
     tableOptions,
   } = useStudioIndexOptions();
 
-  const { page, goToPage } = usePage('studioIndex');
+  // Reset the network's page before reading it, so switching to a different
+  // network after a remount never issues a request for the previous page.
+  trackNetworkPage(network);
+  const { page, goToPage } = usePage(network ? 'networkIndex' : 'studioIndex');
   const customFilters = useCustomFiltersList('studios');
 
   const navigate = useNavigate();
@@ -81,17 +87,6 @@ export function useStudioIndex({ network }: { network?: string } = {}) {
       placeholderData: (prev) => prev,
     }
   );
-
-  // Switching between the full studio index and a network (or between networks)
-  // must not carry over a page number from the previous list.
-  const previousNetworkRef = useRef(network);
-
-  useEffect(() => {
-    if (previousNetworkRef.current !== network) {
-      previousNetworkRef.current = network;
-      resetPage('studioIndex');
-    }
-  }, [network]);
 
   // UI state
   const scrollerRef = useRef<HTMLDivElement>(null);
