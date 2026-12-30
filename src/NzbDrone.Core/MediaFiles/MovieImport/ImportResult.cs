@@ -8,6 +8,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
     {
         public ImportDecision ImportDecision { get; private set; }
         public List<string> Errors { get; private set; }
+        public List<ImportRejection> Rejections { get; private set; } = new List<ImportRejection>();
 
         public ImportResultType Result
         {
@@ -33,6 +34,19 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
 
             ImportDecision = importDecision;
             Errors = errors.ToList();
+        }
+
+        public ImportResult(ImportDecision importDecision, IEnumerable<ImportRejection> rejections, params string[] errors)
+            : this(importDecision, errors)
+        {
+            Rejections = rejections?.ToList() ?? new List<ImportRejection>();
+        }
+
+        public static ImportResult Failure(ImportDecision importDecision, ImportRejectionReason reason, params string[] errors)
+        {
+            return new ImportResult(importDecision,
+                new[] { new ImportRejection(reason, errors.FirstOrDefault() ?? "Failed to import movie") },
+                errors);
         }
     }
 }

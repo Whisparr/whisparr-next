@@ -107,7 +107,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             // I added a null op for the rare case that the quality is null. TODO: find out why that would even happen in the first place.
             var qualifiedImports = decisions
                 .Where(decision => decision.Approved)
-                .GroupBy(decision => decision.LocalMovie.Movie.Id)
+                .GroupBy(decision => (decision.LocalMovie.Movie.Id, TargetRoot: decision.LocalMovie.TargetRootFolderPath ?? string.Empty))
                 .SelectMany(group => group
                     .OrderByDescending(decision => decision.LocalMovie.Quality ?? new QualityModel { Quality = Quality.Unknown }, new QualityModelComparer(group.First().LocalMovie.Movie.QualityProfile))
                     .ThenByDescending(decision => decision.LocalMovie.Size))
@@ -119,7 +119,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             // Stacks are groups of approved decisions sharing one stripped base name.
             // Anything else (singletons, two separate encodes) keeps the old one-file path.
             var stackedKeys = decisions.Where(decision => decision.Approved)
-                                       .GroupBy(decision => (decision.LocalMovie.Movie.Id, MovieMultiPartHelper.GetStackKey(decision.LocalMovie.Path)))
+                                       .GroupBy(decision => (MovieId: decision.LocalMovie.Movie.Id, TargetRoot: decision.LocalMovie.TargetRootFolderPath ?? string.Empty, StackKey: MovieMultiPartHelper.GetStackKey(decision.LocalMovie.Path)))
                                        .Where(group => group.Count() > 1 && MovieMultiPartHelper.HasDistinctPartSuffixes(group.Select(decision => decision.LocalMovie.Path)))
                                        .Select(group => group.Key)
                                        .ToHashSet();
@@ -271,12 +271,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                     _logger.Warn(e, ImportFailedLogMessage, localMovie);
                     _eventAggregator.PublishEvent(new MovieImportFailedEvent(e, localMovie, newDownload, downloadClientItem));
 
-                    importResults.Add(new ImportResult(importDecision, "Failed to import movie, Root folder missing."));
+                    importResults.Add(ImportResult.Failure(importDecision, ImportRejectionReason.Error, "Failed to import movie, Root folder missing."));
                 }
                 catch (DestinationAlreadyExistsException e)
                 {
                     _logger.Warn(e, ImportFailedLogMessage, localMovie);
-                    importResults.Add(new ImportResult(importDecision, "Failed to import movie, Destination already exists."));
+                    importResults.Add(ImportResult.Failure(importDecision, ImportRejectionReason.MovieAlreadyImported, "Failed to import movie, Destination already exists."));
 
                     // A rescan can link an untracked file at the destination, never one a scene already tracks. The download is
                     // retried every check, and in a shared folder each rescan reads the whole folder, so only rescan when it can help.
@@ -300,34 +300,34 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                     _logger.Warn(e, ImportFailedLogMessage, localMovie);
                     _eventAggregator.PublishEvent(new MovieImportFailedEvent(e, localMovie, newDownload, downloadClientItem));
 
-                    importResults.Add(new ImportResult(importDecision, "Failed to import movie, unable to move existing file to the Recycle Bin."));
+                    importResults.Add(ImportResult.Failure(importDecision, ImportRejectionReason.Error, "Failed to import movie, unable to move existing file to the Recycle Bin."));
                 }
                 catch (UnauthorizedAccessException e)
                 {
                     _logger.Warn(e, ImportFailedLogMessage, localMovie);
                     _eventAggregator.PublishEvent(new MovieImportFailedEvent(e, localMovie, newDownload, downloadClientItem));
 
-                    importResults.Add(new ImportResult(importDecision, "Failed to import movie due to permission issues.", e.Message));
+                    importResults.Add(ImportResult.Failure(importDecision, ImportRejectionReason.Error, "Failed to import movie due to permission issues.", e.Message));
                 }
                 catch (Exception e)
                 {
                     _logger.Warn(e, ImportFailedLogMessage, localMovie);
-                    importResults.Add(new ImportResult(importDecision, "Failed to import movie", e.Message));
+                    importResults.Add(ImportResult.Failure(importDecision, ImportRejectionReason.Error, "Failed to import movie", e.Message));
                 }
             }
 
             // Adding all the rejected decisions
             importResults.AddRange(decisions.Where(c => !c.Approved)
-                                            .Select(d => new ImportResult(d, d.Rejections.Select(r => r.Message).ToArray())));
+                                            .Select(d => new ImportResult(d, d.Rejections, d.Rejections.Select(r => r.Message).ToArray())));
 
             return importResults;
         }
 
-        private bool IsMultiFileAllowed(LocalMovie localMovie, HashSet<(int MovieId, string StackKey)> stackedKeys)
+        private bool IsMultiFileAllowed(LocalMovie localMovie, HashSet<(int MovieId, string TargetRoot, string StackKey)> stackedKeys)
         {
             return _configService.AllowMultiFileMovies &&
                    localMovie?.Movie?.MovieMetadata?.Value?.ItemType == ItemType.Movie &&
-                   stackedKeys.Contains((localMovie.Movie.Id, MovieMultiPartHelper.GetStackKey(localMovie.Path)));
+                   stackedKeys.Contains((localMovie.Movie.Id, localMovie.TargetRootFolderPath ?? string.Empty, MovieMultiPartHelper.GetStackKey(localMovie.Path)));
         }
     }
 }

@@ -29,6 +29,7 @@ using NzbDrone.Core.LegacyMigration;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.MediaFiles.LostFiles;
+using NzbDrone.Core.MediaFiles.MovieImport.Manual;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.AlternativeTitles;
@@ -169,6 +170,8 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<CommandModel>("Commands").RegisterModel()
                   .Ignore(c => c.Message)
                   .Ignore(c => c.Progress);
+
+            Mapper.Entity<ManualImportOutcome>("ManualImportOutcomes").RegisterModel();
 
             Mapper.Entity<IndexerStatus>("IndexerStatus").RegisterModel();
             Mapper.Entity<DownloadClientStatus>("DownloadClientStatus").RegisterModel();

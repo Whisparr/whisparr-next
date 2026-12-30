@@ -144,6 +144,8 @@ namespace NzbDrone.Core.Configuration
         // Imports use the per-type limits above.
         int WhisparrValidateRuntimeLimit { get; }
         int WhisparrFolderLimit { get; set; }
+        int ManualImportScanPageSize { get; set; }
+        int ManualImportScanMaxSizeMb { get; set; }
         CertificateValidationType CertificateValidation { get; }
         string ApplicationUrl { get; }
     }

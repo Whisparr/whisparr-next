@@ -15,6 +15,7 @@ namespace NzbDrone.Core.Parser.Model
     public class LocalMovie
     {
         public string Path { get; set; }
+        public string TargetRootFolderPath { get; set; }
         public long Size { get; set; }
         public ParsedMovieInfo FileMovieInfo { get; set; }
         public ParsedMovieInfo DownloadClientMovieInfo { get; set; }

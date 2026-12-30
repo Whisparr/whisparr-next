@@ -113,5 +113,21 @@ namespace NzbDrone.Core.Test.Messaging.Commands
 
             CommandEqualityComparer.Instance.Equals(command1, command2).Should().BeFalse();
         }
+
+        [Test]
+        public void should_return_false_when_manual_import_target_root_differs()
+        {
+            var files1 = Builder<ManualImportFile>.CreateListOfSize(2)
+                                                  .All()
+                                                  .With(m => m.Path = GivenRandomPath())
+                                                  .With(m => m.TargetRootFolder = @"C:\LibraryA".AsOsAgnostic())
+                                                  .Build()
+                                                  .ToList();
+
+            var files2 = files1.JsonClone();
+            files2.ForEach(f => f.TargetRootFolder = @"C:\LibraryB".AsOsAgnostic());
+
+            CommandEqualityComparer.Instance.Equals(new ManualImportCommand { Files = files1 }, new ManualImportCommand { Files = files2 }).Should().BeFalse();
+        }
     }
 }

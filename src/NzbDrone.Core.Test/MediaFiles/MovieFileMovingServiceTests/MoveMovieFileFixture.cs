@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using FizzWare.NBuilder;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.Messaging.Events;
@@ -38,6 +40,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieFileMovingServiceTests
 
             _localMovie = Builder<LocalMovie>.CreateNew()
                                                  .With(l => l.Movie = _movie)
+                                                 .With(l => l.TargetRootFolderPath = null)
                                                  .Build();
 
             Mocker.GetMock<IBuildFileNames>()
@@ -85,6 +88,43 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieFileMovingServiceTests
                   .Throws<InvalidOperationException>();
 
             Subject.MoveMovieFile(_movieFile, _localMovie);
+        }
+
+        [Test]
+        public void target_root_override_imports_onto_the_target_disk_without_mutating_the_movie()
+        {
+            var targetRoot = @"D:\Library".AsOsAgnostic();
+            var expectedFile = System.IO.Path.Combine(targetRoot, "Scene Folder", "File Name.avi");
+            var originalMoviePath = _movie.Path;
+
+            _localMovie.TargetRootFolderPath = targetRoot;
+            _localMovie.Path = @"C:\Download\File Name.avi".AsOsAgnostic();
+
+            Mocker.GetMock<IBuildFileNames>()
+                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, It.IsAny<List<CustomFormat>>(), false))
+                  .Returns("File Name");
+            Mocker.GetMock<IBuildFileNames>()
+                  .Setup(s => s.GetMovieFolder(_movie, null))
+                  .Returns("Scene Folder");
+            Mocker.GetMock<IBuildFileNames>()
+                  .Setup(s => s.BuildFilePath(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                  .Returns<string, string, string>((path, name, ext) => System.IO.Path.Combine(path, name + ext));
+            Mocker.GetMock<IRootFolderService>()
+                  .Setup(s => s.GetBestRootFolderPath(It.IsAny<string>(), null))
+                  .Returns(targetRoot);
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderExists(It.IsAny<string>()))
+                  .Returns(true);
+            Mocker.GetMock<IImportScript>()
+                  .Setup(s => s.TryImport(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<LocalMovie>(), It.IsAny<MovieFile>(), It.IsAny<TransferMode>()))
+                  .Returns(ScriptImportDecision.DeferMove);
+
+            Subject.MoveMovieFile(_movieFile, _localMovie);
+
+            _movieFile.RelativePath.Should().Be("File Name.avi");
+            _movie.Path.Should().Be(originalMoviePath);
+            Mocker.GetMock<IDiskTransferService>()
+                  .Verify(v => v.TransferFile(It.IsAny<string>(), expectedFile, TransferMode.Move, false), Times.Once());
         }
 
         [Test]

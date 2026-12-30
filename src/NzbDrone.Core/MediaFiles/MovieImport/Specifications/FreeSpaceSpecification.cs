@@ -38,8 +38,10 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
                     return ImportSpecDecision.Accept();
                 }
 
-                var path = Directory.GetParent(localMovie.Movie.Path);
-                var freeSpace = _diskProvider.GetAvailableSpace(path.FullName);
+                var path = localMovie.TargetRootFolderPath.IsNotNullOrWhiteSpace()
+                    ? localMovie.TargetRootFolderPath
+                    : Directory.GetParent(localMovie.Movie.Path).FullName;
+                var freeSpace = _diskProvider.GetAvailableSpace(path);
 
                 if (!freeSpace.HasValue)
                 {

@@ -145,6 +145,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             result.Should().ContainSingle();
             result[0].Result.Should().Be(ImportResultType.Rejected);
             result[0].ImportDecision.Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.DangerousFile);
+            result[0].Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.DangerousFile);
             Mocker.GetMock<IUpgradeMediaFiles>()
                   .Verify(v => v.UpgradeMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
         }
@@ -161,6 +162,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
             result.Should().ContainSingle();
             result[0].Result.Should().Be(ImportResultType.Rejected);
             result[0].ImportDecision.Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.ExecutableFile);
+            result[0].Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.ExecutableFile);
             Mocker.GetMock<IUpgradeMediaFiles>()
                   .Verify(v => v.UpgradeMovieFile(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()), Times.Never());
         }

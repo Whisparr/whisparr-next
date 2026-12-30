@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dapper;
 using NzbDrone.Core.Datastore;
+using NzbDrone.Core.MediaFiles.MovieImport.Manual;
 using NzbDrone.Core.Messaging.Events;
 
 namespace NzbDrone.Core.Messaging.Commands
@@ -17,14 +19,20 @@ namespace NzbDrone.Core.Messaging.Commands
 
     public class CommandRepository : BasicRepository<CommandModel>, ICommandRepository
     {
-        public CommandRepository(IMainDatabase database, IEventAggregator eventAggregator)
+        private readonly IManualImportOutcomeRepository _outcomeRepository;
+
+        public CommandRepository(IMainDatabase database, IEventAggregator eventAggregator, IManualImportOutcomeRepository outcomeRepository)
             : base(database, eventAggregator)
         {
+            _outcomeRepository = outcomeRepository;
         }
 
         public void Trim()
         {
             var date = DateTime.UtcNow.AddDays(-1);
+            var trimmedIds = Query(c => c.EndedAt < date).Select(c => c.Id).ToList();
+
+            _outcomeRepository.DeleteForCommands(trimmedIds);
 
             Delete(c => c.EndedAt < date);
         }

@@ -16,6 +16,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         public int IndexerFlags { get; set; }
         public string DownloadId { get; set; }
         public int MovieId { get; set; }
+        public string TargetRootFolder { get; set; }
+        public string TargetDisk { get; set; }
 
         public bool Equals(ManualImportFile other)
         {
@@ -24,7 +26,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 return false;
             }
 
-            return Path.PathEquals(other.Path);
+            return Path.PathEquals(other.Path) &&
+                   string.Equals(TargetRootFolder, other.TargetRootFolder, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(TargetDisk, other.TargetDisk, StringComparison.OrdinalIgnoreCase);
         }
 
         public override bool Equals(object obj)
@@ -39,12 +43,15 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 return false;
             }
 
-            return Path.PathEquals(((ManualImportFile)obj).Path);
+            return Equals((ManualImportFile)obj);
         }
 
         public override int GetHashCode()
         {
-            return Path != null ? Path.GetHashCode() : 0;
+            return HashCode.Combine(
+                Path != null ? Path.ToLowerInvariant() : null,
+                TargetRootFolder != null ? TargetRootFolder.ToLowerInvariant() : null,
+                TargetDisk != null ? TargetDisk.ToLowerInvariant() : null);
         }
     }
 }

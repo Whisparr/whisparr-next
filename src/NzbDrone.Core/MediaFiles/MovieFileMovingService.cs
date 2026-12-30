@@ -92,48 +92,79 @@ namespace NzbDrone.Core.MediaFiles
 
         public MovieFile MoveMovieFile(MovieFile movieFile, LocalMovie localMovie)
         {
-            // Recalculate the movie Path
-            if (!localMovie.Movie.HasFile)
+            var destinationMoviePath = GetDestinationMoviePath(localMovie);
+
+            // Recalculate the movie Path, unless this import targets a different root:
+            // Movie is shared across pending items, so a per-item override must never mutate it.
+            if (!localMovie.Movie.HasFile && localMovie.TargetRootFolderPath.IsNullOrWhiteSpace())
             {
                 localMovie.Movie.Path = _buildMoviePaths.BuildPath(localMovie.Movie, false);
+                destinationMoviePath = localMovie.Movie.Path;
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
             newFileName = AppendPartSuffixForStack(localMovie, newFileName);
-            var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
+            var hasTargetOverride = localMovie.TargetRootFolderPath.IsNotNullOrWhiteSpace();
+            var filePath = hasTargetOverride
+                ? _buildFileNames.BuildFilePath(destinationMoviePath, newFileName, Path.GetExtension(localMovie.Path))
+                : _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
-            EnsureMovieFolder(movieFile, localMovie, filePath);
+            EnsureMovieFolder(movieFile, localMovie, destinationMoviePath, filePath);
 
             _logger.Debug("Moving movie file: {0} to {1}", movieFile.Path, filePath);
 
-            return TransferFile(movieFile, localMovie.Movie, filePath, TransferMode.Move, localMovie);
+            return TransferFile(movieFile, localMovie.Movie, filePath, TransferMode.Move, localMovie, destinationPath: hasTargetOverride ? destinationMoviePath : null);
         }
 
         public MovieFile CopyMovieFile(MovieFile movieFile, LocalMovie localMovie)
         {
-            // Recalculate the movie Path
-            if (!localMovie.Movie.HasFile)
+            var destinationMoviePath = GetDestinationMoviePath(localMovie);
+
+            // Recalculate the movie Path, unless this import targets a different root:
+            // Movie is shared across pending items, so a per-item override must never mutate it.
+            if (!localMovie.Movie.HasFile && localMovie.TargetRootFolderPath.IsNullOrWhiteSpace())
             {
                 localMovie.Movie.Path = _buildMoviePaths.BuildPath(localMovie.Movie, false);
+                destinationMoviePath = localMovie.Movie.Path;
             }
 
             var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
             newFileName = AppendPartSuffixForStack(localMovie, newFileName);
-            var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
+            var hasTargetOverride = localMovie.TargetRootFolderPath.IsNotNullOrWhiteSpace();
+            var filePath = hasTargetOverride
+                ? _buildFileNames.BuildFilePath(destinationMoviePath, newFileName, Path.GetExtension(localMovie.Path))
+                : _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
 
-            EnsureMovieFolder(movieFile, localMovie, filePath);
+            EnsureMovieFolder(movieFile, localMovie, destinationMoviePath, filePath);
 
             if (_configService.CopyUsingHardlinks)
             {
                 _logger.Debug("Attempting to hardlink movie file: {0} to {1}", movieFile.Path, filePath);
-                return TransferFile(movieFile, localMovie.Movie, filePath, TransferMode.HardLinkOrCopy, localMovie);
+                return TransferFile(movieFile, localMovie.Movie, filePath, TransferMode.HardLinkOrCopy, localMovie, destinationPath: hasTargetOverride ? destinationMoviePath : null);
             }
 
             _logger.Debug("Copying movie file: {0} to {1}", movieFile.Path, filePath);
-            return TransferFile(movieFile, localMovie.Movie, filePath, TransferMode.Copy, localMovie);
+            return TransferFile(movieFile, localMovie.Movie, filePath, TransferMode.Copy, localMovie, destinationPath: hasTargetOverride ? destinationMoviePath : null);
         }
 
-        private MovieFile TransferFile(MovieFile movieFile, Movie movie, string destinationFilePath, TransferMode mode, LocalMovie localMovie = null, bool renameFolder = false)
+        private string GetDestinationMoviePath(LocalMovie localMovie)
+        {
+            var targetRoot = localMovie.TargetRootFolderPath;
+
+            if (targetRoot.IsNullOrWhiteSpace())
+            {
+                return localMovie.Movie.Path;
+            }
+
+            var currentRoot = _rootFolderService.GetBestRootFolderPath(localMovie.Movie.Path);
+            var relativeFolder = currentRoot.IsNotNullOrWhiteSpace() && currentRoot.IsParentPath(localMovie.Movie.Path)
+                ? currentRoot.GetRelativePath(localMovie.Movie.Path)
+                : _filenameBuilder.GetMovieFolder(localMovie.Movie);
+
+            return Path.Combine(targetRoot, relativeFolder);
+        }
+
+        private MovieFile TransferFile(MovieFile movieFile, Movie movie, string destinationFilePath, TransferMode mode, LocalMovie localMovie = null, bool renameFolder = false, string destinationPath = null)
         {
             Ensure.That(movieFile, () => movieFile).IsNotNull();
             Ensure.That(movie, () => movie).IsNotNull();
@@ -151,14 +182,15 @@ namespace NzbDrone.Core.MediaFiles
                 throw new SameFilenameException("File not moved, source and destination are the same", movieFilePath);
             }
 
-            // Only a folder rename moves the file out of movie.Path; imports keep the existing folder.
-            var destinationPath = renameFolder ? _buildMoviePaths.BuildPath(movie, false) : movie.Path;
-            if (string.IsNullOrEmpty(destinationPath))
+            // Only a folder rename moves the file out of movie.Path; imports keep the existing folder
+            // (or the per-item target root when one was requested).
+            var relativeToPath = destinationPath ?? (renameFolder ? _buildMoviePaths.BuildPath(movie, false) : movie.Path);
+            if (string.IsNullOrEmpty(relativeToPath))
             {
-                destinationPath = movie.Path;
+                relativeToPath = movie.Path;
             }
 
-            movieFile.RelativePath = destinationPath.GetRelativePath(destinationFilePath);
+            movieFile.RelativePath = relativeToPath.GetRelativePath(destinationFilePath);
 
             if (localMovie is not null)
             {
@@ -188,7 +220,7 @@ namespace NzbDrone.Core.MediaFiles
 
             try
             {
-                _mediaFileAttributeService.SetFolderLastWriteTime(destinationPath, movieFile.DateAdded);
+                _mediaFileAttributeService.SetFolderLastWriteTime(relativeToPath, movieFile.DateAdded);
             }
             catch (Exception ex)
             {
@@ -200,9 +232,9 @@ namespace NzbDrone.Core.MediaFiles
             return movieFile;
         }
 
-        private void EnsureMovieFolder(MovieFile movieFile, LocalMovie localMovie, string filePath)
+        private void EnsureMovieFolder(MovieFile movieFile, LocalMovie localMovie, string destinationMoviePath, string filePath)
         {
-            EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
+            EnsureMovieFolder(movieFile, localMovie.Movie, filePath, destinationMoviePath);
         }
 
         // Adds a part suffix for a newly imported stack member. Gated on the setting,
@@ -304,10 +336,10 @@ namespace NzbDrone.Core.MediaFiles
             return MovieMultiPartHelper.WithPreservedPartSuffix(currentName, newFileName);
         }
 
-        private void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath)
+        private void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath, string destinationMoviePath = null)
         {
             var movieFileFolder = Path.GetDirectoryName(filePath);
-            var movieFolder = movie.Path;
+            var movieFolder = destinationMoviePath ?? movie.Path;
             var rootFolder = _rootFolderService.GetBestRootFolderPath(movieFolder);
 
             if (rootFolder.IsNullOrWhiteSpace())

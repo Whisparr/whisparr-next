@@ -313,6 +313,36 @@ function MediaManagement() {
                 />
               </FormGroup>
 
+              <FormGroup
+                advancedSettings={showAdvancedSettings}
+                isAdvanced={true}
+              >
+                <FormLabel>{translate('ManualImportScanPageSize')}</FormLabel>
+
+                <FormInputGroup
+                  type={inputTypes.NUMBER}
+                  name="manualImportScanPageSize"
+                  helpText={translate('ManualImportScanPageSizeHelpText')}
+                  onChange={handleInputChange}
+                  {...settings.manualImportScanPageSize}
+                />
+              </FormGroup>
+
+              <FormGroup
+                advancedSettings={showAdvancedSettings}
+                isAdvanced={true}
+              >
+                <FormLabel>{translate('ManualImportScanMaxSizeMb')}</FormLabel>
+
+                <FormInputGroup
+                  type={inputTypes.NUMBER}
+                  name="manualImportScanMaxSizeMb"
+                  helpText={translate('ManualImportScanMaxSizeMbHelpText')}
+                  onChange={handleInputChange}
+                  {...settings.manualImportScanMaxSizeMb}
+                />
+              </FormGroup>
+
               <FormGroup size={sizes.MEDIUM}>
                 <FormLabel>{translate('ImportExtraFiles')}</FormLabel>
 

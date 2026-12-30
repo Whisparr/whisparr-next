@@ -34,6 +34,8 @@ namespace Whisparr.Api.V5.Config
         public bool EnableMediaInfo { get; set; }
         public bool EnablePerceptualHashing { get; set; }
         public int WhisparrFolderLimit { get; set; }
+        public int ManualImportScanPageSize { get; set; }
+        public int ManualImportScanMaxSizeMb { get; set; }
         public bool DefaultDownloadMovieCovers { get; set; }
         public bool DefaultDownloadSceneCovers { get; set; }
         public bool DefaultDownloadJavCovers { get; set; }
@@ -74,6 +76,8 @@ namespace Whisparr.Api.V5.Config
                 EnableMediaInfo = model.EnableMediaInfo,
                 EnablePerceptualHashing = model.EnablePerceptualHashing,
                 WhisparrFolderLimit = model.WhisparrFolderLimit,
+                ManualImportScanPageSize = model.ManualImportScanPageSize,
+                ManualImportScanMaxSizeMb = model.ManualImportScanMaxSizeMb,
                 DefaultDownloadMovieCovers = model.DefaultDownloadMovieCovers,
                 DefaultDownloadSceneCovers = model.DefaultDownloadSceneCovers,
                 DefaultDownloadJavCovers = model.DefaultDownloadJavCovers,

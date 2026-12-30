@@ -388,7 +388,15 @@ namespace NzbDrone.Common.Disk
                     return TransferMode.Move;
                 }
 
-                TryMoveFileVerified(sourcePath, targetPath, originalSize);
+                if (!isSameMount)
+                {
+                    TryCrossDeviceMoveVerified(sourcePath, targetPath, originalSize);
+                }
+                else
+                {
+                    TryMoveFileVerified(sourcePath, targetPath, originalSize);
+                }
+
                 return TransferMode.Move;
             }
 
@@ -504,6 +512,55 @@ namespace NzbDrone.Common.Disk
 
                 throw;
             }
+        }
+
+        private void TryCrossDeviceMoveVerified(string sourcePath, string targetPath, long originalSize)
+        {
+            try
+            {
+                _diskProvider.MoveFile(sourcePath, targetPath);
+                VerifyFile(sourcePath, targetPath, originalSize, "move");
+            }
+            catch (Exception ex) when (IsCrossDeviceException(ex))
+            {
+                // rename(2) fails with EXDEV across mounts; copy verified, then remove the source.
+                _logger.Debug("Cross-device move failed for [{0}] -> [{1}], using verified copy and delete.", sourcePath, targetPath);
+                TryCopyFileVerified(sourcePath, targetPath, originalSize);
+
+                try
+                {
+                    _diskProvider.DeleteFile(sourcePath);
+                }
+                catch
+                {
+                    RollbackCopy(sourcePath, targetPath);
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (ex is not FileAlreadyExistsException)
+                {
+                    RollbackPartialMove(sourcePath, targetPath);
+                }
+
+                throw;
+            }
+        }
+
+        private static bool IsCrossDeviceException(Exception ex)
+        {
+            for (var current = ex; current != null; current = current.InnerException)
+            {
+                if (current is IOException &&
+                    (current.Message.IndexOf("cross-device", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     current.Message.IndexOf("EXDEV", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void VerifyFile(string sourcePath, string targetPath, long originalSize, string action)

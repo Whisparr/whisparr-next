@@ -37,6 +37,8 @@ namespace Whisparr.Api.V5.Config
             SharedValidator.RuleFor(c => c.ScriptImportPath).IsValidPath().When(c => c.UseScriptImport);
 
             SharedValidator.RuleFor(c => c.MinimumFreeSpaceWhenImporting).GreaterThanOrEqualTo(100);
+            SharedValidator.RuleFor(c => c.ManualImportScanPageSize).InclusiveBetween(1, 500);
+            SharedValidator.RuleFor(c => c.ManualImportScanMaxSizeMb).GreaterThanOrEqualTo(0);
         }
 
         protected override MediaManagementConfigResource ToResource(IConfigService model)

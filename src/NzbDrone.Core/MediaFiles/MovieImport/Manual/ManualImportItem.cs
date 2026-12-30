@@ -27,6 +27,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         public IEnumerable<ImportRejection> Rejections { get; set; } = new List<ImportRejection>();
         public List<FingerprintCandidate> FingerprintCandidates { get; set; } = new();
         public List<Movie> PossibleMovies { get; set; } = new();
+        public string TargetRootFolder { get; set; }
+        public string TargetDisk { get; set; }
 
         // The movie the file's hash contradicts, so a reprocess can tell whether the user has since picked another one.
         public int? FingerprintConflictMovieId =>

@@ -22,6 +22,8 @@ export default interface MediaManagement {
   enableMediaInfo: boolean;
   enablePerceptualHashing: boolean;
   whisparrFolderLimit: number;
+  manualImportScanPageSize: number;
+  manualImportScanMaxSizeMb: number;
   autoRenameFolders: boolean;
   defaultDownloadMovieCovers: boolean;
   defaultDownloadSceneCovers: boolean;

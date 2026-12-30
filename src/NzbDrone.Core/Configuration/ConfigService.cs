@@ -701,6 +701,20 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("WhisparrFolderLimit", value); }
         }
 
+        public int ManualImportScanPageSize
+        {
+            get { return GetValueInt("ManualImportScanPageSize", 100); }
+
+            set { SetValue("ManualImportScanPageSize", value); }
+        }
+
+        public int ManualImportScanMaxSizeMb
+        {
+            get { return GetValueInt("ManualImportScanMaxSizeMb", 0); }
+
+            set { SetValue("ManualImportScanMaxSizeMb", value); }
+        }
+
         public MovieMetadataType WhisparrMovieMetadataSource
         {
             get { return GetValueEnum(MovieSourceKey, MovieMetadataType.TMDB); }

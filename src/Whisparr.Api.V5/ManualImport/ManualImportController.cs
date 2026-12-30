@@ -1,9 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles.MovieImport.Manual;
+using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Qualities;
 using Whisparr.Api.V5.CustomFormats;
 using Whisparr.Api.V5.Movies;
@@ -16,10 +19,16 @@ namespace Whisparr.Api.V5.ManualImport
     public class ManualImportController : Controller
     {
         private readonly IManualImportService _manualImportService;
+        private readonly IManualImportOutcomeRepository _outcomeRepository;
+        private readonly IManageCommandQueue _commandQueueManager;
 
-        public ManualImportController(IManualImportService manualImportService)
+        public ManualImportController(IManualImportService manualImportService,
+                                      IManualImportOutcomeRepository outcomeRepository,
+                                      IManageCommandQueue commandQueueManager)
         {
             _manualImportService = manualImportService;
+            _outcomeRepository = outcomeRepository;
+            _commandQueueManager = commandQueueManager;
         }
 
         [HttpGet]
@@ -50,6 +59,71 @@ namespace Whisparr.Api.V5.ManualImport
             return _manualImportService.GetMediaFiles(folder, null, movieId, filterExistingFiles).ToResource().Select(AddQualityWeight).ToList();
         }
 
+        [HttpGet("scan")]
+        [Produces("application/json")]
+        public ManualImportScanResource ScanMediaFiles(string folder, string downloadId, [FromQuery] string[] downloadIds, int? movieId, bool filterExistingFiles = true, int pageSize = 0, int maxSizeMb = 0, string cursor = null)
+        {
+            var ids = (downloadIds ?? Enumerable.Empty<string>())
+                .Append(downloadId)
+                .Where(id => id.IsNotNullOrWhiteSpace())
+                .Distinct()
+                .ToList();
+
+            if (ids.Count > 1)
+            {
+                throw new BadRequestException("The paged manual import scan accepts a single download id.");
+            }
+
+            var result = _manualImportService.ScanMediaFiles(folder, ids.FirstOrDefault(), movieId, filterExistingFiles, pageSize, maxSizeMb, cursor);
+
+            return new ManualImportScanResource
+            {
+                Items = result.Items.ToResource().Select(AddQualityWeight).ToList(),
+                NextCursor = result.NextCursor,
+                HasMore = result.HasMore,
+                Truncated = result.Truncated,
+                ReturnedBytes = result.ReturnedBytes
+            };
+        }
+
+        [HttpGet("outcomes")]
+        [Produces("application/json")]
+        public ManualImportOutcomesResource GetOutcomes(int commandId)
+        {
+            CommandModel command;
+
+            try
+            {
+                command = _commandQueueManager.Get(commandId);
+            }
+            catch (ModelNotFoundException)
+            {
+                command = null;
+            }
+
+            var outcomes = _outcomeRepository.GetByCommandId(commandId);
+
+            return new ManualImportOutcomesResource
+            {
+                CommandId = commandId,
+                Status = command?.Status.ToString().ToLowerInvariant() ?? "unknown",
+                Total = command?.Body is ManualImportCommand manualImport ? manualImport.Files?.Count ?? outcomes.Count : outcomes.Count,
+                Processed = outcomes.Count,
+                Imported = outcomes.Count(o => o.Status == ManualImportOutcomeStatus.Imported),
+                Rejected = outcomes.Count(o => o.Status == ManualImportOutcomeStatus.Rejected),
+                Skipped = outcomes.Count(o => o.Status == ManualImportOutcomeStatus.Skipped),
+                Failed = outcomes.Count(o => o.Status == ManualImportOutcomeStatus.Failed),
+                Files = outcomes.OrderBy(o => o.Path, StringComparer.Ordinal).ToResource()
+            };
+        }
+
+        [HttpGet("targets")]
+        [Produces("application/json")]
+        public ManualImportTargetsResource GetTargets()
+        {
+            return _manualImportService.GetTargets().ToResource();
+        }
+
         [HttpPost]
         [Consumes("application/json")]
         public List<ManualImportReprocessResource> ReprocessItems([FromBody] List<ManualImportReprocessResource> items)
@@ -61,7 +135,10 @@ namespace Whisparr.Api.V5.ManualImport
 
             foreach (var item in items)
             {
-                var processedItem = _manualImportService.ReprocessItem(item.Path, item.DownloadId, item.MovieId, item.ReleaseGroup, item.Quality, item.Languages, item.IndexerFlags, item.FingerprintConflictMovieId);
+                var processedItem = _manualImportService.ReprocessItem(item.Path, item.DownloadId, item.MovieId, item.ReleaseGroup, item.Quality, item.Languages, item.IndexerFlags, item.FingerprintConflictMovieId, item.TargetRootFolder, item.TargetDisk);
+
+                item.TargetRootFolder = processedItem.TargetRootFolder;
+                item.TargetDisk = item.TargetDisk;
 
                 item.Movie = processedItem.Movie.ToResource(0);
                 item.FingerprintConflictMovieId = processedItem.FingerprintConflictMovieId;

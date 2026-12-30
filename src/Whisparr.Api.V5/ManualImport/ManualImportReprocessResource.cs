@@ -25,5 +25,7 @@ namespace Whisparr.Api.V5.ManualImport
         // Echoed back to the server so an edit keeps a fingerprint conflict raised for the same scene
         public int? FingerprintConflictMovieId { get; set; }
         public List<FingerprintCandidate> FingerprintCandidates { get; set; }
+        public string TargetRootFolder { get; set; }
+        public string TargetDisk { get; set; }
     }
 }

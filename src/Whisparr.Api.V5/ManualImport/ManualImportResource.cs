@@ -34,6 +34,8 @@ namespace Whisparr.Api.V5.ManualImport
         public List<FingerprintCandidate> FingerprintCandidates { get; set; }
         public List<int> PossibleMovieIds { get; set; }
         public int? FingerprintConflictMovieId { get; set; }
+        public string TargetRootFolder { get; set; }
+        public string TargetDisk { get; set; }
     }
 
     public static class ManualImportResourceMapper
@@ -70,7 +72,9 @@ namespace Whisparr.Api.V5.ManualImport
                 Rejections = model.Rejections.Select(r => r.ToResource()),
                 FingerprintCandidates = model.FingerprintCandidates,
                 PossibleMovieIds = model.PossibleMovies?.Select(m => m.Id).ToList() ?? new List<int>(),
-                FingerprintConflictMovieId = model.FingerprintConflictMovieId
+                FingerprintConflictMovieId = model.FingerprintConflictMovieId,
+                TargetRootFolder = model.TargetRootFolder,
+                TargetDisk = model.TargetDisk
             };
         }
 
@@ -105,6 +109,107 @@ namespace Whisparr.Api.V5.ManualImport
                 Type = rejection.Type,
                 ExpectedRuntime = rejection.ExpectedRuntime,
                 FoundRuntime = rejection.FoundRuntime
+            };
+        }
+    }
+
+    public class ManualImportOutcomeResource
+    {
+        public string Path { get; set; }
+        public string Status { get; set; }
+        public ImportRejectionReason? ReasonType { get; set; }
+        public RejectionType? Type { get; set; }
+        public string Reason { get; set; }
+        public double? ExpectedRuntime { get; set; }
+        public double? FoundRuntime { get; set; }
+        public int? MovieFileId { get; set; }
+    }
+
+    public class ManualImportOutcomesResource
+    {
+        public int CommandId { get; set; }
+        public string Status { get; set; }
+        public int Total { get; set; }
+        public int Processed { get; set; }
+        public int Imported { get; set; }
+        public int Rejected { get; set; }
+        public int Skipped { get; set; }
+        public int Failed { get; set; }
+        public List<ManualImportOutcomeResource> Files { get; set; } = new List<ManualImportOutcomeResource>();
+    }
+
+    public static class ManualImportOutcomeResourceMapper
+    {
+        public static ManualImportOutcomeResource ToResource(this ManualImportOutcome model)
+        {
+            return new ManualImportOutcomeResource
+            {
+                Path = model.Path,
+                Status = model.Status.ToString().ToLowerInvariant(),
+                ReasonType = model.ReasonType,
+                Type = model.RejectionType,
+                Reason = model.Reason,
+                ExpectedRuntime = model.ExpectedRuntime,
+                FoundRuntime = model.FoundRuntime,
+                MovieFileId = model.MovieFileId
+            };
+        }
+
+        public static List<ManualImportOutcomeResource> ToResource(this IEnumerable<ManualImportOutcome> models)
+        {
+            return models.Select(ToResource).ToList();
+        }
+    }
+
+    public class ManualImportScanResource
+    {
+        public List<ManualImportResource> Items { get; set; } = new List<ManualImportResource>();
+        public string NextCursor { get; set; }
+        public bool HasMore { get; set; }
+        public bool Truncated { get; set; }
+        public long ReturnedBytes { get; set; }
+    }
+
+    public class ManualImportTargetRootResource
+    {
+        public string Path { get; set; }
+        public string Disk { get; set; }
+        public string Label { get; set; }
+        public long? FreeSpace { get; set; }
+    }
+
+    public class ManualImportTargetDiskResource
+    {
+        public string Mount { get; set; }
+        public string Label { get; set; }
+        public long? FreeSpace { get; set; }
+    }
+
+    public class ManualImportTargetsResource
+    {
+        public List<ManualImportTargetRootResource> RootFolders { get; set; } = new List<ManualImportTargetRootResource>();
+        public List<ManualImportTargetDiskResource> Disks { get; set; } = new List<ManualImportTargetDiskResource>();
+    }
+
+    public static class ManualImportTargetsResourceMapper
+    {
+        public static ManualImportTargetsResource ToResource(this ManualImportTargets model)
+        {
+            return new ManualImportTargetsResource
+            {
+                RootFolders = model.RootFolders.Select(r => new ManualImportTargetRootResource
+                {
+                    Path = r.Path,
+                    Disk = r.Disk,
+                    Label = r.Label,
+                    FreeSpace = r.FreeSpace
+                }).ToList(),
+                Disks = model.Disks.Select(d => new ManualImportTargetDiskResource
+                {
+                    Mount = d.Mount,
+                    Label = d.Label,
+                    FreeSpace = d.FreeSpace
+                }).ToList()
             };
         }
     }
