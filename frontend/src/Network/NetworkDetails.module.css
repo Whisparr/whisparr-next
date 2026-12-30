@@ -16,12 +16,6 @@
   margin: 0;
 }
 
-.tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
 .empty {
   padding: 16px 0;
 }

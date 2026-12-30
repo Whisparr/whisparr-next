@@ -46,7 +46,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> FindByTitleCandidates(List<string> titles, out List<string> otherTitles);
         Movie FindScene(ParsedMovieInfo parsedMovieInfo, bool interactiveSearch = false, SearchCriteriaBase searchCriteria = null);
         List<Movie> GetByStudioForeignId(string studioForeignId);
-        (List<Movie> Movies, int TotalCount) GetPagedByNetwork(string network, ItemType itemType, int page, int pageSize);
+        List<Movie> GetByNetwork(string network);
         Movie FindFuzzyMovieByYear(string title, int year);
         Movie FindFuzzyMovieByTitle(string title, Movie candidate);
         List<Movie> FindMoviesByTitleSuffix(string title);
@@ -447,19 +447,9 @@ namespace NzbDrone.Core.Movies
             return _movieRepository.GetByStudioForeignId(studioForeignId);
         }
 
-        public (List<Movie> Movies, int TotalCount) GetPagedByNetwork(string network, ItemType itemType, int page, int pageSize)
+        public List<Movie> GetByNetwork(string network)
         {
-            var skip = Math.Max(0, (page - 1) * pageSize);
-            var ids = _movieRepository.GetIdsByNetwork(network, itemType, skip, pageSize);
-
-            var movies = new List<Movie>();
-            if (ids.Count > 0)
-            {
-                var byId = GetMovies(ids).ToDictionary(m => m.Id);
-                movies = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
-            }
-
-            return (movies, _movieRepository.GetCountByNetwork(network, itemType));
+            return _movieRepository.GetByNetwork(network);
         }
 
         /// <summary> Get a list of all movies with the performer foreign ID in the repository. </summary>

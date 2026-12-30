@@ -80,7 +80,7 @@ export function sortStudioScenes(
 }
 
 export function useStudioDetailsYearActions(
-  studioId: number,
+  studioId: number | undefined,
   year: number,
   items: Movie[]
 ): StudioDetailsYearActions {
@@ -97,6 +97,10 @@ export function useStudioDetailsYearActions(
   }, [items, monitorMovies, unmonitorMovies]);
 
   const onSearchPress = useCallback(() => {
+    if (!studioId) {
+      return;
+    }
+
     executeCommand({
       name: commandNames.STUDIO_SEARCH,
       studioIds: [studioId],

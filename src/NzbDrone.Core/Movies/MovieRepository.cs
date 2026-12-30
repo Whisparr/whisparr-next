@@ -30,8 +30,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> FindByTmdbId(List<int> tmdbids);
         List<Movie> FindByStudioAndDate(string studioForeignId, string date);
         List<Movie> GetByStudioForeignId(string studioForeignId);
-        List<int> GetIdsByNetwork(string network, ItemType itemType, int skip, int take);
-        int GetCountByNetwork(string network, ItemType itemType);
+        List<Movie> GetByNetwork(string network);
         bool StudioHasSceneReleasedOn(string studioForeignId, DateTime day);
         List<Movie> FindByYear(ItemType itemType, int year);
         List<Movie> GetByPerformerForeignId(string performerForeignId);
@@ -82,7 +81,7 @@ namespace NzbDrone.Core.Movies
             "FROM \"Movies\" " +
             "INNER JOIN \"MovieMetadata\" ON \"Movies\".\"MovieMetadataId\" = \"MovieMetadata\".\"Id\" " +
             "INNER JOIN \"Studios\" ON \"MovieMetadata\".\"StudioForeignId\" = \"Studios\".\"ForeignId\" " +
-            "WHERE \"Studios\".\"Network\" = @Network AND \"MovieMetadata\".\"ItemType\" = @ItemType";
+            "WHERE \"Studios\".\"Network\" = @Network";
 
         // MovieFiles.MediaInfo holds the full ffprobe dump (~7KB a row) that no paged consumer
         // renders, so the file columns are listed explicitly instead of "MovieFiles".*. Built
@@ -245,26 +244,25 @@ namespace NzbDrone.Core.Movies
             return PagedQuery(builder).AsList();
         }
 
-        public List<int> GetIdsByNetwork(string network, ItemType itemType, int skip, int take)
+        public List<Movie> GetByNetwork(string network)
         {
+            List<int> ids;
             using (var conn = _database.OpenConnection())
             {
-                return conn.Query<int>(
+                ids = conn.Query<int>(
                     "SELECT \"Movies\".\"Id\" " + NetworkWorksFromClause +
-                    " ORDER BY \"MovieMetadata\".\"ReleaseDateUtc\" DESC, \"Movies\".\"Id\" DESC" +
-                    " LIMIT @Take OFFSET @Skip",
-                    new { Network = network, ItemType = itemType, Take = take, Skip = skip }).ToList();
+                    " ORDER BY \"MovieMetadata\".\"ReleaseDateUtc\" DESC, \"Movies\".\"Id\" DESC",
+                    new { Network = network }).ToList();
             }
-        }
 
-        public int GetCountByNetwork(string network, ItemType itemType)
-        {
-            using (var conn = _database.OpenConnection())
+            if (ids.Count == 0)
             {
-                return conn.QuerySingle<int>(
-                    "SELECT COUNT(*) " + NetworkWorksFromClause,
-                    new { Network = network, ItemType = itemType });
+                return new List<Movie>();
             }
+
+            var byId = Get(ids).ToDictionary(m => m.Id);
+
+            return ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
         }
 
         // ReleaseDateUtc holds midnight UTC of the release day. The bounds are UTC so the parameter converter doesn't shift them.

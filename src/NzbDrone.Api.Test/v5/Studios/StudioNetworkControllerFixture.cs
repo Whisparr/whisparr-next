@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using FluentAssertions;
+using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.MediaCover;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.AlternativeTitles;
 using NzbDrone.Core.Movies.Studios;
+using NzbDrone.Core.MovieStats;
 using NzbDrone.Test.Common;
 using Whisparr.Api.V5.Studios;
 
@@ -34,7 +36,7 @@ namespace NzbDrone.Api.Test.v5.Studios
         }
 
         [Test]
-        public void should_return_paged_works_for_network()
+        public void should_return_works_for_network()
         {
             var work = new Movie
             {
@@ -49,15 +51,16 @@ namespace NzbDrone.Api.Test.v5.Studios
             };
 
             Mocker.GetMock<IMovieService>()
-                  .Setup(s => s.GetPagedByNetwork("Adult Time Originals", ItemType.Scene, 2, 10))
-                  .Returns((new List<Movie> { work }, 25));
+                  .Setup(s => s.GetByNetwork("Adult Time Originals"))
+                  .Returns(new List<Movie> { work });
 
-            var result = Subject.GetNetworkWorks("Adult Time Originals", ItemType.Scene, 2, 10);
+            Mocker.GetMock<IMovieStatisticsService>()
+                  .Setup(s => s.MovieStatistics(It.IsAny<List<int>>()))
+                  .Returns(new List<MovieStatistics>());
 
-            result.Page.Should().Be(2);
-            result.PageSize.Should().Be(10);
-            result.TotalRecords.Should().Be(25);
-            result.Records.Should().ContainSingle(r => r.Id == 7 && r.Title == "Example Scene");
+            var result = Subject.GetNetworkWorks("Adult Time Originals");
+
+            result.Should().ContainSingle(r => r.Id == 7 && r.Title == "Example Scene");
         }
     }
 }

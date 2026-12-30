@@ -58,7 +58,6 @@ namespace Whisparr.Api.V5.Studios
         private readonly IMovieStatisticsService _movieStatisticsService;
         private readonly IImportListExclusionService _exclusionService;
         private readonly ICached<StudioResource> _studioResourceCache;
-        private readonly IConfigService _configService;
         private readonly bool _useCache;
         private readonly Logger _logger;
 
@@ -84,7 +83,6 @@ namespace Whisparr.Api.V5.Studios
             _moviesService = moviesService;
             _movieStatisticsService = movieStatisticsService;
             _exclusionService = exclusionService;
-            _configService = configService;
             _useCache = configService.WhisparrCacheStudioAPI;
             _studioResourceCache = cacheManager.GetCache<StudioResource>(typeof(StudioResource), "studioResources");
             _logger = logger;
@@ -172,30 +170,7 @@ namespace Whisparr.Api.V5.Studios
                 return NotFound();
             }
 
-            var movies = _moviesService.GetByStudioForeignId(studioForeignId);
-            var movieResources = movies
-                .Select(m => MovieResourceMapper.ToResource(m, 0))
-                .Where(r => r != null)
-                .ToList();
-
-            var movieIds = movieResources.Select(r => r.Id).ToList();
-            var movieStats = _movieStatisticsService.MovieStatistics(movieIds);
-            foreach (var resource in movieResources)
-            {
-                var stats = movieStats.FirstOrDefault(s => s.MovieId == resource.Id);
-                if (stats != null)
-                {
-                    resource.SizeOnDisk = stats.SizeOnDisk;
-                    resource.HasFile = stats.SizeOnDisk > 0;
-                }
-            }
-
-            foreach (var movieResource in movieResources)
-            {
-                _coverMapper.ConvertToLocalUrls(movieResource.Id, movieResource.Images, movieResource.Added);
-            }
-
-            return movieResources;
+            return MapWorks(_moviesService.GetByStudioForeignId(studioForeignId));
         }
 
         /// <summary>Retrieves a list of studios by their external foreign IDs (e.g., from StashDb)</summary>
@@ -247,35 +222,44 @@ namespace Whisparr.Api.V5.Studios
             return _studioService.GetNetworks().Select(StudioNetworkResource.ToResource).ToList();
         }
 
-        /// <summary>Retrieves paged scenes or movies for all studios in a network</summary>
+        /// <summary>Retrieves all scenes and movies for all studios in a network</summary>
         [HttpGet("network/works")]
         [Produces("application/json")]
-        public PagingResource<MovieResource> GetNetworkWorks([FromQuery] string network, [FromQuery] ItemType itemType = ItemType.Scene, [FromQuery] int page = 1, [FromQuery] int pageSize = 25)
+        public List<MovieResource> GetNetworkWorks([FromQuery] string network)
         {
             if (string.IsNullOrWhiteSpace(network))
             {
                 throw new BadRequestException("network must be provided");
             }
 
-            var safePage = Math.Max(1, page);
-            var safePageSize = Math.Clamp(pageSize, 1, 100);
+            return MapWorks(_moviesService.GetByNetwork(network));
+        }
 
-            var (movies, totalCount) = _moviesService.GetPagedByNetwork(network, itemType, safePage, safePageSize);
-            var availDelay = _configService.AvailabilityDelay;
-            var resources = movies.Select(m => m.ToResource(availDelay)).ToList();
+        private List<MovieResource> MapWorks(List<Movie> movies)
+        {
+            var movieResources = movies
+                .Select(m => MovieResourceMapper.ToResource(m, 0))
+                .Where(r => r != null)
+                .ToList();
 
-            foreach (var resource in resources)
+            var movieIds = movieResources.Select(r => r.Id).ToList();
+            var movieStats = _movieStatisticsService.MovieStatistics(movieIds);
+            foreach (var resource in movieResources)
             {
-                _coverMapper.ConvertToLocalUrls(resource.Id, resource.Images, resource.Added);
+                var stats = movieStats.FirstOrDefault(s => s.MovieId == resource.Id);
+                if (stats != null)
+                {
+                    resource.SizeOnDisk = stats.SizeOnDisk;
+                    resource.HasFile = stats.SizeOnDisk > 0;
+                }
             }
 
-            return new PagingResource<MovieResource>
+            foreach (var movieResource in movieResources)
             {
-                Page = safePage,
-                PageSize = safePageSize,
-                TotalRecords = totalCount,
-                Records = resources
-            };
+                _coverMapper.ConvertToLocalUrls(movieResource.Id, movieResource.Images, movieResource.Added);
+            }
+
+            return movieResources;
         }
 
         [HttpGet]
