@@ -582,7 +582,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                     o.CommandId == 99 &&
                     o.Status == ManualImportOutcomeStatus.Failed &&
                     o.ReasonType == ImportRejectionReason.InvalidFilePath &&
-                    o.Reason.Contains("File does not exist");
+                    o.Reason.Contains("File does not exist", StringComparison.Ordinal);
 
                 Mocker.GetMock<IManualImportOutcomeRepository>()
                       .Verify(s => s.Save(It.Is<ManualImportOutcome>(o => matches(o))), Times.Once());

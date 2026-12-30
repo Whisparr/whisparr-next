@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Net;
 using FluentAssertions;
 using Moq;
@@ -10,12 +9,9 @@ using NzbDrone.Common.Disk;
 using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Languages;
-using NzbDrone.Core.MediaFiles.Fingerprints;
 using NzbDrone.Core.MediaFiles.MovieImport;
 using NzbDrone.Core.MediaFiles.MovieImport.Manual;
 using NzbDrone.Core.Messaging.Commands;
-using NzbDrone.Core.MetadataSource;
-using NzbDrone.Core.MetadataSource.SkyHook.Fingerprints;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
@@ -31,12 +27,16 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         private string _stagedPath;
         private string _rootPath;
         private string _createdStagingDir;
+        private Movie _resolvedMovie;
 
         [SetUp]
         public void SetUp()
         {
             _stagedPath = @"C:\Staging\Studio.Scene.2026.1080p.mp4".AsOsAgnostic();
             _rootPath = @"C:\Media".AsOsAgnostic();
+            _resolvedMovie = CreateLibraryMovie(11, "uuid-1");
+            _resolvedMovie.QualityProfileId = 3;
+            _resolvedMovie.Monitored = true;
 
             Mocker.GetMock<IDiskProvider>()
                   .Setup(s => s.FileExists(It.IsAny<string>(), It.IsAny<StringComparison>()))
@@ -56,6 +56,12 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             Mocker.GetMock<IQualityProfileService>()
                   .Setup(s => s.Exists(It.IsAny<int>()))
                   .Returns(true);
+            Mocker.GetMock<IAddAndImportSceneResolver>()
+                  .Setup(s => s.Resolve(It.IsAny<AddAndImportRequest>(), It.IsAny<string>()))
+                  .Returns(_resolvedMovie);
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.UpdateMovie(It.IsAny<Movie>()))
+                  .Returns<Movie>(m => m);
             Mocker.GetMock<IManualImportService>()
                   .Setup(s => s.ResolveTargetRootFolder(It.IsAny<string>(), It.IsAny<string>()))
                   .Returns((null, null));
@@ -92,15 +98,20 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         {
             var lookup = CreateLookupMovie("uuid-1");
             var added = CreateLibraryMovie(11, "uuid-1");
+            var expectedStagingRoot = Path.Combine(_rootPath, StagedImportPaths.StagingFolderName);
             var stagedBeforeAdd = false;
             var command = (ManualImportCommand)null;
 
-            Mocker.GetMock<ISearchForNewMovie>()
-                  .Setup(s => s.SearchForNewEntity("tpdb:uuid-1", null))
-                  .Returns(new List<object> { lookup });
+            Mocker.GetMock<IAddAndImportSceneResolver>()
+                  .Setup(s => s.Resolve(It.IsAny<AddAndImportRequest>(), It.Is<string>(p => p.StartsWith(expectedStagingRoot, StringComparison.Ordinal))))
+                  .Returns(() =>
+                  {
+                      stagedBeforeAdd.Should().BeTrue();
+                      return lookup;
+                  });
             Mocker.GetMock<IDiskTransferService>()
                   .Setup(s => s.TransferFile(_stagedPath, It.IsAny<string>(), TransferMode.HardLinkOrCopy, false))
-                  .Callback<string, string, TransferMode, bool>((_, target, _, _) => stagedBeforeAdd = target.StartsWith(Path.Combine(_rootPath, StagedImportPaths.StagingFolderName)));
+                  .Callback<string, string, TransferMode, bool>((_, target, _, _) => stagedBeforeAdd = target.StartsWith(expectedStagingRoot, StringComparison.Ordinal));
             Mocker.GetMock<IAddMovieService>()
                   .Setup(s => s.AddMovies(It.IsAny<List<Movie>>(), false, true))
                   .Callback(() => stagedBeforeAdd.Should().BeTrue())
@@ -121,7 +132,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
 
             result.Movie.Id.Should().Be(11);
             result.CommandId.Should().Be(42);
-            result.StagedPath.Should().StartWith(Path.Combine(_rootPath, StagedImportPaths.StagingFolderName));
+            result.StagedPath.Should().StartWith(expectedStagingRoot);
 
             Mocker.GetMock<IDiskTransferService>()
                   .Verify(s => s.TransferFile(_stagedPath, It.IsAny<string>(), TransferMode.HardLinkOrCopy, false), Times.Once());
@@ -149,6 +160,28 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         }
 
         [Test]
+        public void should_add_new_movie_when_resolver_returns_a_new_lookup()
+        {
+            var lookup = CreateLookupMovie("uuid-new");
+            var added = CreateLibraryMovie(12, "uuid-new");
+
+            Mocker.GetMock<IAddAndImportSceneResolver>()
+                  .Setup(s => s.Resolve(It.IsAny<AddAndImportRequest>(), It.IsAny<string>()))
+                  .Returns(lookup);
+            Mocker.GetMock<IAddMovieService>()
+                  .Setup(s => s.AddMovies(It.IsAny<List<Movie>>(), false, true))
+                  .Returns(new List<Movie> { added });
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.GetMovie(12))
+                  .Returns(added);
+
+            var result = Subject.AddAndImport(new AddAndImportRequest { Path = _stagedPath, LookupTerm = "tpdb:uuid-new" });
+
+            result.Movie.Id.Should().Be(12);
+            Mocker.GetMock<IAddMovieService>().Verify(s => s.AddMovies(It.IsAny<List<Movie>>(), false, true), Times.Once());
+        }
+
+        [Test]
         public void should_reuse_existing_movie_and_enforce_profile_and_monitored()
         {
             var existing = CreateLibraryMovie(7, "uuid-7");
@@ -156,6 +189,9 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             existing.Monitored = false;
             existing.Visibility = MovieVisibility.Hidden;
 
+            Mocker.GetMock<IAddAndImportSceneResolver>()
+                  .Setup(s => s.Resolve(It.IsAny<AddAndImportRequest>(), It.IsAny<string>()))
+                  .Returns(existing);
             Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(7)).Returns(existing);
             Mocker.GetMock<IMovieService>()
                   .Setup(s => s.UpdateMovie(It.IsAny<Movie>()))
@@ -178,97 +214,14 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             existing.QualityProfileId = 3;
             existing.Monitored = true;
 
+            Mocker.GetMock<IAddAndImportSceneResolver>()
+                  .Setup(s => s.Resolve(It.IsAny<AddAndImportRequest>(), It.IsAny<string>()))
+                  .Returns(existing);
             Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(7)).Returns(existing);
 
             Subject.AddAndImport(new AddAndImportRequest { Path = _stagedPath, MovieId = 7 });
 
             Mocker.GetMock<IMovieService>().Verify(s => s.UpdateMovie(It.IsAny<Movie>()), Times.Never());
-        }
-
-        [Test]
-        public void should_not_add_movie_when_lookup_finds_an_existing_library_item()
-        {
-            var existing = CreateLibraryMovie(9, "uuid-9");
-            existing.QualityProfileId = 3;
-            existing.Monitored = true;
-
-            Mocker.GetMock<ISearchForNewMovie>()
-                  .Setup(s => s.SearchForNewEntity("stash:uuid-9", null))
-                  .Returns(new List<object> { CreateLookupMovie("uuid-9") });
-            Mocker.GetMock<IMovieService>()
-                  .Setup(s => s.FindByForeignId("uuid-9"))
-                  .Returns(existing);
-
-            var result = Subject.AddAndImport(new AddAndImportRequest { Path = _stagedPath, LookupTerm = "stash:uuid-9" });
-
-            result.Movie.Id.Should().Be(9);
-            Mocker.GetMock<IAddMovieService>().Verify(s => s.AddMovies(It.IsAny<List<Movie>>(), It.IsAny<bool>(), It.IsAny<bool>()), Times.Never());
-            Mocker.GetMock<IManageCommandQueue>().Verify(s => s.Push(It.IsAny<ManualImportCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Once());
-        }
-
-        [Test]
-        public void should_resolve_from_fingerprint_evidence()
-        {
-            var existing = CreateLibraryMovie(7, "uuid-7");
-            existing.QualityProfileId = 3;
-            existing.Monitored = true;
-
-            Mocker.GetMock<IFingerprintLookupClient>()
-                  .Setup(s => s.Lookup(It.IsAny<IReadOnlyCollection<FileFingerprint>>(), false))
-                  .Returns((IReadOnlyCollection<FileFingerprint> files, bool localOnly) =>
-                  {
-                      var key = files.First().Key;
-
-                      return new Dictionary<string, FingerprintLookupResult>
-                      {
-                          { key, new FingerprintLookupResult { Key = key, Status = FingerprintLookupStatus.Matched, Candidates = new List<FingerprintCandidateResult> { new() { SceneId = "uuid-7" } } } }
-                      };
-                  });
-            Mocker.GetMock<IFileMatchEvaluator>()
-                  .Setup(s => s.BuildCandidates(It.IsAny<FingerprintLookupResult>(), false))
-                  .Returns(new List<FingerprintCandidate> { new() { MovieId = 7, SceneId = "uuid-7" } });
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(7)).Returns(existing);
-
-            var result = Subject.AddAndImport(new AddAndImportRequest { Path = _stagedPath, Oshash = "oshash-1" });
-
-            result.Movie.Id.Should().Be(7);
-            Mocker.GetMock<ISearchForNewMovie>().Verify(s => s.SearchForNewEntity(It.IsAny<string>(), It.IsAny<ItemType?>()), Times.Never());
-            Mocker.GetMock<IManageCommandQueue>().Verify(s => s.Push(It.IsAny<ManualImportCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Once());
-        }
-
-        [Test]
-        public void should_disambiguate_with_a_single_possible_movie_id()
-        {
-            var existing = CreateLibraryMovie(7, "uuid-7");
-            existing.QualityProfileId = 3;
-            existing.Monitored = true;
-
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(7)).Returns(existing);
-
-            var result = Subject.AddAndImport(new AddAndImportRequest
-            {
-                Path = _stagedPath,
-                PossibleMovieIds = new List<int> { 7 }
-            });
-
-            result.Movie.Id.Should().Be(7);
-        }
-
-        [Test]
-        public void should_throw_ambiguous_match_with_candidate_ids()
-        {
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(7)).Returns(CreateLibraryMovie(7, "uuid-7"));
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(9)).Returns(CreateLibraryMovie(9, "uuid-9"));
-
-            var exception = Assert.Throws<AmbiguousSceneMatchException>(() => Subject.AddAndImport(new AddAndImportRequest
-            {
-                Path = _stagedPath,
-                PossibleMovieIds = new List<int> { 7, 9 }
-            }));
-
-            exception.CandidateMovieIds.Should().Equal(7, 9);
-            Mocker.GetMock<IManageCommandQueue>().Verify(s => s.Push(It.IsAny<ManualImportCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Never());
-            Mocker.GetMock<IDiskProvider>().Verify(s => s.DeleteFolder(_createdStagingDir, true), Times.Once());
         }
 
         [Test]
@@ -305,13 +258,29 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         }
 
         [Test]
+        public void should_clean_up_staging_when_resolution_is_ambiguous()
+        {
+            Mocker.GetMock<IAddAndImportSceneResolver>()
+                  .Setup(s => s.Resolve(It.IsAny<AddAndImportRequest>(), It.IsAny<string>()))
+                  .Throws(new AmbiguousSceneMatchException("Multiple scenes match", new List<int> { 7, 9 }));
+
+            var exception = Assert.Throws<AmbiguousSceneMatchException>(() => Subject.AddAndImport(new AddAndImportRequest
+            {
+                Path = _stagedPath,
+                PossibleMovieIds = new List<int> { 7, 9 }
+            }));
+
+            exception.CandidateMovieIds.Should().Equal(7, 9);
+            Mocker.GetMock<IManageCommandQueue>().Verify(s => s.Push(It.IsAny<ManualImportCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Never());
+            Mocker.GetMock<IDiskProvider>().Verify(s => s.DeleteFolder(_createdStagingDir, true), Times.Once());
+        }
+
+        [Test]
         public void should_clean_up_staging_when_add_fails()
         {
-            var lookup = CreateLookupMovie("uuid-1");
-
-            Mocker.GetMock<ISearchForNewMovie>()
-                  .Setup(s => s.SearchForNewEntity("tpdb:uuid-1", null))
-                  .Returns(new List<object> { lookup });
+            Mocker.GetMock<IAddAndImportSceneResolver>()
+                  .Setup(s => s.Resolve(It.IsAny<AddAndImportRequest>(), It.IsAny<string>()))
+                  .Returns(CreateLookupMovie("uuid-new"));
             Mocker.GetMock<IAddMovieService>()
                   .Setup(s => s.AddMovies(It.IsAny<List<Movie>>(), It.IsAny<bool>(), It.IsAny<bool>()))
                   .Throws(new InvalidOperationException("metadata unavailable"));
@@ -329,12 +298,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         [Test]
         public void should_forward_reprocess_rejections_onto_the_command_file()
         {
-            var existing = CreateLibraryMovie(7, "uuid-7");
-            existing.QualityProfileId = 3;
-            existing.Monitored = true;
             var rejection = new ImportRejection(ImportRejectionReason.NotQualityUpgrade, "below cutoff", RejectionType.Permanent);
 
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(7)).Returns(existing);
             Mocker.GetMock<IManualImportService>()
                   .Setup(s => s.ReprocessItem(
                       It.IsAny<string>(),
@@ -350,24 +315,13 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                   .Returns(new ManualImportItem
                   {
                       Path = "/staged/scene.mp4",
-                      Movie = existing,
+                      Movie = _resolvedMovie,
                       Rejections = new List<ImportRejection> { rejection }
                   });
 
-            var result = Subject.AddAndImport(new AddAndImportRequest { Path = _stagedPath, MovieId = 7 });
+            var result = Subject.AddAndImport(new AddAndImportRequest { Path = _stagedPath, MovieId = 11 });
 
             result.Rejections.Should().ContainSingle().Which.Should().BeSameAs(rejection);
-        }
-
-        [Test]
-        public void should_only_clean_staging_directories_owned_by_the_flow()
-        {
-            var root = Path.Combine(_rootPath, StagedImportPaths.StagingFolderName, "11111111111111111111111111111111");
-
-            StagedImportPaths.GetStagingRoot(Path.Combine(root, "scene.mp4")).Should().Be(root);
-            StagedImportPaths.GetStagingRoot(Path.Combine(_rootPath, "scene.mp4")).Should().BeNull();
-            StagedImportPaths.GetStagingRoot(Path.Combine(_rootPath, StagedImportPaths.StagingFolderName, "not-a-guid", "scene.mp4")).Should().BeNull();
-            StagedImportPaths.GetStagingRoot(null).Should().BeNull();
         }
 
         private static Movie CreateLookupMovie(string foreignId)

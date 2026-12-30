@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using NLog;
 using NzbDrone.Common.Disk;
@@ -18,6 +19,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             _logger = logger;
         }
 
+        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Cleanup must not fail command completion")]
         public void HandleAsync(CommandExecutedEvent message)
         {
             if (message?.Command?.Body is not ManualImportCommand command)
@@ -41,7 +43,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 }
                 catch (Exception ex)
                 {
-                    _logger.Debug(ex, "Unable to clean up staged import folder {0}", stagingRoot);
+                    _logger.Debug(ex, "Unable to clean up staged import folder {0}", stagingRoot.ForLog());
                 }
             }
         }

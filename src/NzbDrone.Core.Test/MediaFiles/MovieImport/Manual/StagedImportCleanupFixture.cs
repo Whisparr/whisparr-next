@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
@@ -65,6 +66,17 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             Subject.HandleAsync(new CommandExecutedEvent(command));
 
             Mocker.GetMock<IDiskProvider>().Verify(s => s.DeleteFolder(It.IsAny<string>(), true), Times.Never());
+        }
+
+        [Test]
+        public void should_only_recognize_staging_directories_owned_by_the_flow()
+        {
+            var root = Path.Combine(_rootPath, StagedImportPaths.StagingFolderName, "11111111111111111111111111111111");
+
+            StagedImportPaths.GetStagingRoot(Path.Combine(root, "scene.mp4")).Should().Be(root);
+            StagedImportPaths.GetStagingRoot(Path.Combine(_rootPath, "scene.mp4")).Should().BeNull();
+            StagedImportPaths.GetStagingRoot(Path.Combine(_rootPath, StagedImportPaths.StagingFolderName, "not-a-guid", "scene.mp4")).Should().BeNull();
+            StagedImportPaths.GetStagingRoot(null).Should().BeNull();
         }
 
         [Test]

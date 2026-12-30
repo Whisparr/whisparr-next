@@ -550,6 +550,51 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return item;
         }
 
+        public (string RootFolder, string Error) ResolveTargetRootFolder(string targetRootFolder, string targetDisk)
+        {
+            if (targetRootFolder.IsNullOrWhiteSpace() && targetDisk.IsNullOrWhiteSpace())
+            {
+                return (null, null);
+            }
+
+            var roots = _rootFolderService.All();
+
+            if (targetRootFolder.IsNotNullOrWhiteSpace())
+            {
+                var root = roots.FirstOrDefault(r => r.Path.PathEquals(targetRootFolder));
+
+                if (root == null)
+                {
+                    return (null, _localizationService.GetLocalizedString("ManualImportInvalidTargetRoot",
+                        new Dictionary<string, object> { { "rootFolder", targetRootFolder } }));
+                }
+
+                if (targetDisk.IsNotNullOrWhiteSpace() && !DiskMatchesTarget(root.Path, targetDisk))
+                {
+                    return (null, _localizationService.GetLocalizedString("ManualImportTargetRootWrongDisk",
+                        new Dictionary<string, object> { { "rootFolder", targetRootFolder }, { "disk", targetDisk } }));
+                }
+
+                return (root.Path, null);
+            }
+
+            var matches = roots.Where(r => DiskMatchesTarget(r.Path, targetDisk)).ToList();
+
+            if (matches.Count == 1)
+            {
+                return (matches[0].Path, null);
+            }
+
+            if (matches.Count == 0)
+            {
+                return (null, _localizationService.GetLocalizedString("ManualImportTargetDiskNotFound",
+                    new Dictionary<string, object> { { "disk", targetDisk } }));
+            }
+
+            return (null, _localizationService.GetLocalizedString("ManualImportTargetDiskAmbiguous",
+                new Dictionary<string, object> { { "disk", targetDisk } }));
+        }
+
         // Re-checks the file against the local index; the rejection comes back only while the hash still contradicts the scene.
         private ImportDecision KeepFingerprintConflict(ImportDecision decision, LocalMovie localMovie)
         {
@@ -909,51 +954,6 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             item.CustomFormats = _formatCalculator.ParseCustomFormat(movieFile, movie);
 
             return item;
-        }
-
-        public (string RootFolder, string Error) ResolveTargetRootFolder(string targetRootFolder, string targetDisk)
-        {
-            if (targetRootFolder.IsNullOrWhiteSpace() && targetDisk.IsNullOrWhiteSpace())
-            {
-                return (null, null);
-            }
-
-            var roots = _rootFolderService.All();
-
-            if (targetRootFolder.IsNotNullOrWhiteSpace())
-            {
-                var root = roots.FirstOrDefault(r => r.Path.PathEquals(targetRootFolder));
-
-                if (root == null)
-                {
-                    return (null, _localizationService.GetLocalizedString("ManualImportInvalidTargetRoot",
-                        new Dictionary<string, object> { { "rootFolder", targetRootFolder } }));
-                }
-
-                if (targetDisk.IsNotNullOrWhiteSpace() && !DiskMatchesTarget(root.Path, targetDisk))
-                {
-                    return (null, _localizationService.GetLocalizedString("ManualImportTargetRootWrongDisk",
-                        new Dictionary<string, object> { { "rootFolder", targetRootFolder }, { "disk", targetDisk } }));
-                }
-
-                return (root.Path, null);
-            }
-
-            var matches = roots.Where(r => DiskMatchesTarget(r.Path, targetDisk)).ToList();
-
-            if (matches.Count == 1)
-            {
-                return (matches[0].Path, null);
-            }
-
-            if (matches.Count == 0)
-            {
-                return (null, _localizationService.GetLocalizedString("ManualImportTargetDiskNotFound",
-                    new Dictionary<string, object> { { "disk", targetDisk } }));
-            }
-
-            return (null, _localizationService.GetLocalizedString("ManualImportTargetDiskAmbiguous",
-                new Dictionary<string, object> { { "disk", targetDisk } }));
         }
 
         private bool DiskMatchesTarget(string rootPath, string targetDisk)
