@@ -244,7 +244,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
         private ManualImportScanResult ScanSingleFile(string path, string downloadId, ManualImportScanCursor cursor, ManualImportScanResult result)
         {
-            if (!_diskProvider.FileExists(path) ||
+            if (!_diskProvider.FileExists(path, DiskProviderBase.PathStringComparison) ||
                 (cursor != null && string.Compare(cursor.LastPath, path, StringComparison.Ordinal) >= 0))
             {
                 return result;
@@ -600,7 +600,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             string rootFolder, string baseFolder, string downloadId, int? movieId)
         {
             DownloadClientItem downloadClientItem = null;
-            Movie movie = null;
+            Movie movie;
             List<Movie> possibleMovies = null;
             var folderName = GetFolderName(baseFolder);
 
@@ -639,7 +639,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 {
                     var movie = _parsingService.GetMovie(folderName);
 
-                    if (movie != null && movie.Title.CleanStudioTitle().Equals(folderName.CleanStudioTitle()) &&
+                    if (movie != null &&
+                        string.Equals(movie.Title.CleanStudioTitle(), folderName.CleanStudioTitle(), StringComparison.Ordinal) &&
                         _studioService.FindAllByTitle(movie.Title).Any())
                     {
                         // The folder was a studio, not a movie
@@ -1238,7 +1239,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     {
                         foreach (var item in items)
                         {
-                            var importResult = Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, true, item.Tracked.DownloadItem).First();
+                            var importResult = Import(new List<ImportDecision> { new ImportDecision(item.LocalMovie) }, true, item.Tracked.DownloadItem)[0];
 
                             importedTrackedDownload.Add(new ManuallyImportedFile
                             {
