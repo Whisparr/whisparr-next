@@ -107,6 +107,7 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[tracker.org] Blacked - Audrey Reid - Some Title (July 22, 2025)", "Blacked")]
         [TestCase("[www.tracker.org] - Blacked - Audrey Reid - Some Title (July 22, 2025)", "Blacked")]
         [TestCase("www.tracker.org - Blacked - Audrey Reid - Some Title (July 22, 2025)", "Blacked")]
+        [TestCase("[Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, Big Tits, All Sex, 1080p]", "Shoplyfter")]
         public void should_correctly_parse_studio_names(string title, string result)
         {
             Parser.Parser.ParseMovieTitle(title).StudioTitle.Should().Be(result);
@@ -218,6 +219,7 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("[Vixen] Matthew Meie, Erica Mori & Era Queen - Bratty College Girls Have Naughty Threesome (2025-12-03) [2160p].mp4", "matthew meie erica mori and era queen bratty college girls have naughty threesome")]
         [TestCase("[Studio.com] (E09) Perfomer(aka Alias) [2015 г., All Sex, BJ, IR, 720p]", "perfomer aka alias")]
         [TestCase("[EvilAngel.com / Gonzo.com] Some Performer - Multi Brand Test (2024-01-15)", "some performer multi brand test")]
+        [TestCase("[Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, Big Tits, All Sex, 1080p]", "case no 8005272 lingerie thief pays with her pussy")]
         public void should_correctly_parse_normalize_release_token(string title, string result)
         {
             var releaseTokens = Parser.Parser.ParseMovieTitle(title).ReleaseTokens;

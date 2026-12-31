@@ -172,5 +172,19 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
 
             Subject.Map(parsedMovieInfo, "", 0, searchCriteria).Movie.Should().Be(movie);
         }
+
+        [Test]
+        public void should_pass_year_to_movie_fallback_for_year_only_scene_release()
+        {
+            var parsedMovieInfo = Parser.Parser.ParseMovieTitle("[Shoplyfter.com] Nia Bleu (Deception) [2026 г., Hardcore, 1080p].mp4");
+
+            parsedMovieInfo.IsDatelessScene.Should().BeTrue();
+            parsedMovieInfo.Year.Should().Be(2026);
+
+            Subject.Map(parsedMovieInfo, "", 0);
+
+            Mocker.GetMock<IMovieService>()
+                  .Verify(v => v.FindByTitle(It.IsAny<List<string>>(), 2026, It.IsAny<List<string>>(), null), Times.Once());
+        }
     }
 }
