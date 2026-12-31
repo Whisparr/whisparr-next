@@ -193,6 +193,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
 
             items.Should().HaveCount(3);
             items.Select(i => i.Path).Should().BeEquivalentTo(files.Take(3));
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [TestCase(0)]
@@ -203,6 +204,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             Mocker.GetMock<IConfigService>().SetupGet(s => s.WhisparrFolderLimit).Returns(folderLimit);
 
             Subject.GetMediaFiles(Folder, null, null, true).Should().ContainSingle();
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
