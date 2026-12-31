@@ -184,6 +184,30 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         }
 
         [Test]
+        public void should_limit_flat_folder_to_configured_whisparr_folder_limit()
+        {
+            var files = GivenUnknownFiles("1.mp4", "2.mp4", "3.mp4", "4.mp4", "5.mp4");
+            Mocker.GetMock<IConfigService>().SetupGet(s => s.WhisparrFolderLimit).Returns(3);
+
+            var items = Subject.GetMediaFiles(Folder, null, null, true);
+
+            items.Should().HaveCount(3);
+            items.Select(i => i.Path).Should().BeEquivalentTo(files.Take(3));
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [TestCase(0)]
+        [TestCase(-5)]
+        public void should_clamp_non_positive_folder_limit_to_one(int folderLimit)
+        {
+            GivenUnknownFiles("1.mp4", "2.mp4");
+            Mocker.GetMock<IConfigService>().SetupGet(s => s.WhisparrFolderLimit).Returns(folderLimit);
+
+            Subject.GetMediaFiles(Folder, null, null, true).Should().ContainSingle();
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
         public void should_do_one_upstream_lookup_for_all_unknown_files_and_attach_candidates()
         {
             var files = GivenUnknownFiles("a.mp4", "b.mp4");
