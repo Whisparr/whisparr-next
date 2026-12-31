@@ -178,6 +178,21 @@ jobs:
           # Gated by the two fork jobs above. Do not enable this checkout
           # anywhere that is not behind that gate.
           allow-unsafe-pr-checkout: true
+      # build_v5.yml runs under `pull_request`, so its coverage describes the PR
+      # merged into its base, not the bare head. Analyse the same tree: when the
+      # PR is behind develop the line numbers differ, and the scanner crashes on
+      # any that fall past the end of a file. Both SHAs come from the event, so
+      # the fork gate still covers exactly the head commit it approved.
+      - name: Merge the base commit
+        if: github.event_name == 'pull_request_target'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          if ! git -c user.name=ci -c user.email=ci@localhost merge --no-edit "$BASE_SHA"; then
+            echo "::error::Could not merge base commit $BASE_SHA. If the PR has conflicts, rebase it on its base branch."
+            exit 1
+          fi
       # Both caches below rotate weekly. An immutable key is always an exact
       # hit, and actions/cache skips the save on an exact hit, so a fixed key
       # means the cache is written once and never again. For the scanner that
@@ -264,6 +279,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
           PR_BASE: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EVENT_NAME: ${{ github.event_name }}
         shell: powershell
         run: |
@@ -310,6 +326,8 @@ jobs:
             $beginArgs += "/d:sonar.pullrequest.key=$env:PR_NUMBER"
             $beginArgs += "/d:sonar.pullrequest.branch=$env:PR_BRANCH"
             $beginArgs += "/d:sonar.pullrequest.base=$env:PR_BASE"
+            # HEAD can be a merge commit that exists only on this runner.
+            $beginArgs += "/d:sonar.scm.revision=$env:PR_HEAD_SHA"
           }
           & ${{ runner.temp }}\scanner\dotnet-sonarscanner begin @beginArgs
           dotnet build src/Whisparr.sln
