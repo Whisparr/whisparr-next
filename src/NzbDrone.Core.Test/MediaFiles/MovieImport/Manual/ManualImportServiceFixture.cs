@@ -270,45 +270,6 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                   .Verify(v => v.Lookup(It.IsAny<IReadOnlyCollection<FileFingerprint>>(), It.IsAny<bool>()), Times.Never());
         }
 
-        private (Movie Movie, string Path) GivenReprocessableConflict()
-        {
-            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\Scene".AsOsAgnostic() };
-            movie.MovieMetadata.Value.OriginalLanguage = Language.English;
-
-            var path = System.IO.Path.Combine(Folder, "a.mp4");
-
-            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
-            Mocker.GetMock<IAggregationService>()
-                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
-                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
-            Mocker.GetMock<IMakeImportDecision>()
-                  .Setup(s => s.GetDecision(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
-                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => new ImportDecision(lm));
-            Mocker.GetMock<IVideoHashService>().Setup(s => s.ComputeOsHash(path)).Returns("0123456789abcdef");
-            Mocker.GetMock<IFingerprintLookupClient>()
-                  .Setup(s => s.Lookup(It.IsAny<IReadOnlyCollection<FileFingerprint>>(), true))
-                  .Returns(new Dictionary<string, FingerprintLookupResult> { { path, new FingerprintLookupResult { Status = FingerprintLookupStatus.Matched } } });
-            Mocker.GetMock<IFileMatchEvaluator>()
-                  .Setup(s => s.Evaluate(It.IsAny<Movie>(), It.IsAny<FingerprintLookupResult>(), It.IsAny<double?>()))
-                  .Returns(new FileMatchOutcome
-                  {
-                      Tier = MatchTier.Conflict,
-                      Conflict = true,
-                      NeedsReview = true,
-                      Candidates = new List<FingerprintCandidate> { new() { SceneId = "other" } }
-                  });
-            Mocker.GetMock<ILocalizationService>()
-                  .Setup(s => s.GetLocalizedString("FingerprintConflictRejection", It.IsAny<Dictionary<string, object>>()))
-                  .Returns("conflict");
-
-            return (movie, path);
-        }
-
-        private ManualImportItem Reprocess(Movie movie, string path, int? conflictMovieId)
-        {
-            return Subject.ReprocessItem(path, null, movie.Id, null, new QualityModel(Quality.Unknown), new List<Language> { Language.English }, 0, conflictMovieId);
-        }
-
         [Test]
         public void should_keep_a_cleared_release_group_when_reprocessing()
         {
@@ -706,28 +667,6 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             calls.Should().BeEquivalentTo<(int Count, bool NewDownload)>(new[] { (1, false) });
         }
 
-        private TrackedDownload GivenTrackedDownload(string downloadId)
-        {
-            var item = new DownloadClientItem
-            {
-                DownloadId = downloadId,
-                OutputPath = new OsPath(@"C:\Test\Unsorted\Job".AsOsAgnostic())
-            };
-
-            var tracked = new TrackedDownload
-            {
-                DownloadItem = item,
-                ImportItem = item,
-                RemoteMovie = new RemoteMovie()
-            };
-
-            Mocker.GetMock<ITrackedDownloadService>()
-                  .Setup(s => s.Find(downloadId))
-                  .Returns(tracked);
-
-            return tracked;
-        }
-
         [Test]
         public void should_import_tracked_stack_in_a_single_call_when_allowed()
         {
@@ -1031,6 +970,67 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                   .Returns<string>(p => "hash-" + System.IO.Path.GetFileName(p));
 
             return files;
+        }
+
+        private (Movie Movie, string Path) GivenReprocessableConflict()
+        {
+            var movie = new Movie { Id = 3, Path = @"C:\Test\Movies\Scene".AsOsAgnostic() };
+            movie.MovieMetadata.Value.OriginalLanguage = Language.English;
+
+            var path = System.IO.Path.Combine(Folder, "a.mp4");
+
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetDecision(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => new ImportDecision(lm));
+            Mocker.GetMock<IVideoHashService>().Setup(s => s.ComputeOsHash(path)).Returns("0123456789abcdef");
+            Mocker.GetMock<IFingerprintLookupClient>()
+                  .Setup(s => s.Lookup(It.IsAny<IReadOnlyCollection<FileFingerprint>>(), true))
+                  .Returns(new Dictionary<string, FingerprintLookupResult> { { path, new FingerprintLookupResult { Status = FingerprintLookupStatus.Matched } } });
+            Mocker.GetMock<IFileMatchEvaluator>()
+                  .Setup(s => s.Evaluate(It.IsAny<Movie>(), It.IsAny<FingerprintLookupResult>(), It.IsAny<double?>()))
+                  .Returns(new FileMatchOutcome
+                  {
+                      Tier = MatchTier.Conflict,
+                      Conflict = true,
+                      NeedsReview = true,
+                      Candidates = new List<FingerprintCandidate> { new() { SceneId = "other" } }
+                  });
+            Mocker.GetMock<ILocalizationService>()
+                  .Setup(s => s.GetLocalizedString("FingerprintConflictRejection", It.IsAny<Dictionary<string, object>>()))
+                  .Returns("conflict");
+
+            return (movie, path);
+        }
+
+        private ManualImportItem Reprocess(Movie movie, string path, int? conflictMovieId)
+        {
+            return Subject.ReprocessItem(path, null, movie.Id, null, new QualityModel(Quality.Unknown), new List<Language> { Language.English }, 0, conflictMovieId);
+        }
+
+        private TrackedDownload GivenTrackedDownload(string downloadId)
+        {
+            var item = new DownloadClientItem
+            {
+                DownloadId = downloadId,
+                OutputPath = new OsPath(@"C:\Test\Unsorted\Job".AsOsAgnostic())
+            };
+
+            var tracked = new TrackedDownload
+            {
+                DownloadItem = item,
+                ImportItem = item,
+                RemoteMovie = new RemoteMovie()
+            };
+
+            Mocker.GetMock<ITrackedDownloadService>()
+                  .Setup(s => s.Find(downloadId))
+                  .Returns(tracked);
+
+            return tracked;
         }
     }
 }
