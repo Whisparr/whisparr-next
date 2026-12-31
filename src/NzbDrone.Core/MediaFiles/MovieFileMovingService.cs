@@ -72,7 +72,8 @@ namespace NzbDrone.Core.MediaFiles
 
         public MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false, IReadOnlyCollection<string> stackedKeys = null)
         {
-            var newFileName = _buildFileNames.BuildFileName(movie, movieFile);
+            var extension = Path.GetExtension(movieFile.RelativePath);
+            var newFileName = _buildFileNames.BuildFileName(movie, movieFile, extension: extension);
             newFileName = PreservePartSuffix(movieFile, movie, newFileName, stackedKeys);
             var path = movie.Path;
             if (renameFolder)
@@ -81,7 +82,7 @@ namespace NzbDrone.Core.MediaFiles
                 path = _buildMoviePaths.BuildPath(movie, false);
             }
 
-            var filePath = _buildFileNames.BuildFilePath(path, newFileName, Path.GetExtension(movieFile.RelativePath));
+            var filePath = _buildFileNames.BuildFilePath(path, newFileName, extension);
 
             EnsureMovieFolder(movieFile, movie, filePath);
 
@@ -98,9 +99,10 @@ namespace NzbDrone.Core.MediaFiles
                 localMovie.Movie.Path = _buildMoviePaths.BuildPath(localMovie.Movie, false);
             }
 
-            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
+            var extension = Path.GetExtension(localMovie.Path);
+            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension);
             newFileName = AppendPartSuffixForStack(localMovie, newFileName);
-            var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
+            var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, extension);
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
 
@@ -117,9 +119,10 @@ namespace NzbDrone.Core.MediaFiles
                 localMovie.Movie.Path = _buildMoviePaths.BuildPath(localMovie.Movie, false);
             }
 
-            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats);
+            var extension = Path.GetExtension(localMovie.Path);
+            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension);
             newFileName = AppendPartSuffixForStack(localMovie, newFileName);
-            var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, Path.GetExtension(localMovie.Path));
+            var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, extension);
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
 

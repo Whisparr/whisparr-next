@@ -4,14 +4,17 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using NLog;
 using NzbDrone.Common;
 using NzbDrone.Common.EnsureThat;
+using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.MediaInfo;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.Credits;
 using NzbDrone.Core.Movies.Performers;
@@ -32,7 +35,7 @@ namespace NzbDrone.Core.Organizer
 
     public interface IBuildFileNames
     {
-        string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false);
+        string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false, string extension = null);
         string BuildFilePath(Movie movie, string fileName, string extension);
         string BuildFilePath(string path, string fileName, string extension);
         string GetMovieFolder(Movie movie, NamingConfig namingConfig = null);
@@ -182,7 +185,7 @@ namespace NzbDrone.Core.Organizer
             return title;
         }
 
-        public string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false)
+        public string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false, string extension = null)
         {
             if (namingConfig == null)
             {
@@ -247,13 +250,22 @@ namespace NzbDrone.Core.Organizer
                 var splitPattern = s;
 
                 var component = ReplaceTokens(splitPattern, tokenHandlers, namingConfig).Trim();
-                var fileLengthLimit = splitPatterns[splitPatterns.Length - 1] == s ? namingConfig.MaxFilePathLength : namingConfig.MaxFolderPathLength;
+                var isFileComponent = splitPatterns[splitPatterns.Length - 1] == s;
+                var fileLengthLimit = isFileComponent ? namingConfig.MaxFilePathLength : namingConfig.MaxFolderPathLength;
                 if (fileLengthLimit > 0)
                 {
-                    while (component.Length > fileLengthLimit && trimEnd < fileLengthLimit)
+                    if (isFileComponent)
                     {
-                        trimEnd++;
-                        component = ReplaceTokens(splitPattern, tokenHandlers, namingConfig).Trim();
+                        fileLengthLimit -= GetEncodedLength(extension);
+                    }
+
+                    if (fileLengthLimit > 0)
+                    {
+                        while (GetEncodedLength(component) > fileLengthLimit && trimEnd < fileLengthLimit)
+                        {
+                            trimEnd++;
+                            component = ReplaceTokens(splitPattern, tokenHandlers, namingConfig).Trim();
+                        }
                     }
                 }
 
@@ -261,6 +273,7 @@ namespace NzbDrone.Core.Organizer
                 component = TrimSeparatorsRegex.Replace(component, string.Empty);
                 component = component.Replace("{ellipsis}", "...");
                 component = ReplaceReservedDeviceNames(component);
+                component = TruncateEncoded(component, fileLengthLimit);
 
                 if (component.IsNotNullOrWhiteSpace())
                 {
@@ -273,16 +286,32 @@ namespace NzbDrone.Core.Organizer
 
         public string BuildFilePath(Movie movie, string fileName, string extension)
         {
-            Ensure.That(extension, () => extension).IsNotNullOrWhiteSpace();
-
-            var path = movie.Path;
-
-            return Path.Combine(path, fileName + extension);
+            return BuildFilePath(movie.Path, fileName, extension);
         }
 
         public string BuildFilePath(string path, string fileName, string extension)
         {
             Ensure.That(extension, () => extension).IsNotNullOrWhiteSpace();
+
+            var maxFilePathLength = _namingConfigService.GetConfig().MaxFilePathLength;
+            if (maxFilePathLength > 0)
+            {
+                var maxFileNameLength = maxFilePathLength - GetEncodedLength(extension);
+
+                if (GetEncodedLength(fileName) > maxFileNameLength && maxFileNameLength > 0)
+                {
+                    var suffixStart = GetTrailingPartSuffixStart(fileName);
+                    if (suffixStart > 0)
+                    {
+                        var suffix = fileName.Substring(suffixStart);
+                        fileName = TruncateEncoded(fileName.Substring(0, suffixStart), maxFileNameLength - GetEncodedLength(suffix)) + suffix;
+                    }
+                    else
+                    {
+                        fileName = TruncateEncoded(fileName, maxFileNameLength);
+                    }
+                }
+            }
 
             return Path.Combine(path, fileName + extension);
         }
@@ -330,11 +359,7 @@ namespace NzbDrone.Core.Organizer
                 component = component.Replace("{ellipsis}", "...");
                 component = ReplaceReservedDeviceNames(component);
 
-                var folderLengthLimit = namingConfig.MaxFolderPathLength;
-                if (folderLengthLimit > 0 && component.Length > folderLengthLimit)
-                {
-                    component = component.Substring(0, folderLengthLimit);
-                }
+                component = TruncateEncoded(component, namingConfig.MaxFolderPathLength);
 
                 if (component.IsNotNullOrWhiteSpace())
                 {
@@ -639,6 +664,65 @@ namespace NzbDrone.Core.Organizer
             int.TryParse(formatter, out var maxCustomLength);
 
             return maxCustomLength;
+        }
+
+        private static int GetEncodedLength(string input)
+        {
+            if (string.IsNullOrEmpty(input))
+            {
+                return 0;
+            }
+
+            return OsInfo.IsWindows ? input.Length : Encoding.UTF8.GetByteCount(input);
+        }
+
+        // Keep a trailing part identifier (" - part1", ".cd2") intact when a long name must be
+        // shortened, so stacked files do not collapse onto the same destination path.
+        private static int GetTrailingPartSuffixStart(string fileName)
+        {
+            var start = -1;
+
+            foreach (var regex in MovieMultiPartHelper.Regexes)
+            {
+                foreach (Match match in regex.Matches(fileName))
+                {
+                    var identifier = match.Groups["identifier"];
+                    if (identifier.Success && identifier.Index + identifier.Length == fileName.Length)
+                    {
+                        start = Math.Max(start, identifier.Index);
+                    }
+                }
+            }
+
+            return start;
+        }
+
+        // On Linux the filesystem component limit is in UTF-8 bytes, while on Windows it is in
+        // UTF-16 code units. Truncate by whole runes so multi-byte characters are never split.
+        private static string TruncateEncoded(string input, int maxLength)
+        {
+            if (maxLength <= 0 || input.IsNullOrWhiteSpace() || GetEncodedLength(input) <= maxLength)
+            {
+                return input;
+            }
+
+            var length = 0;
+            var encodedLength = 0;
+
+            foreach (var rune in input.EnumerateRunes())
+            {
+                var runeString = rune.ToString();
+                var runeLength = OsInfo.IsWindows ? runeString.Length : rune.Utf8SequenceLength;
+                if (encodedLength + runeLength > maxLength)
+                {
+                    break;
+                }
+
+                encodedLength += runeLength;
+                length += runeString.Length;
+            }
+
+            return input.Substring(0, length).TrimEnd(' ', '.', '-', '_');
         }
 
         private static string Truncate(string input, string formatter)

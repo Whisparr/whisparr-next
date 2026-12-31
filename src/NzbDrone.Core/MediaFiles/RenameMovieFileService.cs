@@ -171,14 +171,15 @@ namespace NzbDrone.Core.MediaFiles
                     movie.Path = path;
                 }
 
-                var newName = _filenameBuilder.BuildFileName(movie, file);
+                var extension = Path.GetExtension(movieFilePath);
+                var newName = _filenameBuilder.BuildFileName(movie, file, extension: extension);
 
                 if (keepSuffix && stackedKeys.Contains(MovieMultiPartHelper.GetStackKey(Path.GetFileName(file.RelativePath))))
                 {
                     newName = MovieMultiPartHelper.WithPreservedPartSuffix(Path.GetFileName(file.RelativePath), newName);
                 }
 
-                var newPath = _filenameBuilder.BuildFilePath(movie, newName, Path.GetExtension(movieFilePath));
+                var newPath = _filenameBuilder.BuildFilePath(movie, newName, extension);
 
                 if (!movieFilePath.PathEquals(newPath, StringComparison.Ordinal))
                 {
