@@ -153,6 +153,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             Subject.GetMediaFiles(Folder, null, null, true);
 
             Mocker.GetMock<IMovieService>().Verify(v => v.FindByPath(Folder), Times.Once());
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         private static readonly string Folder = @"C:\Test\Unknown".AsOsAgnostic();
@@ -1023,6 +1024,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             result.Single().PossibleMovies.Select(m => m.Id).Should().BeEquivalentTo(new[] { 1, 2 });
             result.Single().Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie &&
                                                             r.Message == "Multiple possible items found matching: Movie.2020.mkv");
+            ExceptionVerification.ExpectedWarns(1);
         }
     }
 }
