@@ -121,7 +121,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
         private void GivenRenamedFileName(string fileName)
         {
             Mocker.GetMock<IBuildFileNames>()
-                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false, It.IsAny<string>()))
+                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false, It.IsAny<string>(), It.IsAny<string>()))
                   .Returns(fileName);
         }
     }

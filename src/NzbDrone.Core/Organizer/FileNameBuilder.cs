@@ -35,7 +35,7 @@ namespace NzbDrone.Core.Organizer
 
     public interface IBuildFileNames
     {
-        string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false, string extension = null);
+        string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false, string extension = null, string suffix = null);
         string BuildFilePath(Movie movie, string fileName, string extension);
         string BuildFilePath(string path, string fileName, string extension);
         string GetMovieFolder(Movie movie, NamingConfig namingConfig = null);
@@ -185,7 +185,7 @@ namespace NzbDrone.Core.Organizer
             return title;
         }
 
-        public string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false, string extension = null)
+        public string BuildFileName(Movie movie, MovieFile movieFile, NamingConfig namingConfig = null, List<CustomFormat> customFormats = null, bool sample = false, string extension = null, string suffix = null)
         {
             if (namingConfig == null)
             {
@@ -245,23 +245,23 @@ namespace NzbDrone.Core.Organizer
             var splitPatterns = pattern.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
             var components = new List<string>();
 
-            foreach (var s in splitPatterns)
+            for (var i = 0; i < splitPatterns.Length; i++)
             {
-                var splitPattern = s;
+                var splitPattern = splitPatterns[i];
 
                 var component = ReplaceTokens(splitPattern, tokenHandlers, namingConfig).Trim();
-                var isFileComponent = splitPatterns[splitPatterns.Length - 1] == s;
-                var fileLengthLimit = isFileComponent ? namingConfig.MaxFilePathLength : namingConfig.MaxFolderPathLength;
-                if (fileLengthLimit > 0)
+                var isFileComponent = i == splitPatterns.Length - 1;
+                var componentLengthLimit = isFileComponent ? namingConfig.MaxFilePathLength : namingConfig.MaxFolderPathLength;
+                if (componentLengthLimit > 0)
                 {
                     if (isFileComponent)
                     {
-                        fileLengthLimit -= GetEncodedLength(extension);
+                        componentLengthLimit -= GetEncodedLength(extension) + GetEncodedLength(suffix);
                     }
 
-                    if (fileLengthLimit > 0)
+                    if (componentLengthLimit > 0)
                     {
-                        while (GetEncodedLength(component) > fileLengthLimit && trimEnd < fileLengthLimit)
+                        while (GetEncodedLength(component) > componentLengthLimit && trimEnd < componentLengthLimit)
                         {
                             trimEnd++;
                             component = ReplaceTokens(splitPattern, tokenHandlers, namingConfig).Trim();
@@ -273,7 +273,7 @@ namespace NzbDrone.Core.Organizer
                 component = TrimSeparatorsRegex.Replace(component, string.Empty);
                 component = component.Replace("{ellipsis}", "...");
                 component = ReplaceReservedDeviceNames(component);
-                component = TruncateEncoded(component, fileLengthLimit);
+                component = TruncateEncoded(component, componentLengthLimit);
 
                 if (component.IsNotNullOrWhiteSpace())
                 {
@@ -298,18 +298,13 @@ namespace NzbDrone.Core.Organizer
             {
                 var maxFileNameLength = maxFilePathLength - GetEncodedLength(extension);
 
-                if (GetEncodedLength(fileName) > maxFileNameLength && maxFileNameLength > 0)
+                if (maxFileNameLength > 0)
                 {
-                    var suffixStart = GetTrailingPartSuffixStart(fileName);
-                    if (suffixStart > 0)
-                    {
-                        var suffix = fileName.Substring(suffixStart);
-                        fileName = TruncateEncoded(fileName.Substring(0, suffixStart), maxFileNameLength - GetEncodedLength(suffix)) + suffix;
-                    }
-                    else
-                    {
-                        fileName = TruncateEncoded(fileName, maxFileNameLength);
-                    }
+                    // fileName may contain folders; only the final path component is bounded by MaxFilePathLength.
+                    var separatorIndex = fileName.LastIndexOfAny(new[] { '/', '\\' });
+                    var name = separatorIndex >= 0 ? fileName.Substring(separatorIndex + 1) : fileName;
+                    var limitedName = LimitFileNameComponent(name, maxFileNameLength);
+                    fileName = separatorIndex >= 0 ? string.Concat(fileName.AsSpan(0, separatorIndex + 1), limitedName) : limitedName;
                 }
             }
 
@@ -725,6 +720,66 @@ namespace NzbDrone.Core.Organizer
             return input.Substring(0, length).TrimEnd(' ', '.', '-', '_');
         }
 
+        private static string LimitFileNameComponent(string fileName, int maxFileNameLength)
+        {
+            if (GetEncodedLength(fileName) <= maxFileNameLength)
+            {
+                return fileName;
+            }
+
+            var suffixStart = GetTrailingPartSuffixStart(fileName);
+            if (suffixStart > 0)
+            {
+                var suffix = fileName.Substring(suffixStart);
+                return TruncateEncoded(fileName.Substring(0, suffixStart), maxFileNameLength - GetEncodedLength(suffix)) + suffix;
+            }
+
+            return TruncateEncoded(fileName, maxFileNameLength);
+        }
+
+        private static string TruncateRunesToCharLength(string input, int maxLength)
+        {
+            var result = new StringBuilder();
+            var length = 0;
+
+            foreach (var rune in input.EnumerateRunes())
+            {
+                var runeString = rune.ToString();
+                if (length + runeString.Length > maxLength)
+                {
+                    break;
+                }
+
+                result.Append(runeString);
+                length += runeString.Length;
+            }
+
+            return result.ToString();
+        }
+
+        private static string TakeLastRunesToCharLength(string input, int maxLength)
+        {
+            var runes = input.EnumerateRunes().ToArray();
+            var selected = new List<string>();
+            var length = 0;
+
+            for (var i = runes.Length - 1; i >= 0; i--)
+            {
+                var runeString = runes[i].ToString();
+                if (length + runeString.Length > maxLength)
+                {
+                    break;
+                }
+
+                selected.Add(runeString);
+                length += runeString.Length;
+            }
+
+            selected.Reverse();
+
+            return string.Concat(selected);
+        }
+
         private static string Truncate(string input, string formatter)
         {
             if (input.IsNullOrWhiteSpace())
@@ -741,10 +796,10 @@ namespace NzbDrone.Core.Organizer
 
             if (maxLength < 0)
             {
-                return $"{{ellipsis}}{input.Reverse().Truncate(Math.Abs(maxLength) - 3).TrimEnd(' ', '.').Reverse()}";
+                return $"{{ellipsis}}{TakeLastRunesToCharLength(input, Math.Abs(maxLength) - 3).TrimStart(' ', '.')}";
             }
 
-            return $"{input.Truncate(maxLength - 3).TrimEnd(' ', '.')}{{ellipsis}}";
+            return $"{TruncateRunesToCharLength(input, maxLength - 3).TrimEnd(' ', '.')}{{ellipsis}}";
         }
 
         private void AddMovieTokens(Dictionary<string, Func<TokenMatch, string>> tokenHandlers, Movie movie)
@@ -1087,7 +1142,8 @@ namespace NzbDrone.Core.Organizer
         {
             if (trimEnd > 0 && input.IsNotNullOrWhiteSpace())
             {
-                input = input.Substring(0, Math.Max(0, input.Length - trimEnd));
+                var runes = input.EnumerateRunes().ToArray();
+                input = string.Concat(runes.Take(Math.Max(0, runes.Length - trimEnd)).Select(r => r.ToString()));
             }
 
             return Truncate(input, formatter);

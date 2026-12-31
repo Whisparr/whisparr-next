@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,6 +9,7 @@ using NUnit.Framework;
 using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.MediaFiles.MovieImport.Specifications;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Organizer;
 using NzbDrone.Core.Qualities;
@@ -93,6 +95,71 @@ namespace NzbDrone.Core.Test.OrganizerTests.FileNameBuilderTests
             GetEncodedLength(result).Should().BeLessThanOrEqualTo(_namingConfig.MaxFilePathLength);
         }
 
+        [TestCase(".mp4")]
+        [TestCase(".m2ts")]
+        public void should_reserve_part_suffix_before_trimming_title(string extension)
+        {
+            const string suffix = " - part1";
+            var fileName = Subject.BuildFileName(_scene, _movieFile, _namingConfig, new List<CustomFormat>(), extension: extension, suffix: suffix);
+            fileName = MovieMultiPartHelper.WithPartSuffixToken(fileName, suffix);
+            var result = Path.GetFileName(Subject.BuildFilePath("/media", fileName, extension));
+
+            result.Should().EndWith("WEBDL-720p - part1" + extension);
+            GetEncodedLength(result).Should().BeLessThanOrEqualTo(_namingConfig.MaxFilePathLength);
+        }
+
+        [Test]
+        public void should_only_limit_last_component_when_file_name_contains_subfolders()
+        {
+            _scene.Title = new string('a', 150);
+            _namingConfig.StandardSceneFormat = "{Scene Title}/{Studio CleanTitleSlug} - {Scene CleanTitle} {[Scene ForeignId]} {Quality Title}";
+
+            const string extension = ".mp4";
+            var fileName = Subject.BuildFileName(_scene, _movieFile, _namingConfig, new List<CustomFormat>(), extension: extension);
+            var path = Subject.BuildFilePath("/media", fileName, extension);
+
+            var components = path.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            components.Skip(1).Should().OnlyContain(c => GetEncodedLength(c) <= _namingConfig.MaxFilePathLength);
+            components.Last().Should().Contain("11111111-1111-4111-8111-111111111111");
+            components.Last().Should().EndWith("WEBDL-720p.mp4");
+        }
+
+        [Test]
+        public void should_not_shorten_valid_folder_components_in_build_file_path()
+        {
+            var folder = new string('x', 253);
+            var path = Subject.BuildFilePath("/media", folder + "/" + new string('y', 253), ".mp4");
+            var components = path.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+
+            components[1].Should().Be(folder);
+            GetEncodedLength(components[2]).Should().BeLessThanOrEqualTo(_namingConfig.MaxFilePathLength);
+        }
+
+        [Test]
+        public void should_not_split_emoji_when_trimming()
+        {
+            _scene.Title = string.Concat(Enumerable.Repeat("\U0001F600", 80));
+            _namingConfig.StandardSceneFormat = "{Scene Title}{[Quality Title]}";
+
+            const string extension = ".mp4";
+            var fileName = Subject.BuildFileName(_scene, _movieFile, _namingConfig, new List<CustomFormat>(), extension: extension);
+            var result = Path.GetFileName(Subject.BuildFilePath("/media", fileName, extension));
+
+            GetEncodedLength(result).Should().BeLessThanOrEqualTo(_namingConfig.MaxFilePathLength);
+            HasUnpairedSurrogate(result).Should().BeFalse();
+        }
+
+        [Test]
+        public void should_not_split_emoji_when_custom_formatter_truncates()
+        {
+            _scene.Title = string.Concat(Enumerable.Repeat("\U0001F600", 20));
+            _namingConfig.StandardSceneFormat = "{Scene Title:20}";
+
+            var result = Subject.BuildFileName(_scene, _movieFile, _namingConfig, new List<CustomFormat>());
+
+            HasUnpairedSurrogate(result).Should().BeFalse();
+        }
+
         [Test]
         public void should_limit_utf8_bytes_on_linux()
         {
@@ -135,6 +202,28 @@ namespace NzbDrone.Core.Test.OrganizerTests.FileNameBuilderTests
         private static int GetEncodedLength(string input)
         {
             return OsInfo.IsWindows ? input.Length : Encoding.UTF8.GetByteCount(input);
+        }
+
+        private static bool HasUnpairedSurrogate(string value)
+        {
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (char.IsHighSurrogate(value[i]))
+                {
+                    if (i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                    {
+                        return true;
+                    }
+
+                    i++;
+                }
+                else if (char.IsLowSurrogate(value[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

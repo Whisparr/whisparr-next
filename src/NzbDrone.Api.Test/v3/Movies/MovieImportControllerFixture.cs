@@ -39,7 +39,7 @@ namespace NzbDrone.Api.Test.v3.Movies
                   .Returns("Scene");
 
             Mocker.GetMock<IBuildFileNames>()
-                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), It.IsAny<NamingConfig>(), It.IsAny<List<CustomFormat>>(), It.IsAny<bool>()))
+                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), It.IsAny<NamingConfig>(), It.IsAny<List<CustomFormat>>(), It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
                   .Returns("Scene");
 
             Mocker.GetMock<IAggregationService>()

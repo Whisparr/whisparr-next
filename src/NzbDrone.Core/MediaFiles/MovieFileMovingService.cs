@@ -73,8 +73,9 @@ namespace NzbDrone.Core.MediaFiles
         public MovieFile MoveMovieFile(MovieFile movieFile, Movie movie, bool renameFolder = false, IReadOnlyCollection<string> stackedKeys = null)
         {
             var extension = Path.GetExtension(movieFile.RelativePath);
-            var newFileName = _buildFileNames.BuildFileName(movie, movieFile, extension: extension);
-            newFileName = PreservePartSuffix(movieFile, movie, newFileName, stackedKeys);
+            var partSuffix = GetPartSuffixToPreserve(movieFile, movie, stackedKeys);
+            var newFileName = _buildFileNames.BuildFileName(movie, movieFile, extension: extension, suffix: partSuffix);
+            newFileName = MovieMultiPartHelper.WithPartSuffixToken(newFileName, partSuffix);
             var path = movie.Path;
             if (renameFolder)
             {
@@ -100,8 +101,9 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var extension = Path.GetExtension(localMovie.Path);
-            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension);
-            newFileName = AppendPartSuffixForStack(localMovie, newFileName);
+            var partSuffix = GetPartSuffixForStack(localMovie);
+            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension, suffix: partSuffix);
+            newFileName = MovieMultiPartHelper.WithPartSuffixToken(newFileName, partSuffix);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, extension);
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -120,8 +122,9 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var extension = Path.GetExtension(localMovie.Path);
-            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension);
-            newFileName = AppendPartSuffixForStack(localMovie, newFileName);
+            var partSuffix = GetPartSuffixForStack(localMovie);
+            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension, suffix: partSuffix);
+            newFileName = MovieMultiPartHelper.WithPartSuffixToken(newFileName, partSuffix);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, extension);
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -208,24 +211,24 @@ namespace NzbDrone.Core.MediaFiles
             EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
         }
 
-        // Adds a part suffix for a newly imported stack member. Gated on the setting,
+        // Gets the part suffix token for a newly imported stack member. Gated on the setting,
         // the movie type, a file-name match (never the whole source path, which
         // over-matches folder names like ".../whisparr/..."), and a real sibling
         // part in the same folder.
-        private string AppendPartSuffixForStack(LocalMovie localMovie, string newFileName)
+        private string GetPartSuffixForStack(LocalMovie localMovie)
         {
             if (!_configService.AllowMultiFileMovies ||
                 localMovie?.Movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie ||
                 string.IsNullOrWhiteSpace(localMovie?.Path))
             {
-                return newFileName;
+                return null;
             }
 
             var fileName = Path.GetFileName(localMovie.Path);
 
             if (!MovieMultiPartHelper.TryGetPartSuffix(fileName, out _))
             {
-                return newFileName;
+                return null;
             }
 
             string folder;
@@ -236,7 +239,7 @@ namespace NzbDrone.Core.MediaFiles
             catch (Exception ex)
             {
                 _logger.Debug(ex, "Unable to determine parent folder for {0}", localMovie.Path);
-                return newFileName;
+                return null;
             }
 
             string[] siblings;
@@ -247,29 +250,29 @@ namespace NzbDrone.Core.MediaFiles
             catch (Exception ex)
             {
                 _logger.Debug(ex, "Unable to list folder {0} for multi-part check", folder);
-                return newFileName;
+                return null;
             }
 
             if (!MovieMultiPartHelper.IsStackedFile(siblings, localMovie.Path))
             {
-                return newFileName;
+                return null;
             }
 
-            return MovieMultiPartHelper.WithPreservedPartSuffix(fileName, newFileName);
+            return MovieMultiPartHelper.GetPartSuffixToken(fileName);
         }
 
-        // Keeps an existing part suffix when renaming, so the parts of a stack
+        // Gets the part suffix token to keep when renaming, so the parts of a stack
         // never collapse onto one name. Only applies with the setting on, to movies,
         // and when another tracked file shares the same stripped base; plain files
         // (including lookalikes like "s1.mp4") pass through untouched.
         // A caller that resolved the stacks from the original names passes them in,
         // so a rename in progress does not have to re-read the updated database.
-        private string PreservePartSuffix(MovieFile movieFile, Movie movie, string newFileName, IReadOnlyCollection<string> stackedKeys = null)
+        private string GetPartSuffixToPreserve(MovieFile movieFile, Movie movie, IReadOnlyCollection<string> stackedKeys = null)
         {
             if (!_configService.AllowMultiFileMovies ||
                 movie?.MovieMetadata?.Value?.ItemType != ItemType.Movie)
             {
-                return newFileName;
+                return null;
             }
 
             var currentName = Path.GetFileName(movieFile?.RelativePath) ??
@@ -280,7 +283,7 @@ namespace NzbDrone.Core.MediaFiles
             {
                 if (!stackedKeys.Contains(MovieMultiPartHelper.GetStackKey(currentName)))
                 {
-                    return newFileName;
+                    return null;
                 }
             }
             else
@@ -300,11 +303,11 @@ namespace NzbDrone.Core.MediaFiles
 
                 if (!MovieMultiPartHelper.IsStackedFile(siblings, currentName))
                 {
-                    return newFileName;
+                    return null;
                 }
             }
 
-            return MovieMultiPartHelper.WithPreservedPartSuffix(currentName, newFileName);
+            return MovieMultiPartHelper.GetPartSuffixToken(currentName);
         }
 
         private void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath)
