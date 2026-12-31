@@ -39,6 +39,7 @@ namespace NzbDrone.Core.Test.OrganizerTests.FileNameBuilderTests
             _movieFile = new MovieFile { Quality = new QualityModel(Quality.WEBDL720p) };
 
             _namingConfig = NamingConfig.Default;
+            _namingConfig.RenameMovies = true;
             _namingConfig.RenameScenes = true;
             _namingConfig.StandardSceneFormat = "{Studio CleanTitleSlug} - {Release-Date} - {Scene CleanTitle} {[Scene ForeignId]} {Quality Title}";
 
@@ -160,6 +161,51 @@ namespace NzbDrone.Core.Test.OrganizerTests.FileNameBuilderTests
             HasUnpairedSurrogate(result).Should().BeFalse();
         }
 
+        [TestCase(240, null, ".mp4")]
+        [TestCase(240, " - part1", ".mp4")]
+        [TestCase(240, " - part1", ".m2ts")]
+        public void should_preserve_year_and_quality_for_long_movie_titles(int titleLength, string suffix, string extension)
+        {
+            var movie = CreateMovie(new string('a', titleLength));
+            _namingConfig.StandardMovieFormat = "{Movie Title} {(Release Year)} {[Quality Title]}";
+
+            var fileName = Subject.BuildFileName(movie, _movieFile, _namingConfig, new List<CustomFormat>(), extension: extension, suffix: suffix);
+            fileName = MovieMultiPartHelper.WithPartSuffixToken(fileName, suffix);
+            var result = Path.GetFileName(Subject.BuildFilePath("/media", fileName, extension));
+
+            result.Should().EndWith("(2020) [WEBDL-720p]" + (suffix ?? string.Empty) + extension);
+            GetEncodedLength(result).Should().BeLessThanOrEqualTo(_namingConfig.MaxFilePathLength);
+        }
+
+        [Test]
+        public void should_preserve_year_and_quality_for_long_multibyte_movie_titles()
+        {
+            var movie = CreateMovie(string.Concat(Enumerable.Repeat("漢", 82)));
+            _namingConfig.StandardMovieFormat = "{Movie Title} {(Release Year)} {[Quality Title]}";
+
+            const string extension = ".mp4";
+            var fileName = Subject.BuildFileName(movie, _movieFile, _namingConfig, new List<CustomFormat>(), extension: extension);
+            var result = Path.GetFileName(Subject.BuildFilePath("/media", fileName, extension));
+
+            result.Should().EndWith("(2020) [WEBDL-720p].mp4");
+            GetEncodedLength(result).Should().BeLessThanOrEqualTo(_namingConfig.MaxFilePathLength);
+        }
+
+        [Test]
+        public void should_preserve_year_and_quality_with_smaller_file_length_limit()
+        {
+            _namingConfig.MaxFilePathLength = 200;
+            var movie = CreateMovie(new string('a', 240));
+            _namingConfig.StandardMovieFormat = "{Movie Title} {(Release Year)} {[Quality Title]}";
+
+            const string extension = ".mp4";
+            var fileName = Subject.BuildFileName(movie, _movieFile, _namingConfig, new List<CustomFormat>(), extension: extension);
+            var result = Path.GetFileName(Subject.BuildFilePath("/media", fileName, extension));
+
+            result.Should().EndWith("(2020) [WEBDL-720p].mp4");
+            GetEncodedLength(result).Should().BeLessThanOrEqualTo(200);
+        }
+
         [Test]
         public void should_limit_utf8_bytes_on_linux()
         {
@@ -197,6 +243,16 @@ namespace NzbDrone.Core.Test.OrganizerTests.FileNameBuilderTests
             {
                 Encoding.UTF8.GetByteCount(folder).Should().BeLessThanOrEqualTo(_namingConfig.MaxFolderPathLength);
             }
+        }
+
+        private static Movie CreateMovie(string title)
+        {
+            return Builder<Movie>
+                   .CreateNew()
+                   .With(m => m.Title = title)
+                   .With(m => m.Year = 2020)
+                   .With(m => m.MovieMetadata.Value.ItemType = ItemType.Movie)
+                   .Build();
         }
 
         private static int GetEncodedLength(string input)

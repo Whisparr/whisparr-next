@@ -148,9 +148,8 @@ namespace Whisparr.Api.V5.Movies
 
                 movieFile.Quality = localMovie.Quality;
 
-                var extension = Path.GetExtension(newMovie.Path);
-                var newName = _fileNameBuilder.BuildFileName(newMovie, movieFile, extension: extension);
-                var newFileName = newName + extension;
+                var newName = _fileNameBuilder.BuildFileName(newMovie, movieFile, extension: Path.GetExtension(newMovie.Path));
+                var newFileName = newName + Path.GetExtension(newMovie.Path);
 
                 if (!_diskProvider.FolderExists(destinationFolder))
                 {

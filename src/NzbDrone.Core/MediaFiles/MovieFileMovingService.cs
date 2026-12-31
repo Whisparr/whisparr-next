@@ -100,10 +100,7 @@ namespace NzbDrone.Core.MediaFiles
                 localMovie.Movie.Path = _buildMoviePaths.BuildPath(localMovie.Movie, false);
             }
 
-            var extension = Path.GetExtension(localMovie.Path);
-            var partSuffix = GetPartSuffixForStack(localMovie);
-            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension, suffix: partSuffix);
-            newFileName = MovieMultiPartHelper.WithPartSuffixToken(newFileName, partSuffix);
+            var newFileName = BuildImportFileName(movieFile, localMovie, out var extension);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, extension);
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -121,10 +118,7 @@ namespace NzbDrone.Core.MediaFiles
                 localMovie.Movie.Path = _buildMoviePaths.BuildPath(localMovie.Movie, false);
             }
 
-            var extension = Path.GetExtension(localMovie.Path);
-            var partSuffix = GetPartSuffixForStack(localMovie);
-            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension, suffix: partSuffix);
-            newFileName = MovieMultiPartHelper.WithPartSuffixToken(newFileName, partSuffix);
+            var newFileName = BuildImportFileName(movieFile, localMovie, out var extension);
             var filePath = _buildFileNames.BuildFilePath(localMovie.Movie, newFileName, extension);
 
             EnsureMovieFolder(movieFile, localMovie, filePath);
@@ -209,6 +203,15 @@ namespace NzbDrone.Core.MediaFiles
         private void EnsureMovieFolder(MovieFile movieFile, LocalMovie localMovie, string filePath)
         {
             EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
+        }
+
+        private string BuildImportFileName(MovieFile movieFile, LocalMovie localMovie, out string extension)
+        {
+            extension = Path.GetExtension(localMovie.Path);
+            var partSuffix = GetPartSuffixForStack(localMovie);
+            var newFileName = _buildFileNames.BuildFileName(localMovie.Movie, movieFile, null, localMovie.CustomFormats, extension: extension, suffix: partSuffix);
+
+            return MovieMultiPartHelper.WithPartSuffixToken(newFileName, partSuffix);
         }
 
         // Gets the part suffix token for a newly imported stack member. Gated on the setting,

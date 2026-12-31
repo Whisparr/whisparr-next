@@ -222,10 +222,11 @@ namespace NzbDrone.Core.Organizer
             // Local to this call: FileNameBuilder is a singleton, so a field would carry one
             // over-long name's trim into every name built after it.
             var trimEnd = 0;
+            var maxTitleRunes = (movie.Title ?? string.Empty).EnumerateRunes().Count();
 
             if (itemType == ItemType.Movie)
             {
-                AddMovieTokens(tokenHandlers, movie);
+                AddMovieTokens(tokenHandlers, movie, () => trimEnd);
             }
             else
             {
@@ -261,7 +262,7 @@ namespace NzbDrone.Core.Organizer
 
                     if (componentLengthLimit > 0)
                     {
-                        while (GetEncodedLength(component) > componentLengthLimit && trimEnd < componentLengthLimit)
+                        while (GetEncodedLength(component) > componentLengthLimit && trimEnd < Math.Max(componentLengthLimit, maxTitleRunes))
                         {
                             trimEnd++;
                             component = ReplaceTokens(splitPattern, tokenHandlers, namingConfig).Trim();
@@ -330,7 +331,7 @@ namespace NzbDrone.Core.Organizer
 
             if (itemType == ItemType.Movie)
             {
-                AddMovieTokens(tokenHandlers, movie);
+                AddMovieTokens(tokenHandlers, movie, () => 0);
             }
             else
             {
@@ -802,12 +803,12 @@ namespace NzbDrone.Core.Organizer
             return $"{TruncateRunesToCharLength(input, maxLength - 3).TrimEnd(' ', '.')}{{ellipsis}}";
         }
 
-        private void AddMovieTokens(Dictionary<string, Func<TokenMatch, string>> tokenHandlers, Movie movie)
+        private void AddMovieTokens(Dictionary<string, Func<TokenMatch, string>> tokenHandlers, Movie movie, Func<int> trimEnd)
         {
-            tokenHandlers["{Movie Title}"] = m => Truncate(GetLanguageTitle(movie), m.CustomFormat);
-            tokenHandlers["{Movie CleanTitle}"] = m => Truncate(CleanTitle(GetLanguageTitle(movie)), m.CustomFormat);
-            tokenHandlers["{Movie TitleThe}"] = m => Truncate(TitleThe(movie.Title), m.CustomFormat);
-            tokenHandlers["{Movie CleanTitleThe}"] = m => Truncate(CleanTitle(TitleThe(movie.Title)), m.CustomFormat);
+            tokenHandlers["{Movie Title}"] = m => TrimAndTruncate(GetLanguageTitle(movie), m.CustomFormat, trimEnd());
+            tokenHandlers["{Movie CleanTitle}"] = m => TrimAndTruncate(CleanTitle(GetLanguageTitle(movie)), m.CustomFormat, trimEnd());
+            tokenHandlers["{Movie TitleThe}"] = m => TrimAndTruncate(TitleThe(movie.Title), m.CustomFormat, trimEnd());
+            tokenHandlers["{Movie CleanTitleThe}"] = m => TrimAndTruncate(CleanTitle(TitleThe(movie.Title)), m.CustomFormat, trimEnd());
             tokenHandlers["{Movie TitleFirstCharacter}"] = m => TitleFirstCharacter(TitleThe(GetLanguageTitle(movie)));
             tokenHandlers["{Movie Collection}"] = m => Truncate(movie.MovieMetadata.Value.CollectionTitle, m.CustomFormat);
         }
