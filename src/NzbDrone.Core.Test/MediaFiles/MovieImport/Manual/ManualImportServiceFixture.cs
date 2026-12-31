@@ -30,6 +30,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
     [TestFixture]
     public class ManualImportServiceFixture : CoreTest<ManualImportService>
     {
+        private static readonly string Folder = @"C:\Test\Unknown".AsOsAgnostic();
+
         [Test]
         public void should_return_nothing_for_an_unknown_download()
         {
@@ -149,39 +151,17 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
                   .Setup(s => s.GetItemsInFolder(Folder))
                   .Returns(new List<MoviePathEntry> { new() { Id = 1, Path = Folder, ItemType = ItemType.Movie } });
             Mocker.GetMock<IMovieService>().Setup(s => s.FindByPath(Folder)).Returns(movie);
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), movie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Returns<List<string>, Movie, DownloadClientItem, ParsedMovieInfo, bool, bool>((paths, _, _, _, _, _) => new List<ImportDecision>
+                  {
+                      new(new LocalMovie { Path = paths[0], Movie = movie, Quality = new QualityModel(Quality.Unknown), Languages = new List<Language>() })
+                  });
 
-            Subject.GetMediaFiles(Folder, null, null, true);
+            var items = Subject.GetMediaFiles(Folder, null, null, true);
 
+            items.Should().ContainSingle().Which.Movie.Should().Be(movie);
             Mocker.GetMock<IMovieService>().Verify(v => v.FindByPath(Folder), Times.Once());
-            ExceptionVerification.ExpectedWarns(1);
-        }
-
-        private static readonly string Folder = @"C:\Test\Unknown".AsOsAgnostic();
-
-        private List<string> GivenUnknownFiles(params string[] names)
-        {
-            var files = names.Select(n => System.IO.Path.Combine(Folder, n)).ToList();
-
-            Mocker.GetMock<ISceneFolderLayout>()
-                  .Setup(s => s.GetItemsInFolder(It.IsAny<string>()))
-                  .Returns(new List<MoviePathEntry>());
-            Mocker.GetMock<IConfigService>().SetupGet(s => s.WhisparrFolderLimit).Returns(100);
-            Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderExists(Folder)).Returns(true);
-            Mocker.GetMock<IDiskProvider>().Setup(s => s.GetDirectories(Folder)).Returns(Array.Empty<string>());
-            Mocker.GetMock<IDiskScanService>()
-                  .Setup(s => s.FilterPaths(Folder, It.IsAny<IEnumerable<string>>(), It.IsAny<bool>()))
-                  .Returns<string, IEnumerable<string>, bool>((_, paths, _) => paths.ToList());
-            Mocker.GetMock<IDiskScanService>()
-                  .Setup(s => s.GetVideoFiles(Folder, false))
-                  .Returns(files.ToArray());
-            Mocker.GetMock<IAggregationService>()
-                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
-                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
-            Mocker.GetMock<IVideoHashService>()
-                  .Setup(s => s.ComputeOsHash(It.IsAny<string>()))
-                  .Returns<string>(p => "hash-" + System.IO.Path.GetFileName(p));
-
-            return files;
         }
 
         [Test]
@@ -1025,6 +1005,32 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
             result.Single().Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie &&
                                                             r.Message == "Multiple possible items found matching: Movie.2020.mkv");
             ExceptionVerification.ExpectedWarns(1);
+        }
+
+        private List<string> GivenUnknownFiles(params string[] names)
+        {
+            var files = names.Select(n => System.IO.Path.Combine(Folder, n)).ToList();
+
+            Mocker.GetMock<ISceneFolderLayout>()
+                  .Setup(s => s.GetItemsInFolder(It.IsAny<string>()))
+                  .Returns(new List<MoviePathEntry>());
+            Mocker.GetMock<IConfigService>().SetupGet(s => s.WhisparrFolderLimit).Returns(100);
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderExists(Folder)).Returns(true);
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.GetDirectories(Folder)).Returns(Array.Empty<string>());
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.FilterPaths(Folder, It.IsAny<IEnumerable<string>>(), It.IsAny<bool>()))
+                  .Returns<string, IEnumerable<string>, bool>((_, paths, _) => paths.ToList());
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.GetVideoFiles(Folder, false))
+                  .Returns(files.ToArray());
+            Mocker.GetMock<IAggregationService>()
+                  .Setup(s => s.Augment(It.IsAny<LocalMovie>(), It.IsAny<DownloadClientItem>()))
+                  .Returns<LocalMovie, DownloadClientItem>((lm, _) => lm);
+            Mocker.GetMock<IVideoHashService>()
+                  .Setup(s => s.ComputeOsHash(It.IsAny<string>()))
+                  .Returns<string>(p => "hash-" + System.IO.Path.GetFileName(p));
+
+            return files;
         }
     }
 }
