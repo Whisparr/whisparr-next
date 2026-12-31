@@ -184,7 +184,7 @@ namespace NzbDrone.Core.Test.UpdateTests
 
             Mocker.GetMock<ICheckUpdateService>().Setup(c => c.AvailableUpdate()).Throws(new HttpException(request, response));
 
-            Subject.Execute(new ApplicationUpdateCheckCommand());
+            Subject.Execute(new ApplicationCheckUpdateCommand());
 
             Mocker.GetMock<IManageCommandQueue>()
                   .Verify(c => c.Push(It.IsAny<ApplicationUpdateCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Never());
