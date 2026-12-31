@@ -207,6 +207,48 @@ namespace NzbDrone.Common.Test.DiskTests
         }
 
         [Test]
+        public void should_fall_back_to_copy_delete_on_cross_device_move()
+        {
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(v => v.MoveFile(_sourcePath, _targetPath, false))
+                  .Throws(new IOException("Invalid cross-device link"));
+
+            var result = Subject.TransferFile(_sourcePath, _targetPath, TransferMode.Move);
+
+            result.Should().Be(TransferMode.Move);
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.CopyFile(_sourcePath, _targetPath, false), Times.Once());
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.DeleteFile(_sourcePath), Times.Once());
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.FileExists(_sourcePath), Times.Never());
+        }
+
+        [Test]
+        public void should_rollback_copy_when_cross_device_source_delete_fails()
+        {
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(v => v.MoveFile(_sourcePath, _targetPath, false))
+                  .Throws(new IOException("Invalid cross-device link"));
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(v => v.DeleteFile(_sourcePath))
+                  .Throws(new IOException("source locked"));
+
+            Assert.Throws<IOException>(() => Subject.TransferFile(_sourcePath, _targetPath, TransferMode.Move));
+
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.DeleteFile(_targetPath), Times.Once());
+        }
+
+        [Test]
+        public void should_not_fall_back_to_copy_on_non_cross_device_move_error()
+        {
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(v => v.MoveFile(_sourcePath, _targetPath, false))
+                  .Throws(new IOException("disk error"));
+
+            Assert.Throws<IOException>(() => Subject.TransferFile(_sourcePath, _targetPath, TransferMode.Move));
+
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.CopyFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never());
+        }
+
+        [Test]
         public void should_use_move_on_cifs_if_same_mount()
         {
             _sourceMount.DriveFormat = "cifs";

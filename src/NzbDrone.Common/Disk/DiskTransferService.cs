@@ -26,6 +26,24 @@ namespace NzbDrone.Common.Disk
             _logger = logger;
         }
 
+        private static bool IsCrossDeviceException(Exception ex)
+        {
+            const int errorNotSameDevice = unchecked((int)0x80070012);
+
+            for (var current = ex; current != null; current = current.InnerException)
+            {
+                if (current is IOException &&
+                    (current.HResult == errorNotSameDevice ||
+                     current.Message.Contains("cross-device", StringComparison.OrdinalIgnoreCase) ||
+                     current.Message.Contains("EXDEV", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private string ResolveRealParentPath(string path)
         {
             if (!_diskProvider.FolderExists(path.GetParentPath()))
@@ -388,7 +406,15 @@ namespace NzbDrone.Common.Disk
                     return TransferMode.Move;
                 }
 
-                TryMoveFileVerified(sourcePath, targetPath, originalSize);
+                if (!isSameMount)
+                {
+                    TryCrossDeviceMoveVerified(sourcePath, targetPath, originalSize);
+                }
+                else
+                {
+                    TryMoveFileVerified(sourcePath, targetPath, originalSize);
+                }
+
                 return TransferMode.Move;
             }
 
@@ -494,6 +520,40 @@ namespace NzbDrone.Common.Disk
             {
                 _diskProvider.MoveFile(sourcePath, targetPath);
                 VerifyFile(sourcePath, targetPath, originalSize, "move");
+            }
+            catch (Exception ex)
+            {
+                if (ex is not FileAlreadyExistsException)
+                {
+                    RollbackPartialMove(sourcePath, targetPath);
+                }
+
+                throw;
+            }
+        }
+
+        private void TryCrossDeviceMoveVerified(string sourcePath, string targetPath, long originalSize)
+        {
+            try
+            {
+                _diskProvider.MoveFile(sourcePath, targetPath);
+                VerifyFile(sourcePath, targetPath, originalSize, "move");
+            }
+            catch (Exception ex) when (IsCrossDeviceException(ex))
+            {
+                // rename(2) fails with EXDEV across mounts; copy verified, then remove the source.
+                _logger.Debug(ex, "Cross-device move failed, using verified copy and delete.");
+                TryCopyFileVerified(sourcePath, targetPath, originalSize);
+
+                try
+                {
+                    _diskProvider.DeleteFile(sourcePath);
+                }
+                catch
+                {
+                    RollbackCopy(sourcePath, targetPath);
+                    throw;
+                }
             }
             catch (Exception ex)
             {
