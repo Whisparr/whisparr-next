@@ -19,6 +19,9 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("TwinkPOP - Sweet Twink Sweat - Callum West, Maverick Sun BB 1080p.mp4", "TwinkPOP", "sweet twink sweat callum west maverick sun bb")]
         [TestCase("Helix Studios - Shower Sex - Joey Mills 1080p BluRay x264.mkv", "Helix Studios", "shower sex joey mills")]
         [TestCase("Helix Studios - Shower Sex - Joey Mills [DVDRip XviD AC3]", "Helix Studios", "shower sex joey mills")]
+        [TestCase("[Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, Big Tits, All Sex, 1080p]", "Shoplyfter", "case no 8005272 lingerie thief pays with her pussy")]
+        [TestCase("[Shoplyfter.com] Performer Name (Some Case - Another Title) [2025 г, All Sex, 720p]", "Shoplyfter", "some case another title")]
+        [TestCase("[Shoplyfter.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, 1080p].mp4", "Shoplyfter", "case no 8005272 lingerie thief pays with her pussy")]
         public void should_parse_dateless_studio_title_release(string title, string studio, string releaseTokens)
         {
             var result = Parser.Parser.ParseMovieTitle(title);
@@ -37,6 +40,8 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Helix Studios - Shower Sex - Joey Mills & Landon Vega [720p].mp4", 720)]
         [TestCase("Helix Studios - Spitroasted - Blake Mitchell, Corbin Colby & Clay Turner [1080p+Photoset]", 1080)]
         [TestCase("Bully Him – You can't Hide From Me – Cyrus Stark & Jack Waters (1080P)", 1080)]
+        [TestCase("[Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, Big Tits, All Sex, 1080p]", 1080)]
+        [TestCase("[Shoplyfter.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, 1080p].mp4", 1080)]
         public void should_still_parse_quality_of_dateless_release(string title, int resolution)
         {
             Parser.Parser.ParseMovieTitle(title).Quality.Quality.Resolution.Should().Be(resolution);
@@ -51,6 +56,7 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Helix - Return to Helix Academy ~HEVC (1080p)")]
         [TestCase("Bully Him – You can't Hide From Me – Cyrus Stark & Jack Waters (1080P)")]
         [TestCase("TwinkPOP - Sweet Twink Sweat - Callum West, Maverick Sun BB 1080p.mp4")]
+        [TestCase("[Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, Big Tits, All Sex, 1080p]")]
         public void should_not_parse_release_group_from_dateless_release(string title)
         {
             Parser.Parser.ParseMovieTitle(title).ReleaseGroup.Should().BeNullOrEmpty();
@@ -80,6 +86,8 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Studio - 2017-08-04 - Some Title. [WEBDL-480p]", "Studio", "2017-08-04")]
         [TestCase("[Deeper] Key Mistress - Jessi Rae - 2025-12-18 - 1080p", "Deeper", "2025-12-18")]
         [TestCase("[BellesaFilms] The Sister - Ashley Lane, Mannie Coco (2025-09-28) [2160p]", "BellesaFilms", "2025-09-28")]
+        [TestCase("[Studio] Performer Name (Title / 08.01.2021) [2021 г., Big Tits, 3840p] [Oculus Rift / Vive]", "Studio", "2021-01-08")]
+        [TestCase("[Studio.com] Performer & Performer - Studio Title (18.05.2019) [2019 г., Anal, 1080p]", "Studio", "2019-05-18")]
         public void should_prefer_dated_patterns(string title, string studio, string releaseDate)
         {
             var result = Parser.Parser.ParseMovieTitle(title);
@@ -124,6 +132,26 @@ namespace NzbDrone.Core.Test.ParserTests
             result.IsDatelessScene.Should().BeTrue();
             result.StudioTitle.Should().Be("Mission Impossible");
             result.PrimaryMovieTitle.Should().Be("Mission Impossible - Ghost Protocol");
+        }
+
+        [Test]
+        public void should_keep_title_and_performer_for_year_only_scene_release()
+        {
+            var result = Parser.Parser.ParseMovieTitle("[Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, Big Tits, All Sex, 1080p]");
+
+            result.FirstPerformer.Should().Be("Nia Bleu");
+            result.PrimaryMovieTitle.Should().Be("Case No. 8005272 - Lingerie Thief Pays With Her Pussy");
+        }
+
+        [TestCase("[Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, Big Tits, All Sex, 1080p]", 2026)]
+        [TestCase("[Shoplyfter.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, 1080p].mp4", 2026)]
+        [TestCase("[Shoplyfter.com] Performer Name (Deception) [2019 г., Hardcore, 720p].mkv", 2019)]
+        public void should_keep_year_for_year_only_scene_release(string title, int year)
+        {
+            var result = Parser.Parser.ParseMovieTitle(title);
+
+            result.IsDatelessScene.Should().BeTrue();
+            result.Year.Should().Be(year);
         }
     }
 }

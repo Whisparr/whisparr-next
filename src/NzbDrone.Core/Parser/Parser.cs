@@ -178,6 +178,14 @@ namespace NzbDrone.Core.Parser
                 RegexOptions.IgnoreCase | RegexOptions.Compiled,
                 RegexDefaults.Timeout),
 
+            // Russian tracker scene releases that carry only a year and tags in the trailing bracket:
+            // [Shoplyfter.com / TeamSkeet.com] Nia Bleu (Case No. 8005272 - Lingerie Thief Pays With Her Pussy) [2026 г., Hardcore, Big Ass, 1080p]
+            // The parenthesized text is the scene title, kept verbatim for dateless exact-title matching.
+            // Declared after the dated patterns so releases with a date inside the parentheses keep their date.
+            new Regex(pattern: @"^(?<yearonlyscene>)\[(?<studiotitle>[^\]]+)\]\s+(?<performer>[^()\[\]]+?)\s+\((?<releasetoken>(?!.*\d{1,4}[./-]\d{1,2}[./-]\d{1,4})[^()\[\]]+?)\)\s*\[\s*(?<year>(?:19|20)\d{2})\s*г\.?[^\[\]]*\](?:\s*\[[^\]]*\])*(?:\.\w{2,4})?$",
+                      options: RegexOptions.IgnoreCase | RegexOptions.Compiled,
+                      matchTimeout: RegexDefaults.Timeout),
+
             // Some german or french tracker formats (missing year, ...) (Only applies to german and TrueFrench releases) - see ParserFixture for examples and tests - french removed as it broke all movies w/ french titles
             new Regex(@"^(?<title>(?![(\[]).+?)((\W|_))(" + EditionRegex + @".{1,3})?(?:(?<!(19|20)\d{2}.*?)(?<!(?:Good|The)[_ .-])(German|TrueFrench))(.+?)(?=((19|20)\d{2}|$))(?<year>(19|20)\d{2}(?!p|i|\d+|\]|\W\d+))?(\W+|_|$)(?!\\)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout),
 
@@ -985,6 +993,7 @@ namespace NzbDrone.Core.Parser
         private static ParsedMovieInfo ParseMatchCollection(MatchCollection matchCollection, string releaseTitle)
         {
             var isDateless = matchCollection[0].Groups[DatelessConst].Success;
+            var isYearOnlyScene = matchCollection[0].Groups["yearonlyscene"].Success;
 
             // Quality tags left in the name once the trailing ones are cut off mean a group release, not a dateless scene: "Studio - Title 1080p [GRP]",
             // "Studio - Title (1080p) [GRP]", "Some Movie - Part 2 WEB-DL 1080p x264-GROUP". Leave it to the patterns after this one, which parse it as on eros-develop.
@@ -993,7 +1002,7 @@ namespace NzbDrone.Core.Parser
                 return null;
             }
 
-            if (!isDateless && !matchCollection[0].Groups[AirYearConst].Success && !matchCollection[0].Groups[CodeConst].Success && !matchCollection[0].Groups[EpisodeConst].Success && !matchCollection[0].Groups[StashIdConst].Success)
+            if (!isDateless && !isYearOnlyScene && !matchCollection[0].Groups[AirYearConst].Success && !matchCollection[0].Groups[CodeConst].Success && !matchCollection[0].Groups[EpisodeConst].Success && !matchCollection[0].Groups[StashIdConst].Success)
             {
                 if (!matchCollection[0].Groups["title"].Success || matchCollection[0].Groups["title"].Value == "(")
                 {
@@ -1212,13 +1221,20 @@ namespace NzbDrone.Core.Parser
                 result.FirstPerformer = firstPerformer;
                 result.StudioTitle = studioTitle;
 
-                if (isDateless)
+                if (isDateless || isYearOnlyScene)
                 {
                     // Without a date the scene can only be matched by title / performers within the studio,
                     // see MovieService.FindByStudioAndReleaseDate. Keep the name as a movie title as well,
                     // so a dateless "Movie Title - Subtitle" release can still fall back to a movie lookup.
-                    // The dateless pattern has no code group, so a "Scene-123" in the title is not a code either.
+                    // Neither pattern has a code group, so a "Scene-123" in the title is not a code either.
                     result.IsDatelessScene = true;
+                    if (isYearOnlyScene && int.TryParse(matchCollection[0].Groups["year"].Value, out var year))
+                    {
+                        // Preserve the year for the movie fallback: without it a Title match would bypass
+                        // the FuzzyTitle hold in CompletedDownloadService and import into a different year.
+                        result.Year = year;
+                    }
+
                     result.Code = null;
                     result.ReleaseTokens = result.ReleaseTokens.Trim();
                     result.MovieTitles.Add(matchCollection[0].Value.StartsWith('[')
