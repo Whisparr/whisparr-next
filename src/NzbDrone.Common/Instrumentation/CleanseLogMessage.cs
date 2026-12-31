@@ -64,7 +64,10 @@ namespace NzbDrone.Common.Instrumentation
             Rule(@"discord.com/api/webhooks/((?<secret>[\w-]+)/)?(?<secret>[\w-]+)"),
 
             // Telegram
-            Rule(@"api.telegram.org/bot(?<id>[\d]+):(?<secret>[\w-]+)/")
+            Rule(@"api.telegram.org/bot(?<id>[\d]+):(?<secret>[\w-]+)/"),
+
+            // Slack
+            Rule(@"hooks.slack.com/services/(?<secret>[\w-]+)/(?<secret>[\w-]+)/(?<secret>[\w-]+)")
         };
 
         private static readonly Regex CleanseRemoteIPRegex = Rule(@"(?:Auth-\w+(?<!Failure|Unauthorized) ip|from) (\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})", RegexOptions.None);
