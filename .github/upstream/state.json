@@ -4,8 +4,8 @@
     "sonarr": {
       "repo": "Sonarr/Sonarr",
       "branch": "develop",
-      "highWater": "5c6c271fdabaf3f6dda17511672f1f2ad7596ec5",
-      "highWaterNote": "2026-12 'Retry failing real HttpClient test', the Sonarr develop tip on 2026-12-12, closing the first December sync (28 commits after 03f822c782, the November close). Everything at or before this mark is settled. The post-12th part of 2026-10 (after 57816c149d, the 2026-10-12 tip where the Eros-era sync stopped; v5 was promoted to develop that day and v5-develop deleted) was worked in upstream order, about 40 commits per PR. Batch 1 (Oct 12-16, ending b287a95ca0) also recorded 26 redesign styling deferrals from later in the backlog, kept open on the redesign decision (deferred, not skipped, per paul and Gykes on 2026-11-25). Advance only when everything at or before the new mark is settled."
+      "highWater": "47a64489a6ae17e73057a2b7b5fb7970b8b16323",
+      "highWaterNote": "2026-12 second batch, all 48 commits after 5c6c271fda dispositioned (9 picks/adapts applied, rest skipped or deferred with reasons)."
     }
   },
   "dispositions": {
@@ -5753,6 +5753,297 @@
         "month": "2026-12",
         "disposition": "adapt",
         "reason": "Only the assertion fix applies: should_execute_typed_get called Url.EndsWith and threw away the result. The Retry attributes are for the expired.badssl.com tests, which this tree does not have."
+      },
+      "9e4aec403ef94b290f12cb4d48a1afb8e9146122": {
+        "subject": "Multiple Translations updated by Weblate",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Weblate translation update for non-English JSON files. Translations come from Weblate, never cherry-picks."
+      },
+      "88b46ba088a9a5e2ee7e90c28726519ee48aecee": {
+        "subject": "Fixed: Indexers disabled longer than Retry-After",
+        "month": "2026-12",
+        "disposition": "adapt",
+        "reason": "Added exactRetryAfter to ProviderStatusServiceBase, HttpIndexerBase and DownloadService plus tests. BroadcastheNetFixture and the Newznab caps test don't exist here, so the existing fixtures were adapted instead."
+      },
+      "bb29e17e69d82bf369b40cb6faf2cb852421e1fc": {
+        "subject": "Fix key uniqueness for series delete and organize modals",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Key uniqueness in Series delete and organize modals. Whisparr has no Series entity or corresponding modals."
+      },
+      "f96707ceebfa7210f86837b2a0d1ba7908269a28": {
+        "subject": "Bump .NET to 10.0.16",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Upstream .NET SDK 10.0.405 and Microsoft/test package version bumps across Sonarr.* csproj. Our global.json pins 10.0.101 with latestFeature rollForward and our csproj/package graph differs; dependency bumps are tracked separately."
+      },
+      "72c3c09fadae03237eed1c3c15d543d3abd6a6fd": {
+        "subject": "Pin Microsoft.Bcl.Cryptography",
+        "month": "2026-12",
+        "disposition": "have",
+        "reason": "Whisparr.Http.csproj already pins Microsoft.Bcl.Cryptography 10.0.16."
+      },
+      "0557436328d353694f99f4fc183166a256a032d7": {
+        "subject": "Hide Slack webhook URLs in logs",
+        "month": "2026-12",
+        "disposition": "adapt",
+        "reason": "Added hooks.slack.com/services regex and test case to CleanseLogMessage; adapted to our Rule helper style."
+      },
+      "ed61c7ca73d11a8016da406d504d929401495777": {
+        "subject": "New: MDBList Import List",
+        "month": "2026-12",
+        "disposition": "defer",
+        "reason": "New MDBList import list integration with its own settings, parser, tests and en.json keys. Feature decision rather than a sync decision.",
+        "blockedBy": "maintainer decision on adding the MDBList import list integration (new provider plus our own en.json keys)"
+      },
+      "0647e4f0da88471e87bf786a0f6133a36c9be440": {
+        "subject": "New: Custom OIDC Provider name for login button",
+        "month": "2026-12",
+        "disposition": "defer",
+        "reason": "New user-facing OIDC provider name setting touching en.json, Sonarr.Api.V5 settings and frontend; requires our own translation key and feature approval.",
+        "blockedBy": "maintainer decision on the custom OIDC provider name feature and our own en.json key"
+      },
+      "3e1aba4aa7adfee73756cec7b15c81025559164b": {
+        "subject": "Prevent update check failures from stopping all health checks from running",
+        "month": "2026-12",
+        "disposition": "pick",
+        "reason": "Applies as-is; catches AvailableUpdate failures so a failed update check doesn't stop other health checks."
+      },
+      "541198aa1fe63e7868b1735c6adbd8f721cff5f0": {
+        "subject": "Scheduled update check failing when Sonarr's services return an error",
+        "month": "2026-12",
+        "disposition": "adapt",
+        "reason": "Catches GetUpdatePackage failures in Execute(ApplicationCheckUpdateCommand); adapted the new test to our command name ApplicationCheckUpdateCommand."
+      },
+      "c77a6bb84516a45512ec7611db8e1c5bd6e3daf3": {
+        "subject": "Proxy health check failing when Sonarr's services return an error",
+        "month": "2026-12",
+        "disposition": "have",
+        "reason": "ProxyCheck.cs already sets SuppressHttpError and ProxyCheckFixture already covers the error codes."
+      },
+      "c83cbae166a3bdda1e31f947d558693a2975b792": {
+        "subject": "Fixed: Slow mount health check with large libraries",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Batches GetMountsForPaths for Series paths; our MountCheck uses AllMoviePaths and shared IDiskProvider/Mono/Windows providers, so this needs a dedicated port touching shared disk code."
+      },
+      "686ddb9fa667ef31c117e07f3370498c5c142dc6": {
+        "subject": "Fixed: TheTVDB source details on small screens ",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "TheTVDB metadata source settings UI; we don't have frontend/src/Settings/MetadataSource/TheTvdb.tsx or its CSS module."
+      },
+      "9c8dd58f7bd90e138e9e84ed93814f6085914975": {
+        "subject": "Fixed: Season and episode monitored status not updating after toggling a season",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Series/Season monitored toggle hook; no Series/Season entities in Whisparr."
+      },
+      "4b81273d3efd2d0cd7c605f7757edd8144b2f635": {
+        "subject": "Fixed: Statistics chart percentages, tooltips and colors",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Sonarr statistics chart components (createSlicePattern, formatPercent, DoughnutChart options) differ from our Statistics/Charts implementation."
+      },
+      "d938d2a639106d0a409295156ced3c2940e43da0": {
+        "subject": "Fixed: Episode order when selecting episodes for multiple files in Manual Import",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Episode ordering for the multi-file episode selection modal; Whisparr manual import has no episode/season selection."
+      },
+      "4205a2763c577f38b72466dbb36ff2fe3da8fc83": {
+        "subject": "New: Write original language to series NFO",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Writes originallanguage to series NFO from Series.OriginalLanguage; our XbmcMetadata writes movie NFO and Movie has no OriginalLanguage."
+      },
+      "f5230759f019cee55260eb7fdb27935a254205dc": {
+        "subject": "Fixed: Slow housekeeping when cleaning up conflicting metadata files",
+        "month": "2026-12",
+        "disposition": "adapt",
+        "reason": "Adapted the grouped SQL to our MetadataFiles schema (Type = 1 and MovieId instead of Type = 2 and SeriesId)."
+      },
+      "35ea7ea0278518a6390cc5f67218304feac874b5": {
+        "subject": "Fixed: Email notifications failing on macOS",
+        "month": "2026-12",
+        "disposition": "pick",
+        "reason": "Applies as-is; sets client.CheckCertificateRevocation = false for macOS email."
+      },
+      "103f12da4552385336fcd30cbab30065ee558ca3": {
+        "subject": "Fixed: Parsing release names with multiple alternate titles",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Parser gate: touches src/NzbDrone.Core/Parser/Parser.cs for multiple alternate titles. Our grammar parses scenes with full dates/performers/studios and movies by year; no failing test against our parser."
+      },
+      "f8e9c8e6c363f4d8a225332f772afcff858f1109": {
+        "subject": "Fixed: Parsing anime absolute episode numbers prefixed with EP",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Parser gate: anime absolute episode numbers prefixed with EP; Whisparr has no absolute episode concept."
+      },
+      "fe1aec44229c00689caaeb93ce40f5b9b5d9866f": {
+        "subject": "Multiple Translations updated by Weblate",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Weblate translation update for non-English JSON files. Translations come from Weblate, never cherry-picks."
+      },
+      "5126c8031d08fb3c981befb0e2afefe304cd143c": {
+        "subject": "Automated API Docs update",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Regenerated openapi.json for V3 and V5. We retired the checked-in spec and its bot; the spec is generated at runtime."
+      },
+      "5954ca69a5316d82335d468a4151166654ebeebe": {
+        "subject": "New: Media info columns for Cutoff Unmet page",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Media info columns on Sonarr's CutoffUnmetRow/Episode UI; no Episode model or CutoffUnmet page here."
+      },
+      "cb9f2d87af71030241be95970236c13d8f0aef0c": {
+        "subject": "Bump MailKit to 5.0.0",
+        "month": "2026-12",
+        "disposition": "adapt",
+        "reason": "Bumped MailKit to 5.0.0 across all csproj references and switched Email.Send to new SmtpSendRequest(email)."
+      },
+      "9d4aec2b97fcca89cf59ff787bb8c7d493bde788": {
+        "subject": "Bump Selenium.Support to 4.55.0",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Selenium.Support 4.55.0 / ChromeDriver 159 bump and AutomationTest rewrite for Sonarr; our automation test and csproj differ, so this needs separate verification."
+      },
+      "1103e97f5bc81acadd3ee061ee6b1fab0f62eafd": {
+        "subject": "Fix saving indexers for release profiles from legacy API",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "ReleaseProfile IndexerIds/IndexerId legacy API fix involving Sonarr.Api.V3/V5 resources; no equivalent legacy indexer-id quirk in our release profiles."
+      },
+      "2b8e870529bf43516ec6330230ebe250dc032a5a": {
+        "subject": "Fixed: Invalidate other sessions when username or password changes",
+        "month": "2026-12",
+        "disposition": "defer",
+        "reason": "Invalidates other sessions when username/password changes (577 lines across Sonarr.Http auth, Sonarr.Api.V5 settings and new services); needs a dedicated port to our auth stack.",
+        "blockedBy": "dedicated port of security stamp and session invalidation to Whisparr's auth/OIDC stack"
+      },
+      "d9604fbbf5c17b246fa4dfc02ff7f7bcb8f5398b": {
+        "subject": "Fixed: Health messages and disk space overflowing on small screens",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "CSS overflow fixes for Sonarr's FieldSet, Health and DiskSpace modules; our CSS modules and layout differ."
+      },
+      "72d02ea068a052a421b2534327f61b1b8ba543d8": {
+        "subject": "Fixed: Long episode titles squeezing other columns",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Series Details EpisodeRow CSS; no EpisodeRow here."
+      },
+      "113d85ff9337f5c1ca1cb42073acd3324dd0bdfe": {
+        "subject": "Fixed: Today highlight not updating in calendar week view",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Today highlight in Sonarr's calendar week view components; our Calendar implementation differs."
+      },
+      "1a630b98f1efba79fb99ed11c92d8a57853b4729": {
+        "subject": "Fixed: Episode details modal closing with queue episode titles popover",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Episode details modal / queue episode titles popover CSS and TSX; no EpisodeTitleCellContent here."
+      },
+      "620050f6ccba83a8def1c28c2a7c67a1b8530dbb": {
+        "subject": "Prevent tapping hidden poster actions on touch devices",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "SeriesIndexPoster.module.css only; no Series posters here."
+      },
+      "675cda662189606c6ed590b1af1e0339503fbdd5": {
+        "subject": "Reduce alert border brightness in dark theme",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "frontend/src/Styles/Themes/themes.css doesn't exist; our themes are TypeScript (dark.ts, light.ts, pinkDark.ts, pinkLight.ts)."
+      },
+      "378ccb9fd038a85c8f928c563624dda4bfd7a0d5": {
+        "subject": "Fixed: Filter value suggestions clipped inside custom filter modal",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "AutoSuggestInput FloatingPortal fix uses @floating-ui/react; our AutoSuggestInput has a different implementation."
+      },
+      "c113cbccac70e68088d2b339a336943c3e09cfb1": {
+        "subject": "Fixed: Multiple delayed releases for the same episode shown in queue",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "PendingReleaseService queue dedupe for multiple delayed releases of the same episode; our pending release model is movie/scene based."
+      },
+      "d30dfba7247f0cae9ba04ce24125f19aeb5fe19e": {
+        "subject": "Fixed: Pushed releases that meet delay profile bypass delayed by pending releases",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "DelayProfileBypass and RssSync pending/delay specifications for episodes; no equivalent episode delay profile here."
+      },
+      "6d24d1c04d89319862e4e5c2dd0eb82088a55f61": {
+        "subject": "Fixed: Brazilian Portuguese metadata from TheTVDB",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Brazilian Portuguese metadata from TheTVDB in SkyHookProxy; our metadata sources are TPDB and StashDB."
+      },
+      "1875a3a6c45c770b2adf8b32fcdbb95acc7f9532": {
+        "subject": "Fixed: Misleading import rejection message for unexpected episodes",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Import rejection message for unexpected episodes in MatchesGrabSpecification; our import rejections use Movie/Scene."
+      },
+      "1b54991af5c301c3782dfba7f1de7bd9576b11f7": {
+        "subject": "Fixed: Error when exiting from the tray icon on Windows",
+        "month": "2026-12",
+        "disposition": "pick",
+        "reason": "Applies as-is to our Windows SysTrayApp.cs; closes and joins the STA tray thread on shutdown."
+      },
+      "7bf96e24d03c51cc87947af3274ea4464ede16e9": {
+        "subject": "Parse scene tag for newznab indexers",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Parses newznab tag=scene attribute into IndexerFlags.Scene; our NewznabRssParser.GetFlags and fixtures diverge enough to need a dedicated port."
+      },
+      "d1ae6770b6e59c28240c0c21c346de5e5e717608": {
+        "subject": "Fixed: Parsing of multiple languages from Torznab indexer releases",
+        "month": "2026-12",
+        "disposition": "pick",
+        "reason": "Applies as-is; splits comma-separated Torznab language attributes and uses AddIfNotNull."
+      },
+      "7dac93dbfdc5fe7b4ab886780c6a7b3b3eef2b6b": {
+        "subject": "Map languages for Newznab/Torznab releases by alternative name",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Maps alternative language names (Brazilian Portuguese, Norwegian Bokmal/Nynorsk) in IsoLanguages; our IsoLanguages.FindByName uses EnglishName and fixtures differ."
+      },
+      "023c67cd0263676eb814fcdc31a33893a9dfb6d0": {
+        "subject": "New: Support ML-DSA signed ID tokens for OIDC",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Adds Microsoft.IdentityModel.Protocols.OpenIdConnect 8.26.0 for ML-DSA signed ID tokens in Sonarr.Host/Http csproj; OIDC token validation dependency bump needs separate security review."
+      },
+      "bee9dda578a02c4a51437e267bd5c2fa6114766d": {
+        "subject": "Fix common path for files on different drives",
+        "month": "2026-12",
+        "disposition": "pick",
+        "reason": "One-line Math.Max guard in GetLongestCommonPath plus TestCases; applies as-is."
+      },
+      "90f860fa66e974c639c0c452c82db37ba236befe": {
+        "subject": "Fixed: Preserve the metadata language when adding series from lookup results",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Preserves metadata language when adding series from lookup results; no Series or metadata language on our movie/scene model."
+      },
+      "0d6c347c6b8d42f114365a760ea84976a4cdd187": {
+        "subject": "Fix build error when mapping series metadata language",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Build fix for series metadata language mapping; paired with 90f860fa6, which does not apply here."
+      },
+      "47a64489a6ae17e73057a2b7b5fb7970b8b16323": {
+        "subject": "Automated API Docs update",
+        "month": "2026-12",
+        "disposition": "skip",
+        "reason": "Generated Sonarr.Api.V5/openapi.json; we retired the checked-in spec and its bot."
       }
     }
   }
