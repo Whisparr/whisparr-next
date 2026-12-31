@@ -55,7 +55,7 @@ function StudioIndexRefreshStudioButton(
     <PageToolbarButton
       label={isSelectMode ? refreshSelectLabel : refreshIndexLabel}
       isSpinning={isRefreshing}
-      isDisabled={!totalItems}
+      isDisabled={!totalItems || !items.length}
       iconName={icons.REFRESH}
       onPress={onPress}
     />

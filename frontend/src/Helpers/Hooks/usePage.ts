@@ -12,6 +12,7 @@ interface PageStore {
   javIndex: number;
   missing: number;
   movieIndex: number;
+  networkIndex: number;
   performerIndex: number;
   queue: number;
   sceneIndex: number;
@@ -28,6 +29,7 @@ const pageStore = create<PageStore>(() => ({
   javIndex: 1,
   missing: 1,
   movieIndex: 1,
+  networkIndex: 1,
   performerIndex: 1,
   queue: 1,
   sceneIndex: 1,
@@ -35,14 +37,16 @@ const pageStore = create<PageStore>(() => ({
   unmappedFiles: 1,
 }));
 
-const usePage = (kind: keyof PageStore) => {
-  const goToPage = (page: number) => {
-    pageStore.setState({ [kind]: page });
-  };
+export const getPage = (kind: keyof PageStore) => pageStore.getState()[kind];
 
+export const setPage = (kind: keyof PageStore, page: number) => {
+  pageStore.setState({ [kind]: page });
+};
+
+const usePage = (kind: keyof PageStore) => {
   return {
     page: pageStore((state) => state[kind]),
-    goToPage,
+    goToPage: (page: number) => setPage(kind, page),
   };
 };
 

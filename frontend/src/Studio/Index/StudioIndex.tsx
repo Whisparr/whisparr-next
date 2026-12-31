@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { SelectProvider } from 'App/SelectContext';
+import Link from 'Components/Link/Link';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
@@ -30,7 +31,13 @@ import StudioIndexTableOptions from './Table/StudioIndexTableOptions';
 import { useStudioIndex } from './useStudioIndex';
 import styles from './StudioIndex.module.css';
 
-function StudioIndex(): React.JSX.Element {
+interface StudioIndexProps {
+  network?: string;
+}
+
+function StudioIndex({
+  network,
+}: Readonly<StudioIndexProps>): React.JSX.Element {
   const {
     items,
     totalItems,
@@ -58,7 +65,7 @@ function StudioIndex(): React.JSX.Element {
     onTableOptionChange,
     onViewSelect,
     StudioSelectModeReinitializer,
-  } = useStudioIndex();
+  } = useStudioIndex({ network });
 
   const customFilters = useCustomFiltersList('studios');
   const hasNoStudio = items.length === 0;
@@ -71,7 +78,10 @@ function StudioIndex(): React.JSX.Element {
         isSelectMode={isSelectMode}
         items={items}
       />
-      <PageContent className={styles.pageContent} title={translate('Studios')}>
+      <PageContent
+        className={styles.pageContent}
+        title={network ?? translate('Studios')}
+      >
         {/*
           HEADER TOOLBAR
         */}
@@ -158,6 +168,13 @@ function StudioIndex(): React.JSX.Element {
         MAIN PAGE BODY
         */}
         <PageContentBody ref={scrollerRef}>
+          {network ? (
+            <div className={styles.networkHeader}>
+              <h1 className={styles.networkTitle}>{network}</h1>
+              <Link to="/studios">{translate('Studios')}</Link>
+            </div>
+          ) : null}
+
           {isFetching ? <LoadingIndicator /> : null}
 
           {/*

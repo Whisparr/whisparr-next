@@ -50,6 +50,19 @@
   flex-grow: 1;
 }
 
+.networkHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+
+  margin-bottom: 16px;
+}
+
+.networkTitle {
+  margin: 0;
+}
+
 @media (--breakpointSmall) {
   .pageContentBodyWrapper {
     flex-basis: auto;

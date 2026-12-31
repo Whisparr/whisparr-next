@@ -142,16 +142,19 @@ export {
 export const setStudioIndexSort = (sortKey: string) => {
   setSort({ sortKey });
   resetPage('studioIndex');
+  resetPage('networkIndex');
 };
 
 export const setStudioIndexFilter = (selectedFilterKey: string | number) => {
   setOption('selectedFilterKey', selectedFilterKey);
   resetPage('studioIndex');
+  resetPage('networkIndex');
 };
 
 export const setStudioIndexView = (view: string) => {
   setOption('view', view);
   resetPage('studioIndex');
+  resetPage('networkIndex');
 };
 
 // The poster options modal sends a partial set of its own keys, so those merge

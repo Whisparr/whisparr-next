@@ -380,8 +380,8 @@ function PageSidebar({
         return '/movies';
       }
 
-      // force Studios highlight when viewing a studio
-      if (pathname.includes('/studio/')) {
+      // force Studios highlight when viewing a studio or network
+      if (pathname.includes('/studio/') || pathname === '/network') {
         return '/studios';
       }
 

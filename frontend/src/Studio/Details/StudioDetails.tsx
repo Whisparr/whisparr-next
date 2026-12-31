@@ -7,6 +7,7 @@ import DetailsPosters from 'Components/DetailsPosters';
 import FieldSet from 'Components/FieldSet';
 import Icon from 'Components/Icon';
 import Label from 'Components/Label';
+import Link from 'Components/Link/Link';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Measure from 'Components/Measure';
 import MenuContent from 'Components/Menu/MenuContent';
@@ -24,6 +25,7 @@ import posterPlaceholder from 'Components/posterPlaceholder';
 import Tooltip from 'Components/Tooltip/Tooltip';
 import { useMovieMonitorAvailability } from 'Helpers/Hooks/useMovieMonitorAvailability';
 import { align, icons, kinds, sizes, tooltipPositions } from 'Helpers/Props';
+import { networkLink } from 'Network/networkLink';
 import OrganizePreviewModal from 'Organize/OrganizePreviewModal';
 import useOrganizeAvailability from 'Organize/useOrganizeAvailability';
 import { useJavAvailable } from 'Settings/MetadataSource/useMetadataSources';
@@ -389,7 +391,13 @@ function StudioDetails() {
                 <div>
                   <span className={styles.years}>{runningYears}</span>
 
-                  <span className={styles.network}>{studio.network}</span>
+                  {studio.network ? (
+                    <span className={styles.network}>
+                      <Link to={networkLink(studio.network)}>
+                        {studio.network}
+                      </Link>
+                    </span>
+                  ) : null}
                 </div>
               </div>
 

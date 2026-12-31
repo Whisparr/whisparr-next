@@ -4,6 +4,7 @@ import ModelBase from 'App/ModelBase';
 import { useSelect } from 'App/SelectContext';
 import { useCustomFiltersList } from 'Filters/useCustomFilters';
 import usePage from 'Helpers/Hooks/usePage';
+import { createNetworkPageTracker } from './networkPage';
 import {
   setStudioIndexFilter,
   setStudioIndexSort,
@@ -13,6 +14,8 @@ import {
   useStudioIndexOptions,
 } from './studioIndexOptionsStore';
 import { useStudioIndexQuery } from './useStudioIndexQuery';
+
+const trackNetworkPage = createNetworkPageTracker();
 
 function StudioSelectModeReinitializer({
   isSelectMode,
@@ -43,9 +46,10 @@ function StudioSelectModeReinitializer({
  * - View mode toggling (table, posters, etc.)
  * - UI interactions (options modal, select mode, etc.)
  *
+ * @param options - Optional network name to narrow the index to one network
  * @returns An object containing studio data, state, and event handlers
  */
-export function useStudioIndex() {
+export function useStudioIndex({ network }: { network?: string } = {}) {
   const {
     sortKey,
     sortDirection,
@@ -56,7 +60,10 @@ export function useStudioIndex() {
     tableOptions,
   } = useStudioIndexOptions();
 
-  const { page, goToPage } = usePage('studioIndex');
+  // Reset the network's page before reading it, so switching to a different
+  // network after a remount never issues a request for the previous page.
+  trackNetworkPage(network);
+  const { page, goToPage } = usePage(network ? 'networkIndex' : 'studioIndex');
   const customFilters = useCustomFiltersList('studios');
 
   const navigate = useNavigate();
@@ -74,6 +81,7 @@ export function useStudioIndex() {
       pageSize,
       sortKey,
       sortDirection,
+      network,
     },
     {
       placeholderData: (prev) => prev,

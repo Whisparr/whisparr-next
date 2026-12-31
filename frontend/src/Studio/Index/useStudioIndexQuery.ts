@@ -25,6 +25,7 @@ export interface StudioIndexQueryParams {
   pageSize: number;
   sortKey: string;
   sortDirection: SortDirection;
+  network?: string;
 }
 
 /**
@@ -99,10 +100,17 @@ export function useStudioIndexQuery(
     filters = filterDef?.filters ?? [];
   }
 
+  // An exact network filter narrows the index to one network without replacing
+  // the user's selected filter.
+  const { network, ...pagingParams } = params;
+  const networkFilters: PropertyFilter[] = network
+    ? [{ key: 'network', type: 'equal', value: network }]
+    : [];
+
   // Combine query parameters with resolved filters
   const queryParams = {
-    ...params,
-    filters,
+    ...pagingParams,
+    filters: [...networkFilters, ...filters],
   };
 
   // Execute API query for paginated studio data
