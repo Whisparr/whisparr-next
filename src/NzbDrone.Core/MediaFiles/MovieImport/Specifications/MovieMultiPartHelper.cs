@@ -17,7 +17,6 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
 
         private static readonly Regex BarePartNumberRegex = new(@"^p(?<number>[0-9]+)$", RegexOptions.Compiled, RegexDefaults.Timeout);
         private static readonly Regex NormalizedPartNumberRegex = new(@"^pt(?<number>[0-9]+)$", RegexOptions.Compiled, RegexDefaults.Timeout);
-        private static readonly Regex TrailingBarePartRegex = new(@"(?:^|[ _.-])p(?<number>[0-9]+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
 
         public static IReadOnlyList<Regex> Regexes { get; } = Array.AsReadOnly(MultiPartRegex);
 
@@ -189,19 +188,14 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
         }
 
         // With Rename Movies off (or a naming format ending in the original title/filename),
-        // the built name can already end in the source's bare "p1" form. Don't append " - pt1"
-        // to "Movie.P1", which would add a second suffix and break stacking.
+        // the built name can already end in the source's bare "p1" form — including inside a
+        // word ("Clip1") that MultiPartRegex matches without a separator. Leave any name
+        // ending in the matching p# alone instead of appending a second " - pt1" suffix.
         private static bool HasMatchingBarePartSuffix(string fileName, string suffix)
         {
             var normalized = NormalizedPartNumberRegex.Match(suffix);
-            if (!normalized.Success)
-            {
-                return false;
-            }
 
-            var trailing = TrailingBarePartRegex.Match(fileName);
-
-            return trailing.Success && trailing.Groups["number"].Value == normalized.Groups["number"].Value;
+            return normalized.Success && fileName.EndsWith("p" + normalized.Groups["number"].Value, StringComparison.OrdinalIgnoreCase);
         }
 
         // Keeps an existing part suffix when a file is renamed, so the parts of a

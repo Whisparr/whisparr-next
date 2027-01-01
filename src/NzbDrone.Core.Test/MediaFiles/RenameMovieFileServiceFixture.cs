@@ -535,23 +535,6 @@ namespace NzbDrone.Core.Test.MediaFiles
                   .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie, true, It.IsAny<IReadOnlyCollection<string>>()));
         }
 
-        private void GivenRenameMoviesDisabled()
-        {
-            _movie.Path = @"C:\media\movie1".AsOsAgnostic();
-
-            Mocker.GetMock<IConfigService>()
-                  .SetupGet(s => s.AllowMultiFileMovies)
-                  .Returns(true);
-
-            Mocker.SetConstant<IBuildFileNames>(Mocker.Resolve<FileNameBuilder>());
-            Mocker.GetMock<INamingConfigService>()
-                  .Setup(s => s.GetConfig())
-                  .Returns(new NamingConfig { RenameMovies = false });
-            Mocker.GetMock<IBuildMoviePaths>()
-                  .Setup(s => s.BuildPath(It.IsAny<Movie>(), It.IsAny<bool>()))
-                  .Returns<Movie, bool>((m, _) => m.Path);
-        }
-
         private void GivenStackedFilesWithPreviewNaming()
         {
             _movie.Path = @"C:\media\movie1".AsOsAgnostic();
@@ -633,13 +616,35 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().Contain(d => d.EndsWith(" - pt2.avi"));
         }
 
-        [Test]
-        public void should_not_append_second_suffix_when_rename_movies_is_off()
+        [TestCase("Money Shot (2011) - p1.avi", "Money Shot (2011) - p2.avi")]
+        [TestCase("Clip1.avi", "Clip2.avi")]
+        [TestCase("MovieP1.avi", "MovieP2.avi")]
+        public void should_not_append_second_suffix_when_rename_movies_is_off(string first, string second)
         {
-            var destinations = GivenRealMoverWithRenameMoviesDisabled();
-            var files = GivenFilesInDatabase(
-                "Money Shot (2011) - p1.avi",
-                "Money Shot (2011) - p2.avi");
+            var destinations = GivenRealMoverWithNaming(new NamingConfig { RenameMovies = false });
+            var files = GivenFilesInDatabase(first, second);
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(files);
+
+            Subject.GetRenamePreviews(new List<int> { _movie.Id }).Should().BeEmpty();
+
+            Subject.Execute(new RenameMovieCommand { MovieIds = new List<int> { _movie.Id } });
+
+            destinations.Should().BeEmpty();
+        }
+
+        [TestCase("Clip1.avi", "Clip2.avi")]
+        [TestCase("MovieP1.avi", "MovieP2.avi")]
+        public void should_not_append_second_suffix_when_naming_format_ends_in_original_title(string first, string second)
+        {
+            var destinations = GivenRealMoverWithNaming(new NamingConfig
+            {
+                RenameMovies = true,
+                StandardMovieFormat = "{Original Title}"
+            });
+            var files = GivenFilesInDatabase(first, second);
 
             Mocker.GetMock<IMediaFileService>()
                   .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
@@ -713,9 +718,22 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().ContainSingle(d => d.EndsWith(" - cd2.avi"));
         }
 
-        private List<string> GivenRealMoverWithRenameMoviesDisabled()
+        private List<string> GivenRealMoverWithNaming(NamingConfig namingConfig)
         {
-            GivenRenameMoviesDisabled();
+            _movie.Path = @"C:\media\movie1".AsOsAgnostic();
+
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+
+            Mocker.SetConstant<IBuildFileNames>(Mocker.Resolve<FileNameBuilder>());
+            Mocker.GetMock<INamingConfigService>()
+                  .Setup(s => s.GetConfig())
+                  .Returns(namingConfig);
+            Mocker.GetMock<IBuildMoviePaths>()
+                  .Setup(s => s.BuildPath(It.IsAny<Movie>(), It.IsAny<bool>()))
+                  .Returns<Movie, bool>((m, _) => m.Path);
+
             Mocker.SetConstant<IMoveMovieFiles>(Mocker.Resolve<MovieFileMovingService>());
 
             Mocker.GetMock<IRootFolderService>()

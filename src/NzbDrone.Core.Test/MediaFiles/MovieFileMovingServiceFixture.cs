@@ -136,8 +136,10 @@ namespace NzbDrone.Core.Test.MediaFiles
             destination.Should().EndWith("Money Shot (2011) [Unknown] - pt1.mkv");
         }
 
-        [Test]
-        public void should_not_append_second_suffix_when_rename_movies_is_off()
+        [TestCase("Stacked.Movie.P1.mkv", "Stacked.Movie.P2.mkv")]
+        [TestCase("Clip1.mkv", "Clip2.mkv")]
+        [TestCase("MovieP1.mkv", "MovieP2.mkv")]
+        public void should_not_append_second_suffix_when_rename_movies_is_off(string first, string second)
         {
             GivenRenameMoviesDisabled();
 
@@ -145,8 +147,8 @@ namespace NzbDrone.Core.Test.MediaFiles
                   .Setup(s => s.GetFiles(It.IsAny<string>(), It.IsAny<bool>()))
                   .Returns(new[]
                   {
-                      Path.Combine(_folder, "Stacked.Movie.P1.mkv").AsOsAgnostic(),
-                      Path.Combine(_folder, "Stacked.Movie.P2.mkv").AsOsAgnostic()
+                      Path.Combine(_folder, first).AsOsAgnostic(),
+                      Path.Combine(_folder, second).AsOsAgnostic()
                   });
 
             string destination = null;
@@ -154,9 +156,9 @@ namespace NzbDrone.Core.Test.MediaFiles
                   .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
                   .Callback<string, string, TransferMode, bool>((_, dest, _, _) => destination = dest);
 
-            Subject.MoveMovieFile(GivenMovieFile("Stacked.Movie.P1.mkv"), GivenPart("Stacked.Movie.P1.mkv"));
+            Subject.MoveMovieFile(GivenMovieFile(first), GivenPart(first));
 
-            destination.Should().EndWith("Stacked.Movie.P1.mkv");
+            destination.Should().EndWith(first);
         }
 
         [Test]

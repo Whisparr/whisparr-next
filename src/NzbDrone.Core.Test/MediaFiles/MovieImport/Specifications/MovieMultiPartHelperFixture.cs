@@ -11,6 +11,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         [TestCase("Bad Boys (2006) pt2.mkv", true)]
         [TestCase("Stacked Movie P1.mkv", true)]
         [TestCase("Movie.p2.mkv", true)]
+        [TestCase("Clip1.mkv", true)]
+        [TestCase("MovieP1.mkv", true)]
         [TestCase("blah blah - cd 1.mvk", true)]
         [TestCase("blah blah - dvd b.mvk", true)]
         [TestCase("somemovie.avi", false)]
@@ -24,6 +26,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         [TestCase("Bad Boys (2006) - PT2.mkv", "pt2")]
         [TestCase("Stacked Movie P1.mkv", "p1")]
         [TestCase("Movie.p02.mkv", "p02")]
+        [TestCase("Clip1.mkv", "p1")]
+        [TestCase("MovieP1.mkv", "p1")]
         [TestCase("blah blah - cd 1.mvk", "cd1")]
         [TestCase("jiggly-mshot-cd1.avi", "cd1")]
         [TestCase("Money.Shot.2011.DVD9.cd1.avi", "cd1")]
@@ -171,7 +175,9 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         [TestCase("Stacked Movie P1.mkv", "Stacked Movie P1", "Stacked Movie P1")]
         [TestCase("Stacked Movie P1.mkv", "Stacked Movie (2011) - P1", "Stacked Movie (2011) - P1")]
         [TestCase("Stacked Movie P1.mkv", "Stacked Movie (2011) - p2", "Stacked Movie (2011) - p2 - pt1")]
-        [TestCase("Stacked Movie P1.mkv", "Trophy1", "Trophy1 - pt1")]
+        [TestCase("Clip1.mkv", "Clip1", "Clip1")]
+        [TestCase("Clip1.mkv", "Clip2", "Clip2 - pt1")]
+        [TestCase("MovieP1.mkv", "MovieP1", "MovieP1")]
         [TestCase("s1.mp4", "Buffy - 2020", "Buffy - 2020")]
         public void should_preserve_part_suffix_when_renaming(string currentName, string newName, string expected)
         {
