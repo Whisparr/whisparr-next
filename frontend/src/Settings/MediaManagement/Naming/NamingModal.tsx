@@ -144,6 +144,11 @@ const sceneTokens = [
     token: '{Scene Performers}',
     example: 'Abigail Mac Tera Patrick John Holmes',
   },
+  {
+    token: '{Scene Performers:,}',
+    example: 'Abigail Mac,Tera Patrick',
+    footNote: true,
+  },
   { token: '{Scene PerformersFemale}', example: 'Abigail Mac Tera Patrick' },
   { token: '{Scene PerformersMale}', example: 'Johnny Sins' },
   { token: '{Scene PerformersAlias}', example: 'Performers (Alias)' },
@@ -474,6 +479,13 @@ function NamingModal(props: Readonly<NamingModalProps>) {
                 <div className={styles.footNote}>
                   <Icon className={styles.icon} name={icons.FOOTNOTE} />
                   <InlineMarkdown data={translate('SceneFootNote')} />
+                </div>
+
+                <div className={styles.footNote}>
+                  <Icon className={styles.icon} name={icons.FOOTNOTE} />
+                  <InlineMarkdown
+                    data={translate('ScenePerformersDelimiterFootNote')}
+                  />
                 </div>
               </FieldSet>
 
