@@ -1,7 +1,8 @@
 import type { IconKind, IconName } from '../../Components/Icon.tsx';
 import * as icons from '../../Helpers/Props/icons.ts';
 import * as kinds from '../../Helpers/Props/kinds.ts';
-import Rejection, {
+import {
+  type default as Rejection,
   RejectionReason,
   RejectionType,
 } from '../../typings/Rejection.ts';

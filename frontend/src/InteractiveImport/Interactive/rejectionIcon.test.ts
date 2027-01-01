@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as icons from '../../Helpers/Props/icons.ts';
 import * as kinds from '../../Helpers/Props/kinds.ts';
-import Rejection, {
+import {
+  type default as Rejection,
   RejectionReason,
   RejectionType,
 } from '../../typings/Rejection.ts';
@@ -10,7 +11,7 @@ import { getRejectionIcon, getRejectionsIcon } from './rejectionIcon.ts';
 
 const rejection = (
   reasonType?: RejectionReason,
-  type = RejectionType.Permanent
+  type: RejectionType = RejectionType.Permanent
 ): Rejection => ({
   reason: 'message',
   reasonType,

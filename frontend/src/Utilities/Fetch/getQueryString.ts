@@ -1,4 +1,4 @@
-import { PropertyFilter } from 'Filters/Filter';
+import type { PropertyFilter } from 'Filters/Filter';
 
 export interface QueryParams {
   // `null` is allowed because the reducer below already drops it: a provider
