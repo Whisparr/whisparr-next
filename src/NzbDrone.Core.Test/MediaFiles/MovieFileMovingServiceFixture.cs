@@ -116,6 +116,50 @@ namespace NzbDrone.Core.Test.MediaFiles
         }
 
         [Test]
+        public void should_append_pt_suffix_when_importing_a_bare_p_stack_member()
+        {
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFiles(It.IsAny<string>(), It.IsAny<bool>()))
+                  .Returns(new[]
+                  {
+                      Path.Combine(_folder, "Stacked.Movie.P1.mkv").AsOsAgnostic(),
+                      Path.Combine(_folder, "Stacked.Movie.P2.mkv").AsOsAgnostic()
+                  });
+
+            string destination = null;
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, dest, _, _) => destination = dest);
+
+            Subject.MoveMovieFile(GivenMovieFile("Stacked.Movie.P1.mkv"), GivenPart("Stacked.Movie.P1.mkv"));
+
+            destination.Should().EndWith("Money Shot (2011) [Unknown] - pt1.mkv");
+        }
+
+        [Test]
+        public void should_not_append_second_suffix_when_rename_movies_is_off()
+        {
+            GivenRenameMoviesDisabled();
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFiles(It.IsAny<string>(), It.IsAny<bool>()))
+                  .Returns(new[]
+                  {
+                      Path.Combine(_folder, "Stacked.Movie.P1.mkv").AsOsAgnostic(),
+                      Path.Combine(_folder, "Stacked.Movie.P2.mkv").AsOsAgnostic()
+                  });
+
+            string destination = null;
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, dest, _, _) => destination = dest);
+
+            Subject.MoveMovieFile(GivenMovieFile("Stacked.Movie.P1.mkv"), GivenPart("Stacked.Movie.P1.mkv"));
+
+            destination.Should().EndWith("Stacked.Movie.P1.mkv");
+        }
+
+        [Test]
         public void should_not_append_suffix_when_setting_is_off()
         {
             Mocker.GetMock<IConfigService>()
@@ -201,6 +245,24 @@ namespace NzbDrone.Core.Test.MediaFiles
         }
 
         [Test]
+        public void should_normalize_bare_p_suffix_when_renaming_a_stack()
+        {
+            var movieFile = GivenMovieFile("Stacked.Movie.P1.mkv");
+            movieFile.RelativePath = "Stacked.Movie.P1.mkv";
+
+            string destination = null;
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, dest, _, _) => destination = dest);
+
+            var stackedKeys = new[] { MovieMultiPartHelper.GetStackKey(movieFile.RelativePath) };
+
+            Subject.MoveMovieFile(movieFile, _movie, false, stackedKeys);
+
+            destination.Should().EndWith("Money Shot (2011) [Unknown] - pt1.mkv");
+        }
+
+        [Test]
         public void should_not_append_suffix_for_an_ordinary_movie_file_when_allowed()
         {
             var file = Path.Combine(_folder, "Some.Movie.2011.1080p.mkv").AsOsAgnostic();
@@ -217,6 +279,14 @@ namespace NzbDrone.Core.Test.MediaFiles
             Subject.MoveMovieFile(GivenMovieFile("Some.Movie.2011.1080p.mkv"), GivenPart("Some.Movie.2011.1080p.mkv"));
 
             destination.Should().EndWith("Money Shot (2011) [Unknown].mkv");
+        }
+
+        private void GivenRenameMoviesDisabled()
+        {
+            Mocker.SetConstant<IBuildFileNames>(Mocker.Resolve<FileNameBuilder>());
+            Mocker.GetMock<INamingConfigService>()
+                  .Setup(s => s.GetConfig())
+                  .Returns(new NamingConfig { RenameMovies = false });
         }
     }
 }

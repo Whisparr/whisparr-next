@@ -15,6 +15,10 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             new Regex(@"(?<!^)(?<identifier>[ _.-]*(?:cd|dvd|p(?:(?:ar)?t)?|dis[ck])[ _.-]*[a-d]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout),
         };
 
+        private static readonly Regex BarePartNumberRegex = new(@"^p(?<number>[0-9]+)$", RegexOptions.Compiled, RegexDefaults.Timeout);
+        private static readonly Regex NormalizedPartNumberRegex = new(@"^pt(?<number>[0-9]+)$", RegexOptions.Compiled, RegexDefaults.Timeout);
+        private static readonly Regex TrailingBarePartRegex = new(@"(?:^|[ _.-])p(?<number>[0-9]+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase, RegexDefaults.Timeout);
+
         public static IReadOnlyList<Regex> Regexes { get; } = Array.AsReadOnly(MultiPartRegex);
 
         public static bool IsMultiPartPath(string path)
@@ -97,10 +101,10 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
                    .ToHashSet();
         }
 
-        // True when every member carries its own part suffix. Members without one
+        // True when every member carries its own normalized part suffix. Members without one
         // count as empty, so a plain "Movie.avi" next to "Movie-cd2.avi" still
-        // stacks (their destinations differ), while two files with the same
-        // suffix — like a repeated download token, or a duplicated path — do not.
+        // stacks (their destinations differ), while two files that would emit the same
+        // suffix — like a repeated download token, "P1" vs "pt1", or a duplicated path — do not.
         public static bool HasDistinctPartSuffixes(IEnumerable<string> paths)
         {
             var list = paths?.Where(p => !string.IsNullOrWhiteSpace(p)).ToList() ?? new List<string>();
@@ -115,7 +119,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             foreach (var path in list)
             {
                 TryGetPartSuffix(Path.GetFileNameWithoutExtension(path), out var suffix);
-                suffixes.Add(suffix ?? string.Empty);
+                suffixes.Add(suffix == null ? string.Empty : NormalizePartSuffix(suffix));
             }
 
             return suffixes.Distinct(StringComparer.OrdinalIgnoreCase).Count() == suffixes.Count;
@@ -147,7 +151,22 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             // Match the name only: the extension itself can look like a part ("s1.mp4" ends in "p4").
             var currentName = Path.GetFileNameWithoutExtension(currentFileName ?? string.Empty);
 
-            return TryGetPartSuffix(currentName, out var suffix) ? $" - {suffix}" : null;
+            if (!TryGetPartSuffix(currentName, out var suffix))
+            {
+                return null;
+            }
+
+            return $" - {NormalizePartSuffix(suffix)}";
+        }
+
+        // Releases often use "p1"/"p2" for parts, but Plex and Jellyfin require
+        // "pt1"/"part1" (or "cd1") to stack multi-part movies. Keep matching p#
+        // on import, and emit the media-server-friendly pt# form instead.
+        private static string NormalizePartSuffix(string suffix)
+        {
+            var barePart = BarePartNumberRegex.Match(suffix);
+
+            return barePart.Success ? "pt" + barePart.Groups["number"].Value : suffix;
         }
 
         // Appends a precomputed part suffix token (" - part1") unless it is already present.
@@ -160,12 +179,29 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
 
             var suffix = token.TrimStart(' ', '-');
             if (newFileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
-                newFileName.EndsWith("-" + suffix, StringComparison.OrdinalIgnoreCase))
+                newFileName.EndsWith("-" + suffix, StringComparison.OrdinalIgnoreCase) ||
+                HasMatchingBarePartSuffix(newFileName, suffix))
             {
                 return newFileName;
             }
 
             return newFileName + token;
+        }
+
+        // With Rename Movies off (or a naming format ending in the original title/filename),
+        // the built name can already end in the source's bare "p1" form. Don't append " - pt1"
+        // to "Movie.P1", which would add a second suffix and break stacking.
+        private static bool HasMatchingBarePartSuffix(string fileName, string suffix)
+        {
+            var normalized = NormalizedPartNumberRegex.Match(suffix);
+            if (!normalized.Success)
+            {
+                return false;
+            }
+
+            var trailing = TrailingBarePartRegex.Match(fileName);
+
+            return trailing.Success && trailing.Groups["number"].Value == normalized.Groups["number"].Value;
         }
 
         // Keeps an existing part suffix when a file is renamed, so the parts of a

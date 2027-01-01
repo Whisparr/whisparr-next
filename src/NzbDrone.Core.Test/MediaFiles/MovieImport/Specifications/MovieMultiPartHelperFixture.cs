@@ -9,6 +9,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
     {
         [TestCase("Bad Boys (2006) part1.mkv", true)]
         [TestCase("Bad Boys (2006) pt2.mkv", true)]
+        [TestCase("Stacked Movie P1.mkv", true)]
+        [TestCase("Movie.p2.mkv", true)]
         [TestCase("blah blah - cd 1.mvk", true)]
         [TestCase("blah blah - dvd b.mvk", true)]
         [TestCase("somemovie.avi", false)]
@@ -20,6 +22,8 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
 
         [TestCase("Bad Boys (2006) part1.mkv", "part1")]
         [TestCase("Bad Boys (2006) - PT2.mkv", "pt2")]
+        [TestCase("Stacked Movie P1.mkv", "p1")]
+        [TestCase("Movie.p02.mkv", "p02")]
         [TestCase("blah blah - cd 1.mvk", "cd1")]
         [TestCase("jiggly-mshot-cd1.avi", "cd1")]
         [TestCase("Money.Shot.2011.DVD9.cd1.avi", "cd1")]
@@ -109,6 +113,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         [TestCase("Movie.CD1.NTSC.DVD9-GRP.iso", "Movie.CD2.NTSC.DVD9-GRP.iso")]
         [TestCase("Movie.Part1.2160p60.WEB.mkv", "Movie.Part2.2160p60.WEB.mkv")]
         [TestCase("Movie.Part.1.1080p.WEB-DL.H264-GRP1.mkv", "Movie.Part.2.1080p.WEB-DL.H264-GRP1.mkv")]
+        [TestCase("Movie.P1.mkv", "Movie.pt1.mkv")]
         public void should_not_treat_trailing_token_collisions_as_stacked(string first, string second)
         {
             var files = new[] { first, second };
@@ -145,10 +150,28 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
             MovieMultiPartHelper.IsStackedFile(files, files[1]).Should().BeTrue();
         }
 
+        [TestCase("Stacked Movie P1.mkv", " - pt1")]
+        [TestCase("Movie.p02.mkv", " - pt02")]
+        [TestCase("Bad Boys (2006) pt2.mkv", " - pt2")]
+        [TestCase("Bad Boys (2006) part1.mkv", " - part1")]
+        [TestCase("jiggly-mshot-cd1.avi", " - cd1")]
+        [TestCase("blah blah - dvd b.mvk", " - dvdb")]
+        [TestCase("s1.mp4", null)]
+        public void should_build_part_suffix_token(string currentName, string expected)
+        {
+            MovieMultiPartHelper.GetPartSuffixToken(currentName).Should().Be(expected);
+        }
+
         [TestCase("jiggly-mshot-cd1.avi", "Money Shot (2011) [Unknown]", "Money Shot (2011) [Unknown] - cd1")]
         [TestCase("Movie - cd1.mkv", "Movie", "Movie - cd1")]
         [TestCase("somemovie.avi", "Movie Title (2011)", "Movie Title (2011)")]
         [TestCase("Money Shot (2011) [Unknown] - cd1.mkv", "Money Shot (2011) [Unknown] - cd1", "Money Shot (2011) [Unknown] - cd1")]
+        [TestCase("Stacked Movie P1.mkv", "Stacked Movie (2011)", "Stacked Movie (2011) - pt1")]
+        [TestCase("Stacked Movie - pt1.mkv", "Stacked Movie (2011) - pt1", "Stacked Movie (2011) - pt1")]
+        [TestCase("Stacked Movie P1.mkv", "Stacked Movie P1", "Stacked Movie P1")]
+        [TestCase("Stacked Movie P1.mkv", "Stacked Movie (2011) - P1", "Stacked Movie (2011) - P1")]
+        [TestCase("Stacked Movie P1.mkv", "Stacked Movie (2011) - p2", "Stacked Movie (2011) - p2 - pt1")]
+        [TestCase("Stacked Movie P1.mkv", "Trophy1", "Trophy1 - pt1")]
         [TestCase("s1.mp4", "Buffy - 2020", "Buffy - 2020")]
         public void should_preserve_part_suffix_when_renaming(string currentName, string newName, string expected)
         {
