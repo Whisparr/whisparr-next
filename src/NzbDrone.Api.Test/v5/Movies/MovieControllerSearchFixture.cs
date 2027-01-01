@@ -15,20 +15,6 @@ namespace NzbDrone.Api.Test.v5.Movies
     [TestFixture]
     public class MovieControllerSearchFixture : TestBase<MovieController>
     {
-        private static Movie CreateMovie(int id, string title)
-        {
-            return new Movie
-            {
-                Id = id,
-                MovieMetadata = new MovieMetadata
-                {
-                    Title = title,
-                    AlternativeTitles = new List<AlternativeTitle>(),
-                    Images = new List<MediaCover>()
-                }
-            };
-        }
-
         [Test]
         public void should_only_load_statistics_for_search_matches()
         {
@@ -63,6 +49,20 @@ namespace NzbDrone.Api.Test.v5.Movies
                   .Verify(s => s.MovieStatistics(), Times.Never());
             Mocker.GetMock<IMovieStatisticsService>()
                   .Verify(s => s.MovieStatistics(It.IsAny<List<int>>()), Times.Never());
+        }
+
+        private static Movie CreateMovie(int id, string title)
+        {
+            return new Movie
+            {
+                Id = id,
+                MovieMetadata = new MovieMetadata
+                {
+                    Title = title,
+                    AlternativeTitles = new List<AlternativeTitle>(),
+                    Images = new List<MediaCover>()
+                }
+            };
         }
     }
 }
