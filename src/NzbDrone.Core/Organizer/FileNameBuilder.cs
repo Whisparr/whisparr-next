@@ -803,6 +803,25 @@ namespace NzbDrone.Core.Organizer
             return $"{TruncateRunesToCharLength(input, maxLength - 3).TrimEnd(' ', '.')}{{ellipsis}}";
         }
 
+        private static string GetPerformerDelimiter(TokenMatch match)
+        {
+            return match.CustomFormat is "," or ", " ? match.CustomFormat : " ";
+        }
+
+        // Scene titles are shortened from the end by trimEnd when the built path is over the
+        // configured length limit; the token's own truncation (ex. {Scene CleanTitle:100}) is
+        // applied afterwards so the ellipsis placeholder stays at the end of the title.
+        private static string TrimAndTruncate(string input, string formatter, int trimEnd)
+        {
+            if (trimEnd > 0 && input.IsNotNullOrWhiteSpace())
+            {
+                var runes = input.EnumerateRunes().ToArray();
+                input = string.Concat(runes.Take(Math.Max(0, runes.Length - trimEnd)).Select(r => r.ToString()));
+            }
+
+            return Truncate(input, formatter);
+        }
+
         private void AddMovieTokens(Dictionary<string, Func<TokenMatch, string>> tokenHandlers, Movie movie, Func<int> trimEnd)
         {
             tokenHandlers["{Movie Title}"] = m => TrimAndTruncate(GetLanguageTitle(movie), m.CustomFormat, trimEnd());
@@ -1134,25 +1153,6 @@ namespace NzbDrone.Core.Organizer
             }
 
             return replacementText;
-        }
-
-        private static string GetPerformerDelimiter(TokenMatch match)
-        {
-            return match.CustomFormat is "," or ", " ? match.CustomFormat : " ";
-        }
-
-        // Scene titles are shortened from the end by trimEnd when the built path is over the
-        // configured length limit; the token's own truncation (ex. {Scene CleanTitle:100}) is
-        // applied afterwards so the ellipsis placeholder stays at the end of the title.
-        private static string TrimAndTruncate(string input, string formatter, int trimEnd)
-        {
-            if (trimEnd > 0 && input.IsNotNullOrWhiteSpace())
-            {
-                var runes = input.EnumerateRunes().ToArray();
-                input = string.Concat(runes.Take(Math.Max(0, runes.Length - trimEnd)).Select(r => r.ToString()));
-            }
-
-            return Truncate(input, formatter);
         }
     }
 
