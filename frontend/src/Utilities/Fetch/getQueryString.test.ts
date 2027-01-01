@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PropertyFilter } from 'Filters/Filter';
+import type { PropertyFilter } from 'Filters/Filter';
 import getQueryString from './getQueryString.ts';
 
 test('array-valued string filters carry their operator', () => {

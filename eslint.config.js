@@ -314,6 +314,9 @@ const tsRules = {
   ],
   '@typescript-eslint/explicit-function-return-type': 'off',
   'no-shadow': 'off',
+  // tsc reports real redeclarations; this rule also rejects a const and a type
+  // sharing a name
+  'no-redeclare': 'off',
   'prettier/prettier': 'error',
   'simple-import-sort/imports': [
     'error',
