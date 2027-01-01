@@ -503,6 +503,25 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     movie = _movieService.FindByPath(baseFolder);
                 }
 
+                // Plain "<title>.<ext>" releases carry no year, studio or quality tag to parse,
+                // so fall back to matching the extensionless filename against library titles.
+                if (movie == null && possibleMovies == null)
+                {
+                    var titleWithoutExtension = Path.GetFileNameWithoutExtension(relativeFile);
+
+                    if (titleWithoutExtension.IsNotNullOrWhiteSpace())
+                    {
+                        try
+                        {
+                            movie = _movieService.FindByTitle(titleWithoutExtension);
+                        }
+                        catch (MultipleMoviesFoundException ex)
+                        {
+                            possibleMovies = ex.Movies;
+                        }
+                    }
+                }
+
                 if (movie == null)
                 {
                     var fileMovieInfo = Parser.Parser.ParseMoviePath(file) ?? new ParsedMovieInfo();

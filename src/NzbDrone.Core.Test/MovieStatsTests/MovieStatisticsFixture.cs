@@ -88,6 +88,39 @@ namespace NzbDrone.Core.Test.MovieStatsTests
             stats.First().SizeOnDisk.Should().Be(_movieFile.Size);
         }
 
+        [Test]
+        public void should_map_file_statistics_for_multiple_movies()
+        {
+            GivenMovieWithFile();
+            GivenMovieFile();
+
+            var movieMetadata = Builder<MovieMetadata>.CreateNew()
+                .With(m => m.TmdbId = 234567)
+                .With(m => m.ForeignId = "tpdbid:other")
+                .BuildNew();
+            Db.Insert(movieMetadata);
+
+            var secondMovie = Builder<Movie>.CreateNew()
+                .With(m => m.MovieMetadataId = movieMetadata.Id)
+                .With(m => m.MovieFileId = 0)
+                .BuildNew();
+            secondMovie.Id = Db.Insert(secondMovie).Id;
+
+            var secondFile = Builder<MovieFile>.CreateNew()
+                .With(f => f.MovieId = secondMovie.Id)
+                .With(f => f.Quality = new QualityModel(Quality.Bluray720p))
+                .With(f => f.Languages = new List<Language> { Language.English })
+                .With(f => f.Size = _movieFile.Size * 2)
+                .BuildNew();
+            Db.Insert(secondFile);
+
+            var stats = Subject.MovieStatistics().ToDictionary(s => s.MovieId);
+
+            stats.Should().HaveCount(2);
+            stats[_movie.Id].SizeOnDisk.Should().Be(_movieFile.Size);
+            stats[secondMovie.Id].SizeOnDisk.Should().Be(secondFile.Size);
+        }
+
         // [Test]
         // public void should_not_duplicate_size_for_multi_movie_files()
         // {
