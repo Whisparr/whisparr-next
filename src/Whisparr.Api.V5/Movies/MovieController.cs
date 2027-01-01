@@ -179,11 +179,18 @@ namespace Whisparr.Api.V5.Movies
 
             // cache not used, do normal search
 
-            var availDelay = _configService.AvailabilityDelay;
-            var movieStats = _movieStatisticsService.MovieStatistics();
-            var sdict = movieStats.ToDictionary(x => x.MovieId);
-
             var movies = _moviesService.SearchMovies(query).Take(limit).ToList();
+
+            if (movies.Count == 0)
+            {
+                return moviesResources;
+            }
+
+            // Only load statistics for the matches, not the whole library: MovieStatistics
+            // aggregates every movie and movie file, which is prohibitive on large libraries.
+            var availDelay = _configService.AvailabilityDelay;
+            var sdict = _movieStatisticsService.MovieStatistics(movies.Select(m => m.Id).ToList())
+                .ToDictionary(x => x.MovieId);
 
             foreach (var movie in movies)
             {

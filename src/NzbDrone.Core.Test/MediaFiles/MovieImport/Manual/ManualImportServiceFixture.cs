@@ -189,6 +189,125 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         }
 
         [Test]
+        public void should_match_extensionless_plain_filename_to_library_title()
+        {
+            var files = GivenUnknownFiles("Example Title.mp4", "Example Title 2.mp4");
+            var movie = new Movie { Id = 5, Path = @"C:\Test\Movies\Example".AsOsAgnostic() };
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByTitle("Example Title"))
+                  .Returns(movie);
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), movie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Returns<List<string>, Movie, DownloadClientItem, ParsedMovieInfo, bool, bool>((paths, m, _, _, _, _) =>
+                      new List<ImportDecision>
+                      {
+                          new(new LocalMovie
+                          {
+                              Path = paths[0],
+                              Movie = m,
+                              Quality = new QualityModel(Quality.Unknown),
+                              Languages = new List<Language>()
+                          })
+                      });
+
+            var items = Subject.GetMediaFiles(Folder, null, null, true);
+
+            items.Should().HaveCount(2);
+            items.Single(i => i.Path == files[0]).Movie.Id.Should().Be(movie.Id);
+            items.Single(i => i.Path == files[1]).Movie.Should().BeNull();
+            items.Single(i => i.Path == files[1]).Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie);
+            Mocker.GetMock<IMovieService>().Verify(s => s.FindByTitle("Example Title"), Times.Once());
+            Mocker.GetMock<IMovieService>().Verify(s => s.FindByTitle("Example Title.mp4"), Times.Never());
+        }
+
+        [Test]
+        public void should_keep_possible_movies_when_extensionless_title_is_ambiguous()
+        {
+            GivenUnknownFiles("Bonus.mp4");
+            var possibleMovies = new List<Movie>
+            {
+                new() { Id = 1, Title = "Bonus" },
+                new() { Id = 2, Title = "Bonus" }
+            };
+            var localizedMessage = "Multiple possible items found matching: Bonus.mp4";
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByTitle("Bonus"))
+                  .Throws(new MultipleMoviesFoundException(possibleMovies, "multiple"));
+            Mocker.GetMock<ILocalizationService>()
+                  .Setup(s => s.GetLocalizedString("ManualImportMultiplePossibleMatches", It.IsAny<Dictionary<string, object>>()))
+                  .Returns(localizedMessage);
+
+            var item = Subject.GetMediaFiles(Folder, null, null, true).Should().ContainSingle().Subject;
+
+            item.Movie.Should().BeNull();
+            item.PossibleMovies.Select(m => m.Id).Should().BeEquivalentTo(new[] { 1, 2 });
+            item.Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie && r.Message == localizedMessage);
+            Mocker.GetMock<IMovieService>().Verify(s => s.FindByTitle("Bonus"), Times.Once());
+        }
+
+        [Test]
+        public void should_not_override_earlier_possible_movies_with_extensionless_title_guess()
+        {
+            GivenUnknownFiles("Bonus.mp4");
+            var possibleMovies = new List<Movie>
+            {
+                new() { Id = 1, Title = "Bonus" },
+                new() { Id = 2, Title = "Bonus" }
+            };
+            var localizedMessage = "Multiple possible items found matching: Bonus.mp4";
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie(It.IsAny<string>()))
+                  .Throws(new MultipleMoviesFoundException(possibleMovies, "multiple"));
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByTitle("Bonus"))
+                  .Returns(new Movie { Id = 3, Title = "Bonus" });
+            Mocker.GetMock<ILocalizationService>()
+                  .Setup(s => s.GetLocalizedString("ManualImportMultiplePossibleMatches", It.IsAny<Dictionary<string, object>>()))
+                  .Returns(localizedMessage);
+
+            var item = Subject.GetMediaFiles(Folder, null, null, true).Should().ContainSingle().Subject;
+
+            item.Movie.Should().BeNull();
+            item.PossibleMovies.Select(m => m.Id).Should().BeEquivalentTo(new[] { 1, 2 });
+            item.Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie && r.Message == localizedMessage);
+            Mocker.GetMock<IMovieService>().Verify(s => s.FindByTitle("Bonus"), Times.Never());
+        }
+
+        [Test]
+        public void should_prefer_folder_movie_over_extensionless_title_guess()
+        {
+            GivenUnknownFiles("Bonus.mp4");
+            var folderMovie = new Movie { Id = 1, Path = Folder };
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByPath(Folder))
+                  .Returns(folderMovie);
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.FindByTitle("Bonus"))
+                  .Returns(new Movie { Id = 3, Title = "Bonus" });
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), folderMovie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Returns(new List<ImportDecision>
+                  {
+                      new(new LocalMovie
+                      {
+                          Path = System.IO.Path.Combine(Folder, "Bonus.mp4"),
+                          Movie = folderMovie,
+                          Quality = new QualityModel(Quality.Unknown),
+                          Languages = new List<Language>()
+                      })
+                  });
+
+            var item = Subject.GetMediaFiles(Folder, null, null, true).Should().ContainSingle().Subject;
+
+            item.Movie.Id.Should().Be(folderMovie.Id);
+            Mocker.GetMock<IMovieService>().Verify(s => s.FindByTitle("Bonus"), Times.Never());
+        }
+
+        [Test]
         public void should_do_one_upstream_lookup_for_all_unknown_files_and_attach_candidates()
         {
             var files = GivenUnknownFiles("a.mp4", "b.mp4");

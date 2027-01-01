@@ -47,9 +47,11 @@ namespace NzbDrone.Core.MovieStats
 
         private List<MovieStatistics> MapResults(List<MovieStatistics> moviesResult, List<MovieStatistics> filesResult)
         {
+            var filesByMovieId = filesResult.ToDictionary(f => f.MovieId);
+
             moviesResult.ForEach(e =>
             {
-                var file = filesResult.SingleOrDefault(f => f.MovieId == e.MovieId);
+                filesByMovieId.TryGetValue(e.MovieId, out var file);
 
                 e.SizeOnDisk = file?.SizeOnDisk ?? 0;
                 e.ReleaseGroupsString = file?.ReleaseGroupsString;
