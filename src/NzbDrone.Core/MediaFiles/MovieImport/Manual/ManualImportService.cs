@@ -136,7 +136,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 return items;
             }
 
-            var mediaFiles = _diskScanService.FilterPaths(movie.Path, _diskScanService.GetVideoFiles(movie.Path)).ToList();
+            var mediaFiles = ExtraVideoFileFilter.Filter(_diskScanService.FilterPaths(movie.Path, _diskScanService.GetVideoFiles(movie.Path)), movie);
             var unmappedFiles = MediaFileService.FilterExistingFiles(mediaFiles, movieFiles, movie);
 
             items.AddRange(unmappedFiles.Select(file =>
@@ -436,7 +436,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             }
 
             var folderInfo = Parser.Parser.ParseMovieTitle(directoryInfo.Name);
-            var movieFiles = _diskScanService.FilterPaths(rootFolder, _diskScanService.GetVideoFiles(baseFolder).ToList());
+            var movieFiles = ExtraVideoFileFilter.Filter(_diskScanService.FilterPaths(rootFolder, _diskScanService.GetVideoFiles(baseFolder).ToList()), movie);
             var decisions = _importDecisionMaker.GetImportDecisions(movieFiles, movie, downloadClientItem, folderInfo, SceneSource(movie, baseFolder), filterExistingFiles);
 
             return decisions.Select(decision => MapItem(decision, rootFolder, downloadId, directoryInfo.Name)).ToList();
@@ -520,6 +520,14 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                             possibleMovies = ex.Movies;
                         }
                     }
+                }
+
+                // When files are matched one at a time, the item type is only known after matching.
+                if (ExtraVideoFileFilter.IsMovie(movie) &&
+                    ExtraVideoFileFilter.IsExtra(file) &&
+                    ExtraVideoFileFilter.HasFeature(_diskScanService.FilterPaths(baseFolder, _diskScanService.GetVideoFiles(baseFolder, false))))
+                {
+                    return null;
                 }
 
                 if (movie == null)

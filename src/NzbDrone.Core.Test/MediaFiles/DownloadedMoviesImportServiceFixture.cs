@@ -524,6 +524,32 @@ namespace NzbDrone.Core.Test.MediaFiles
             result.First().Result.Should().Be(ImportResultType.Rejected);
         }
 
+        [Test]
+        public void should_only_consider_feature_when_download_folder_has_inline_bts_extra()
+        {
+            var folder = @"C:\downloads\Movie (2020)".AsOsAgnostic();
+            var feature = Path.Combine(folder, "Movie (2020).mp4");
+            var bts = Path.Combine(folder, "Movie (2020) - BTS.mp4");
+            var movie = Builder<Movie>.CreateNew().Build();
+
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.GetVideoFiles(folder, true))
+                  .Returns(new[] { feature, bts });
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.GetFiles(folder, true))
+                  .Returns(new[] { feature, bts });
+
+            List<string> passedToDecision = null;
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), movie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>()))
+                  .Callback<List<string>, Movie, DownloadClientItem, ParsedMovieInfo, bool>((files, _, _, _, _) => passedToDecision = files)
+                  .Returns(new List<ImportDecision>());
+
+            Subject.ProcessPath(folder, ImportMode.Auto, movie);
+
+            passedToDecision.Should().Equal(feature);
+        }
+
         private void VerifyNoImport()
         {
             Mocker.GetMock<IImportApprovedMovie>().Verify(c => c.Import(It.IsAny<List<ImportDecision>>(), true, null, ImportMode.Auto),
