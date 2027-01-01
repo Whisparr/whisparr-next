@@ -96,7 +96,7 @@ namespace NzbDrone.Core.Organizer
         public static readonly ImmutableArray<string> GoodCharacters = ImmutableArray.Create("+", "+", "", "", "!", "-", "", "");
         private const string MediaInfoVideoDynamicRangeToken = "{MediaInfo VideoDynamicRange}";
         private const string MediaInfoVideoDynamicRangeTypeToken = "{MediaInfo VideoDynamicRangeType}";
-        private static readonly Regex TitleRegex = new Regex(@"(?<tag>\{(?:imdb-|edition-))?\{(?<prefix>[- ._\[(]*)(?<token>(?:[a-z0-9]+)(?:(?<separator>[- ._]+)(?:[a-z0-9]+))?)(?::(?<customFormat>[ ,a-z0-9|+-]+(?<![- ])))?(?<suffix>[-} ._)\]]*)\}",
+        private static readonly Regex TitleRegex = new Regex(@"(?<tag>\{(?:imdb-|edition-))?\{(?<prefix>[- ._\[(]*)(?<token>(?:[a-z0-9]+)(?:(?<separator>[- ._]+)(?:[a-z0-9]+))?)(?::(?<customFormat>, |[ ,a-z0-9|+-]+(?<![- ])))?(?<suffix>[-} ._)\]]*)\}",
                                                              RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
                                                              RegexDefaults.Timeout);
         private static readonly Regex FileNameCleanupRegex = new Regex(@"([- ._])(\1)+", RegexOptions.Compiled, RegexDefaults.Timeout);
@@ -878,82 +878,82 @@ namespace NzbDrone.Core.Organizer
                 tokenHandlers["{Scene Performers}"] = m => credits.OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene PerformersFemale}"] = m => credits.Where(p => p.Performer.Gender == Gender.Female)
                     .OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene PerformersMale}"] = m => credits.Where(p => p.Performer.Gender == Gender.Male)
                     .OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 var performersOther = new[] { Gender.TransMale, Gender.TransFemale, Gender.NonBinary, Gender.Intersex };
                 tokenHandlers["{Scene PerformersOther}"] = m => credits.Where(p => performersOther.Contains(p.Performer.Gender))
                     .OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene PerformersFemaleAlias}"] = m => credits.Where(p => p.Performer.Gender == Gender.Female)
                     .OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character : p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene PerformersMaleAlias}"] = m => credits.Where(p => p.Performer.Gender == Gender.Male)
                     .OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character : p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene PerformersOtherAlias}"] = m => credits.Where(p => performersOther.Contains(p.Performer.Gender))
                     .OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character : p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene PerformersAlias}"] = m => credits.OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character : p.PersonName)
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
 
                 // Clean versions
                 tokenHandlers["{Scene CleanPerformers}"] = m => credits.OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene CleanPerformersFemale}"] = m => credits.Where(p => p.Performer.Gender == Gender.Female)
                     .OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene CleanPerformersMale}"] = m => credits.Where(p => p.Performer.Gender == Gender.Male)
                     .OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene CleanPerformersOther}"] = m => credits.Where(p => performersOther.Contains(p.Performer.Gender))
                     .OrderBy(p => p.PersonName)
                     .Select(p => p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene CleanPerformersFemaleAlias}"] = m => credits.Where(p => p.Performer.Gender == Gender.Female)
                     .OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character.CleanPerformer() : p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene CleanPerformersMaleAlias}"] = m => credits.Where(p => p.Performer.Gender == Gender.Male)
                     .OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character.CleanPerformer() : p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene CleanPerformersOtherAlias}"] = m => credits.Where(p => performersOther.Contains(p.Performer.Gender))
                     .OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character.CleanPerformer() : p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
                 tokenHandlers["{Scene CleanPerformersAlias}"] = m => credits.OrderBy(p => p.PersonName)
                     .Select(p => !string.IsNullOrWhiteSpace(p.Character) ? p.Character.CleanPerformer() : p.PersonName.CleanPerformer())
                     .Take(4)
-                    .Join(" ");
+                    .Join(GetPerformerDelimiter(m));
             }
 
             if (!string.IsNullOrWhiteSpace(movie.MovieMetadata.Value.Code))
@@ -1134,6 +1134,11 @@ namespace NzbDrone.Core.Organizer
             }
 
             return replacementText;
+        }
+
+        private static string GetPerformerDelimiter(TokenMatch match)
+        {
+            return match.CustomFormat is "," or ", " ? match.CustomFormat : " ";
         }
 
         // Scene titles are shortened from the end by trimEnd when the built path is over the
