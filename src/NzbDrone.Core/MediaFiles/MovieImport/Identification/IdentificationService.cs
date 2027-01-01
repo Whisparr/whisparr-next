@@ -186,7 +186,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                     }
                 }
 
-                var newName = _fileNameBuilder.BuildFileName(movie, movieFile);
+                var newName = _fileNameBuilder.BuildFileName(movie, movieFile, extension: Path.GetExtension(fileName));
                 var newFileName = newName + Path.GetExtension(fileName);
 
                 if (!_diskProvider.FolderExists(destinationFolder))

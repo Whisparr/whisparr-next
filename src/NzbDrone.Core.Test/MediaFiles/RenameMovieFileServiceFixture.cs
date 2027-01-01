@@ -288,7 +288,7 @@ namespace NzbDrone.Core.Test.MediaFiles
         private void GivenFlatNaming()
         {
             Mocker.GetMock<IBuildFileNames>()
-                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false))
+                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false, It.IsAny<string>(), It.IsAny<string>()))
                   .Returns("Buffy - 2020");
 
             Mocker.GetMock<IBuildFileNames>()
@@ -468,8 +468,8 @@ namespace NzbDrone.Core.Test.MediaFiles
         {
             // File 1 gets a new name, every other file already matches the naming format
             Mocker.GetMock<IBuildFileNames>()
-                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false))
-                  .Returns<Movie, MovieFile, NamingConfig, List<CustomFormat>, bool>((m, f, n, c, sample) =>
+                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false, It.IsAny<string>(), It.IsAny<string>()))
+                  .Returns<Movie, MovieFile, NamingConfig, List<CustomFormat>, bool, string, string>((m, f, n, c, sample, extension, suffix) =>
                       f.Id == 1 ? "renamed" : Path.GetFileNameWithoutExtension(f.RelativePath));
 
             Mocker.GetMock<IBuildFileNames>()
@@ -556,7 +556,7 @@ namespace NzbDrone.Core.Test.MediaFiles
                   });
 
             Mocker.GetMock<IBuildFileNames>()
-                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false))
+                  .Setup(s => s.BuildFileName(It.IsAny<Movie>(), It.IsAny<MovieFile>(), null, null, false, It.IsAny<string>(), It.IsAny<string>()))
                   .Returns("Money Shot (2011) [Remux-1080p]");
 
             Mocker.GetMock<IBuildFileNames>()

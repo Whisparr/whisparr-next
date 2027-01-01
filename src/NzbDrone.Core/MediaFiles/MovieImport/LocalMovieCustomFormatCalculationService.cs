@@ -45,9 +45,10 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
         // so the built name (which may carry folders and has no extension) is brought to the same shape.
         private string GetFileNameAfterImport(LocalMovie localMovie)
         {
-            var fileName = _fileNameBuilder.BuildFileName(localMovie.Movie, localMovie.ToMovieFile());
+            var extension = Path.GetExtension(localMovie.Path);
+            var fileName = _fileNameBuilder.BuildFileName(localMovie.Movie, localMovie.ToMovieFile(), extension: extension);
 
-            return Path.GetFileName(fileName) + Path.GetExtension(localMovie.Path);
+            return Path.GetFileName(fileName) + extension;
         }
     }
 }

@@ -140,30 +140,39 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             return group.Count > 1 && HasDistinctPartSuffixes(group);
         }
 
-        // Keeps an existing part suffix when a file is renamed, so the parts of a
-        // stack never collapse onto one name. Files without a suffix pass through.
-        public static string WithPreservedPartSuffix(string currentFileName, string newFileName)
+        // Returns the suffix token (" - part1") that a current file name would add to a built
+        // name, so callers can reserve its length before title trimming.
+        public static string GetPartSuffixToken(string currentFileName)
         {
-            if (string.IsNullOrWhiteSpace(newFileName))
-            {
-                return newFileName;
-            }
-
             // Match the name only: the extension itself can look like a part ("s1.mp4" ends in "p4").
             var currentName = Path.GetFileNameWithoutExtension(currentFileName ?? string.Empty);
 
-            if (!TryGetPartSuffix(currentName, out var suffix))
+            return TryGetPartSuffix(currentName, out var suffix) ? $" - {suffix}" : null;
+        }
+
+        // Appends a precomputed part suffix token (" - part1") unless it is already present.
+        public static string WithPartSuffixToken(string newFileName, string token)
+        {
+            if (string.IsNullOrWhiteSpace(newFileName) || string.IsNullOrWhiteSpace(token))
             {
                 return newFileName;
             }
 
+            var suffix = token.TrimStart(' ', '-');
             if (newFileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
                 newFileName.EndsWith("-" + suffix, StringComparison.OrdinalIgnoreCase))
             {
                 return newFileName;
             }
 
-            return $"{newFileName} - {suffix}";
+            return newFileName + token;
+        }
+
+        // Keeps an existing part suffix when a file is renamed, so the parts of a
+        // stack never collapse onto one name. Files without a suffix pass through.
+        public static string WithPreservedPartSuffix(string currentFileName, string newFileName)
+        {
+            return WithPartSuffixToken(newFileName, GetPartSuffixToken(currentFileName));
         }
     }
 }
