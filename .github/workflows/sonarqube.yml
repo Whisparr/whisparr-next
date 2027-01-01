@@ -9,6 +9,14 @@ on:
       - develop
   workflow_dispatch:
 
+concurrency:
+  # build_v5.yml cancels a superseded PR build, so that commit never uploads
+  # coverage. Left running, its analysis waits 30 minutes, goes ahead without
+  # coverage and overwrites the newer commit's result with 0%.
+  # Everything else gets its own group and always finishes.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   # Keep in sync with build_v5.yml's VERSION_FALLBACK. Only used during the seed
   # window before any vX.Y.Z tag is reachable.
