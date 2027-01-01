@@ -158,16 +158,6 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             return $" - {NormalizePartSuffix(suffix)}";
         }
 
-        // Releases often use "p1"/"p2" for parts, but Plex and Jellyfin require
-        // "pt1"/"part1" (or "cd1") to stack multi-part movies. Keep matching p#
-        // on import, and emit the media-server-friendly pt# form instead.
-        private static string NormalizePartSuffix(string suffix)
-        {
-            var barePart = BarePartNumberRegex.Match(suffix);
-
-            return barePart.Success ? "pt" + barePart.Groups["number"].Value : suffix;
-        }
-
         // Appends a precomputed part suffix token (" - part1") unless it is already present.
         public static string WithPartSuffixToken(string newFileName, string token)
         {
@@ -187,6 +177,23 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             return newFileName + token;
         }
 
+        // Keeps an existing part suffix when a file is renamed, so the parts of a
+        // stack never collapse onto one name. Files without a suffix pass through.
+        public static string WithPreservedPartSuffix(string currentFileName, string newFileName)
+        {
+            return WithPartSuffixToken(newFileName, GetPartSuffixToken(currentFileName));
+        }
+
+        // Releases often use "p1"/"p2" for parts, but Plex and Jellyfin require
+        // "pt1"/"part1" (or "cd1") to stack multi-part movies. Keep matching p#
+        // on import, and emit the media-server-friendly pt# form instead.
+        private static string NormalizePartSuffix(string suffix)
+        {
+            var barePart = BarePartNumberRegex.Match(suffix);
+
+            return barePart.Success ? "pt" + barePart.Groups["number"].Value : suffix;
+        }
+
         // With Rename Movies off (or a naming format ending in the original title/filename),
         // the built name can already end in the source's bare "p1" form — including inside a
         // word ("Clip1") that MultiPartRegex matches without a separator. Leave any name
@@ -196,13 +203,6 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             var normalized = NormalizedPartNumberRegex.Match(suffix);
 
             return normalized.Success && fileName.EndsWith("p" + normalized.Groups["number"].Value, StringComparison.OrdinalIgnoreCase);
-        }
-
-        // Keeps an existing part suffix when a file is renamed, so the parts of a
-        // stack never collapse onto one name. Files without a suffix pass through.
-        public static string WithPreservedPartSuffix(string currentFileName, string newFileName)
-        {
-            return WithPartSuffixToken(newFileName, GetPartSuffixToken(currentFileName));
         }
     }
 }
