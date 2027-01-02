@@ -600,6 +600,64 @@ namespace NzbDrone.Core.Test.MediaFiles
         }
 
         [Test]
+        public void should_normalize_bare_p_suffixes_when_renaming_existing_stack()
+        {
+            GivenStackedFilesWithPreviewNaming();
+            var destinations = GivenRealMover();
+            GivenFilesInDatabase(
+                "Money Shot (2011) - p1.avi",
+                "Money Shot (2011) - p2.avi");
+
+            Subject.Execute(new RenameMovieCommand { MovieIds = new List<int> { _movie.Id } });
+
+            destinations.Should().HaveCount(2);
+            destinations.Should().OnlyHaveUniqueItems();
+            destinations.Should().Contain(d => d.EndsWith(" - pt1.avi"));
+            destinations.Should().Contain(d => d.EndsWith(" - pt2.avi"));
+        }
+
+        [TestCase("Money Shot (2011) - p1.avi", "Money Shot (2011) - p2.avi")]
+        [TestCase("Clip1.avi", "Clip2.avi")]
+        [TestCase("MovieP1.avi", "MovieP2.avi")]
+        public void should_not_append_second_suffix_when_rename_movies_is_off(string first, string second)
+        {
+            var destinations = GivenRealMoverWithNaming(new NamingConfig { RenameMovies = false });
+            var files = GivenFilesInDatabase(first, second);
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(files);
+
+            Subject.GetRenamePreviews(new List<int> { _movie.Id }).Should().BeEmpty();
+
+            Subject.Execute(new RenameMovieCommand { MovieIds = new List<int> { _movie.Id } });
+
+            destinations.Should().BeEmpty();
+        }
+
+        [TestCase("Clip1.avi", "Clip2.avi")]
+        [TestCase("MovieP1.avi", "MovieP2.avi")]
+        public void should_not_append_second_suffix_when_naming_format_ends_in_original_title(string first, string second)
+        {
+            var destinations = GivenRealMoverWithNaming(new NamingConfig
+            {
+                RenameMovies = true,
+                StandardMovieFormat = "{Original Title}"
+            });
+            var files = GivenFilesInDatabase(first, second);
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(s => s.GetFilesByMovies(It.IsAny<IEnumerable<int>>()))
+                  .Returns(files);
+
+            Subject.GetRenamePreviews(new List<int> { _movie.Id }).Should().BeEmpty();
+
+            Subject.Execute(new RenameMovieCommand { MovieIds = new List<int> { _movie.Id } });
+
+            destinations.Should().BeEmpty();
+        }
+
+        [Test]
         public void should_keep_part_suffix_when_renaming_only_one_part_of_a_stack()
         {
             GivenStackedFilesWithPreviewNaming();
@@ -658,6 +716,45 @@ namespace NzbDrone.Core.Test.MediaFiles
             destinations.Should().HaveCount(2);
             destinations.Should().OnlyHaveUniqueItems();
             destinations.Should().ContainSingle(d => d.EndsWith(" - cd2.avi"));
+        }
+
+        private List<string> GivenRealMoverWithNaming(NamingConfig namingConfig)
+        {
+            _movie.Path = @"C:\media\movie1".AsOsAgnostic();
+
+            Mocker.GetMock<IConfigService>()
+                  .SetupGet(s => s.AllowMultiFileMovies)
+                  .Returns(true);
+
+            Mocker.SetConstant<IBuildFileNames>(Mocker.Resolve<FileNameBuilder>());
+            Mocker.GetMock<INamingConfigService>()
+                  .Setup(s => s.GetConfig())
+                  .Returns(namingConfig);
+            Mocker.GetMock<IBuildMoviePaths>()
+                  .Setup(s => s.BuildPath(It.IsAny<Movie>(), It.IsAny<bool>()))
+                  .Returns<Movie, bool>((m, _) => m.Path);
+
+            Mocker.SetConstant<IMoveMovieFiles>(Mocker.Resolve<MovieFileMovingService>());
+
+            Mocker.GetMock<IRootFolderService>()
+                  .Setup(s => s.GetBestRootFolderPath(It.IsAny<string>(), null))
+                  .Returns(@"C:\media".AsOsAgnostic());
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderExists(It.IsAny<string>()))
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FileExists(It.IsAny<string>()))
+                  .Returns(true);
+
+            var destinations = new List<string>();
+
+            Mocker.GetMock<IDiskTransferService>()
+                  .Setup(s => s.TransferFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TransferMode>(), It.IsAny<bool>()))
+                  .Callback<string, string, TransferMode, bool>((_, destination, _, _) => destinations.Add(destination));
+
+            return destinations;
         }
 
         // Uses the real mover so the database update between the moves is visible
