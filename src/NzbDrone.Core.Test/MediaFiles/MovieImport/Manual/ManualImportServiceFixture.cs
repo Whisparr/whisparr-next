@@ -308,6 +308,155 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Manual
         }
 
         [Test]
+        public void should_exclude_inline_bts_extra_when_folder_matches_movie()
+        {
+            var feature = System.IO.Path.Combine(Folder, "Movie (2020).mp4");
+            var bts = System.IO.Path.Combine(Folder, "Movie (2020) - BTS.mp4");
+            GivenUnknownFiles("Movie (2020).mp4", "Movie (2020) - BTS.mp4");
+            var movie = new Movie { Id = 7, Path = Folder, MovieMetadata = new MovieMetadata { Title = "Movie" } };
+
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.GetVideoFiles(Folder, true))
+                  .Returns(new[] { feature, bts });
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie(Path.GetFileName(Folder)))
+                  .Returns(movie);
+
+            List<string> passedToDecision = null;
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), movie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Callback<List<string>, Movie, DownloadClientItem, ParsedMovieInfo, bool, bool>((files, _, _, _, _, _) => passedToDecision = files)
+                  .Returns(new List<ImportDecision>());
+
+            Subject.GetMediaFiles(Folder, null, null, true);
+
+            passedToDecision.Should().Equal(feature);
+        }
+
+        [Test]
+        public void should_keep_unmatched_lone_bts_file_in_manual_import()
+        {
+            GivenUnknownFiles("Movie (2020) - BTS.mp4");
+
+            var item = Subject.GetMediaFiles(Folder, null, null, true).Should().ContainSingle().Subject;
+
+            item.Rejections.Should().Contain(r => r.Reason == ImportRejectionReason.UnknownMovie);
+        }
+
+        [Test]
+        public void should_keep_scene_bts_file_when_folder_matches_scene()
+        {
+            var feature = System.IO.Path.Combine(Folder, "Studio - 2024-01-01 - Title.mp4");
+            var bts = System.IO.Path.Combine(Folder, "Studio - 2024-01-01 - Title - BTS.mp4");
+            GivenUnknownFiles("Studio - 2024-01-01 - Title.mp4", "Studio - 2024-01-01 - Title - BTS.mp4");
+            var scene = new Movie { Id = 7, Path = Folder, MovieMetadata = new MovieMetadata { ItemType = ItemType.Scene } };
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(s => s.GetMovie(scene.Id))
+                  .Returns(scene);
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.GetVideoFiles(Folder, true))
+                  .Returns(new[] { feature, bts });
+
+            List<string> passedToDecision = null;
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), scene, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Callback<List<string>, Movie, DownloadClientItem, ParsedMovieInfo, bool, bool>((files, _, _, _, _, _) => passedToDecision = files)
+                  .Returns(new List<ImportDecision>());
+
+            Subject.GetMediaFiles(Folder, null, scene.Id, true);
+
+            passedToDecision.Should().Equal(feature, bts);
+        }
+
+        [Test]
+        public void should_drop_extra_when_files_are_matched_one_at_a_time()
+        {
+            var feature = System.IO.Path.Combine(Folder, "Movie (2020).mp4");
+            var bts = System.IO.Path.Combine(Folder, "Movie (2020) - BTS.mp4");
+            GivenUnknownFiles("Movie (2020).mp4", "Movie (2020) - BTS.mp4");
+            var movie = new Movie { Id = 7, Path = Folder, MovieMetadata = new MovieMetadata { ItemType = ItemType.Movie } };
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie("Movie (2020).mp4"))
+                  .Returns(movie);
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie("Movie (2020) - BTS.mp4"))
+                  .Returns(movie);
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), movie, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Returns<List<string>, Movie, DownloadClientItem, ParsedMovieInfo, bool, bool>((files, m, _, _, _, _) =>
+                      new List<ImportDecision>
+                      {
+                          new(new LocalMovie
+                          {
+                              Path = files[0],
+                              Movie = m,
+                              Quality = new QualityModel(Quality.Unknown),
+                              Languages = new List<Language>()
+                          })
+                      });
+
+            var items = Subject.GetMediaFiles(Folder, null, null, true);
+
+            items.Should().ContainSingle().Which.Path.Should().Be(feature);
+        }
+
+        [Test]
+        public void should_keep_scene_bts_file_when_files_are_matched_one_at_a_time()
+        {
+            var feature = System.IO.Path.Combine(Folder, "Studio - 2024-01-01 - Title.mp4");
+            var bts = System.IO.Path.Combine(Folder, "Studio - 2024-01-01 - Title - BTS.mp4");
+            GivenUnknownFiles("Studio - 2024-01-01 - Title.mp4", "Studio - 2024-01-01 - Title - BTS.mp4");
+            var scene = new Movie { Id = 7, Path = Folder, MovieMetadata = new MovieMetadata { ItemType = ItemType.Scene } };
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie("Studio - 2024-01-01 - Title.mp4"))
+                  .Returns(scene);
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.GetMovie("Studio - 2024-01-01 - Title - BTS.mp4"))
+                  .Returns(scene);
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Setup(s => s.GetImportDecisions(It.IsAny<List<string>>(), scene, It.IsAny<DownloadClientItem>(), It.IsAny<ParsedMovieInfo>(), It.IsAny<bool>(), It.IsAny<bool>()))
+                  .Returns<List<string>, Movie, DownloadClientItem, ParsedMovieInfo, bool, bool>((files, m, _, _, _, _) =>
+                      new List<ImportDecision>
+                      {
+                          new(new LocalMovie
+                          {
+                              Path = files[0],
+                              Movie = m,
+                              Quality = new QualityModel(Quality.Unknown),
+                              Languages = new List<Language>()
+                          })
+                      });
+
+            var items = Subject.GetMediaFiles(Folder, null, null, true);
+
+            items.Select(i => i.Path).Should().Equal(feature, bts);
+        }
+
+        [Test]
+        public void should_exclude_inline_extra_when_importing_by_movie_id()
+        {
+            var feature = System.IO.Path.Combine(Folder, "Movie (2020).mp4");
+            var bts = System.IO.Path.Combine(Folder, "Movie (2020) - BTS.mp4");
+            var movie = new Movie { Id = 7, Path = Folder, MovieMetadata = new MovieMetadata { ItemType = ItemType.Movie } };
+
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(movie.Id)).Returns(new List<MovieFile>());
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.FolderExists(Folder)).Returns(true);
+            Mocker.GetMock<ISceneFolderLayout>().Setup(s => s.IsShared(movie)).Returns(false);
+            Mocker.GetMock<IDiskScanService>().Setup(s => s.GetVideoFiles(Folder, true)).Returns(new[] { feature, bts });
+            Mocker.GetMock<IDiskScanService>()
+                  .Setup(s => s.FilterPaths(Folder, It.IsAny<IEnumerable<string>>(), It.IsAny<bool>()))
+                  .Returns<string, IEnumerable<string>, bool>((_, paths, _) => paths.ToList());
+
+            var items = Subject.GetMediaFiles(movie.Id);
+
+            items.Should().ContainSingle().Which.Path.Should().Be(feature);
+        }
+
+        [Test]
         public void should_do_one_upstream_lookup_for_all_unknown_files_and_attach_candidates()
         {
             var files = GivenUnknownFiles("a.mp4", "b.mp4");

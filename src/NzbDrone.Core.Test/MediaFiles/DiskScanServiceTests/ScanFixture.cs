@@ -875,6 +875,83 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
         }
 
         [Test]
+        public void should_not_scan_inline_bts_extra_next_to_feature()
+        {
+            GivenMovieFolder();
+            var feature = Path.Combine(_movie.Path, "Movie (2020).mp4");
+            GivenFiles(new List<string>
+                       {
+                           feature,
+                           Path.Combine(_movie.Path, "Movie (2020) - BTS.mp4")
+                       });
+
+            Subject.Scan(_movie);
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Verify(v => v.GetImportDecisions(It.Is<List<string>>(l => l.Count == 1 && l.Single() == feature), _movie, false), Times.Once());
+        }
+
+        [Test]
+        public void should_not_scan_inline_bts_extra_next_to_tracked_feature()
+        {
+            var tracked = GivenExistingFileOnDisk(100, 100, "0123456789abcdef", HashedAt, HashedAt);
+            var bts = Path.Combine(_movie.Path, "movie - BTS.mp4");
+            GivenFiles(new List<string>
+                       {
+                           Path.Combine(_movie.Path, tracked.RelativePath),
+                           bts
+                       });
+
+            Subject.Scan(_movie);
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Verify(v => v.GetImportDecisions(It.Is<List<string>>(l => !l.Contains(bts)), _movie, It.IsAny<bool>()), Times.Once());
+        }
+
+        [Test]
+        public void should_scan_lone_bts_named_movie_file()
+        {
+            GivenMovieFolder();
+            var lone = Path.Combine(_movie.Path, "Movie (2020) - BTS.mp4");
+            GivenFiles(new List<string> { lone });
+
+            Subject.Scan(_movie);
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Verify(v => v.GetImportDecisions(It.Is<List<string>>(l => l.Count == 1 && l.Single() == lone), _movie, false), Times.Once());
+        }
+
+        [Test]
+        public void should_scan_scene_bts_file_in_shared_folder()
+        {
+            var others = GivenSceneInFolderOfOtherVideos(false,
+                "Studio - 2024-01-01 - Title - BTS.mp4",
+                "Studio - 2024-01-01 - Title.mp4");
+
+            Subject.Scan(_movie);
+
+            VerifySharedPass(others);
+        }
+
+        [Test]
+        public void should_scan_jav_bts_file_next_to_feature()
+        {
+            _movie.MovieMetadata = new MovieMetadata { ItemType = ItemType.Jav };
+            GivenMovieFolder();
+            var files = new List<string>
+            {
+                Path.Combine(_movie.Path, "ABC-123.mp4"),
+                Path.Combine(_movie.Path, "ABC-123 - BTS.mp4")
+            };
+            GivenFiles(files);
+
+            Subject.Scan(_movie);
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Verify(v => v.GetImportDecisions(It.Is<List<string>>(l => l.Count == 2), _movie, false), Times.Once());
+        }
+
+        [Test]
         public void should_exclude_osx_metadata_files()
         {
             GivenMovieFolder();

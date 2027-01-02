@@ -185,7 +185,7 @@ namespace NzbDrone.Core.MediaFiles
                 }
 
                 var videoFilesStopwatch = Stopwatch.StartNew();
-                var mediaFileList = FilterPaths(movie.Path, GetVideoFiles(movie.Path)).ToList();
+                var mediaFileList = ExtraVideoFileFilter.Filter(FilterPaths(movie.Path, GetVideoFiles(movie.Path)), movie);
                 videoFilesStopwatch.Stop();
                 _logger.Trace("Finished getting movie files for: {0} [{1}]", movie, videoFilesStopwatch.Elapsed);
 
