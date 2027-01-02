@@ -223,4 +223,4 @@ GitHub Issues on `Whisparr/whisparr-next`, via `gh`. See `docs/agents/issue-trac
 
 ### Triage labels
 
-The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+`needs-triage`, `needs-info`, `ready-for-human` and `wontfix`. `ready-for-agent` is not used. See `docs/agents/triage-labels.md`.
