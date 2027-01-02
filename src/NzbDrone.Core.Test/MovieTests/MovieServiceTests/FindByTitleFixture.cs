@@ -456,6 +456,58 @@ namespace NzbDrone.Core.Test.MovieTests.MovieServiceTests
         }
 
         [Test]
+        public void should_find_episode_release_by_the_number_in_the_title_when_the_scene_has_no_code()
+        {
+            GivenEpisodeTitledScenes(("Episode 262 - Quinn Waters", null), ("Episode #263 Quinn Waters", null), ("Quinn Waters - Behind the Scenes", null));
+
+            FindEpisodeRelease("Wakeupnfuck.E262.Quinn.Waters.XXX.1080p.MP4-GRP").Should().Be(1);
+            FindEpisodeRelease("Wakeupnfuck.E263.Quinn.Waters.XXX.1080p.MP4-GRP").Should().Be(2);
+        }
+
+        [Test]
+        public void should_not_find_episode_release_when_no_title_has_its_number()
+        {
+            GivenEpisodeTitledScenes(("Episode 262 - Quinn Waters", null), ("Episode 1264 - Carrie Sage", null));
+
+            FindEpisodeRelease("Wakeupnfuck.E264.Quinn.Waters.XXX.1080p.MP4-GRP").Should().BeNull();
+        }
+
+        [Test]
+        public void should_trust_the_code_over_the_number_in_the_title()
+        {
+            GivenEpisodeTitledScenes(("Episode 262 - Quinn Waters", "300"));
+
+            FindEpisodeRelease("Wakeupnfuck.E262.Quinn.Waters.XXX.1080p.MP4-GRP").Should().BeNull();
+            FindEpisodeRelease("Wakeupnfuck.E300.Quinn.Waters.XXX.1080p.MP4-GRP").Should().Be(1);
+        }
+
+        private void GivenEpisodeTitledScenes(params (string Title, string Code)[] scenes)
+        {
+            var movies = scenes.Select((scene, index) => new Movie
+            {
+                Id = index + 1,
+                Title = scene.Title,
+                MovieMetadata = new MovieMetadata
+                {
+                    Id = 1,
+                    Title = scene.Title,
+                    Code = scene.Code,
+                    ItemType = ItemType.Scene,
+                    ForeignId = $"episode-{index}"
+                }
+            }).ToList();
+
+            Mocker.GetMock<IMovieRepository>()
+                .Setup(s => s.GetByStudioForeignId("Wakeupnfuck"))
+                .Returns(movies);
+        }
+
+        private int? FindEpisodeRelease(string title)
+        {
+            return Subject.FindScene(Parser.Parser.ParseMovieTitle(title))?.Id;
+        }
+
+        [Test]
         public void should_match_with_fallback_when_parsed_contains_clean_title()
         {
             var title = "Vixen - 2025-12-28 - Perfect Girlfriend Has Secret Life As Stripper - Bella Spark";
